@@ -1,1061 +1,997 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>R.C. Plywood — Liquid Glass Management</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060d1f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="R.C. Plywood" />
+  <title>R.C. Plywood Management</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     :root {
-      --navy-1: #060e1f;
-      --navy-2: #0d1f3d;
-      --navy-3: #173363;
-      --gold: #facc15;
-      --gold-deep: #ca8a04;
+      --navy-deep: #050b18;
+      --navy-mid: #0a1628;
+      --gold-main: #eab308;
+      --gold-light: #fde047;
     }
-    body {
-      background:
-        radial-gradient(circle at 12% 15%, rgba(250, 204, 21, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 20%, rgba(56, 189, 248, 0.16), transparent 40%),
-        linear-gradient(155deg, var(--navy-2) 0%, var(--navy-1) 58%, #030712 100%);
-      color: #ffffff;
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
       min-height: 100vh;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #050b18;
+      color: #f8fafc;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
     }
-    .liquid-glass {
-      background: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
-      backdrop-filter: blur(22px) saturate(150%);
-      -webkit-backdrop-filter: blur(22px) saturate(150%);
-      border: 1px solid rgba(255, 255, 255, 0.2);
-      box-shadow:
-        0 16px 40px rgba(0, 0, 0, 0.45),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+      background: radial-gradient(circle at 15% 15%, #0f2547 0%, #050b18 60%);
     }
-    .liquid-pill {
-      background: rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+    .orb {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(80px);
+      opacity: 0.45;
+      animation: floatOrb 18s ease-in-out infinite alternate;
+    }
+    .orb-1 {
+      width: 380px; height: 380px;
+      background: radial-gradient(circle, rgba(234, 179, 8, 0.35), transparent 70%);
+      top: -80px; right: -60px;
+    }
+    .orb-2 {
+      width: 420px; height: 420px;
+      background: radial-gradient(circle, rgba(37, 99, 235, 0.32), transparent 70%);
+      bottom: -100px; left: -100px;
+      animation-delay: -6s;
+    }
+    .orb-3 {
+      width: 280px; height: 280px;
+      background: radial-gradient(circle, rgba(245, 158, 11, 0.22), transparent 70%);
+      top: 45%; left: 45%;
+      animation-delay: -11s;
+    }
+    @keyframes floatOrb {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(35px, -30px) scale(1.12); }
+    }
+    .glass-panel {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.03) 100%);
+      backdrop-filter: blur(24px) saturate(180%);
+      -webkit-backdrop-filter: blur(24px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), 0 12px 40px -10px rgba(0, 0, 0, 0.55);
+    }
+    .glass-card {
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(15, 23, 42, 0.45) 100%);
+      backdrop-filter: blur(20px) saturate(170%);
+      -webkit-backdrop-filter: blur(20px) saturate(170%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 8px 28px -8px rgba(0, 0, 0, 0.45);
+    }
+    .glass-dock {
+      background: rgba(10, 22, 44, 0.72);
+      backdrop-filter: blur(28px) saturate(200%);
+      -webkit-backdrop-filter: blur(28px) saturate(200%);
       border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.25), 0 16px 40px rgba(0, 0, 0, 0.6);
     }
-    .gold-btn {
-      background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
-      color: #060e1f;
-      font-weight: 800;
-      box-shadow: 0 8px 20px rgba(202, 138, 4, 0.3);
+    .glass-input {
+      background: rgba(5, 11, 24, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: #f8fafc;
+      transition: all 0.2s ease;
     }
-    .gold-btn:hover {
-      filter: brightness(1.06);
+    .glass-input:focus {
+      outline: none;
+      border-color: rgba(234, 179, 8, 0.75);
+      box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.18);
+      background: rgba(5, 11, 24, 0.78);
     }
-    input, select, textarea {
-      background: rgba(255, 255, 255, 0.96);
-      color: #060e1f;
+    .btn-gold {
+      background: linear-gradient(135deg, #facc15 0%, #eab308 50%, #ca8a04 100%);
+      color: #050b18;
+      font-weight: 700;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 20px -4px rgba(234, 179, 8, 0.45);
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
-    .bill-card-white {
-      background: #ffffff;
-      color: #060e1f;
+    .btn-gold:hover { filter: brightness(1.06); }
+    .btn-gold:active { transform: scale(0.97); }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      color: #f8fafc;
+      transition: background 0.15s ease, transform 0.15s ease;
     }
+    .btn-glass:hover { background: rgba(255, 255, 255, 0.14); }
+    .btn-glass:active { transform: scale(0.97); }
+    .swatch-teak { background: repeating-linear-gradient(92deg, #9c6631 0px, #855223 6px, #b07840 12px, #7a491c 18px); }
+    .swatch-walnut { background: repeating-linear-gradient(88deg, #4b3121 0px, #3b2416 7px, #5d3e2b 14px, #2f1b10 21px); }
+    .swatch-oak { background: repeating-linear-gradient(91deg, #c8a271 0px, #b58d5b 6px, #d6b485 13px, #a8804e 19px); }
+    .swatch-mahogany { background: repeating-linear-gradient(89deg, #6e281d 0px, #581e15 8px, #823326 15px, #47160f 22px); }
+    .swatch-pine { background: repeating-linear-gradient(93deg, #dfc395 0px, #d1b07d 7px, #ebd4ad 14px, #c4a16c 20px); }
+    .swatch-birch { background: repeating-linear-gradient(90deg, #e7d9c2 0px, #d8c6aa 6px, #f2e8d7 12px, #cab595 18px); }
+    .swatch-wenge { background: repeating-linear-gradient(87deg, #2b211c 0px, #1e1612 6px, #3a2d26 12px, #140e0c 18px); }
+    .swatch-charcoal { background: repeating-linear-gradient(90deg, #334155 0px, #1e293b 7px, #475569 14px, #0f172a 21px); }
+    @media print {
+      body * { visibility: hidden !important; }
+      #printable-bill, #printable-bill * { visibility: visible !important; }
+      #printable-bill {
+        position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
+        background: #ffffff !important; color: #000000 !important; box-shadow: none !important; border: none !important; padding: 16px !important;
+      }
+      .no-print { display: none !important; }
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
   </style>
 </head>
-<body class="pb-16">
-  <div id="app" class="max-w-7xl mx-auto px-3 sm:px-6 pt-4"></div>
+<body>
+  <div id="root"></div>
 
-  <script>
-    const DB_KEY = "rc_plywood_lg_v3_db";
-    const SYNC_KEY = "rc_plywood_lg_v3_sync";
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
 
-    const DEFAULT_DB = {
-      shopName: "R.C. Plywood",
-      tagline: "Plywood • MDF • Masking Tape • Hardware",
-      gstin: "",
-      phone: "",
-      address: "",
-      stock: [],
-      bills: [],
-      khata: [], // { id, customerName, phone, balance, entries: [{ id, date, type: 'debit'|'credit', amount, note }] }
-      expenses: [],
-      updatedAt: ""
+    const Icon = ({ name, size = 18, className = "" }) => {
+      const paths = {
+        dashboard: <><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></>,
+        plus: <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
+        bill: <><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></>,
+        khata: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
+        stock: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></>,
+        settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></>,
+        whatsapp: <><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></>,
+        image: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
+        pdf: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
+        print: <><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></>,
+        trash: <><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>,
+        copy: <><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>,
+        search: <><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>,
+        download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
+        upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
+        sync: <><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></>,
+        expense: <><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></>,
+        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+        check: <><polyline points="20 6 9 17 4 12"/></>
+      };
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          {paths[name] || null}
+        </svg>
+      );
     };
 
-    const DEFAULT_SYNC = {
-      linkCode: "",
-      workerUrl: "",
-      lastSynced: ""
+    const T = {
+      en: {
+        appTitle: "R.C. Plywood", appSub: "Management Suite",
+        nav: { dashboard: "Dashboard", newBill: "New Bill", bills: "Bills", khata: "Khata", stock: "Stock", settings: "Settings" },
+        totalSales: "Total Sales", netProfit: "Net Profit", pendingKhata: "Pending Khata", totalExpenses: "Expenses",
+        cogs: "Purchase Cost (COGS)", addExpense: "Add Expense", quickBill: "Create Bill", profitBreakdown: "Profit & Cost Breakdown",
+        recentBills: "Recent Bills", lowStock: "Low Stock Alerts",
+        noBillsYet: "No bills yet. Create your first bill to see live sales & profit.",
+        noStockYet: "No stock items added yet. Go to Stock to add plywood, MDF, masking tape or hardware.",
+        noKhataYet: "No customers added yet. Add a customer or create a bill.",
+        noLowStock: "All stock levels are healthy.",
+        customer: "Customer", walkIn: "Walk-in Customer", custName: "Customer Name", phone: "Phone (10 digits)",
+        addItem: "Add Item", itemName: "Item Name (e.g. 19mm BWP Ply)", unitType: "Unit", sheet: "Sheet (Sq.Ft)", piece: "Piece",
+        lengthFt: "Length (ft)", widthFt: "Width (ft)", qty: "Qty", rate: "Rate (₹)", buyRate: "Buy Rate (₹)",
+        subtotal: "Subtotal", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
+        paidNow: "Paid Now (₹)", balanceDue: "Balance Due (Udhaar)", saveBill: "Save & Generate Bill",
+        downloadPdf: "Download PDF", printBill: "Print", sharePhotoWA: "Bill Photo (WA)", shareWA: "WA Text", copyMsg: "Copy Text", copied: "Copied!", delete: "Delete",
+        paid: "PAID", partial: "PARTIAL", unpaid: "UNPAID", addCustomer: "Add Customer", receivePayment: "Receive Payment",
+        openingBal: "Opening Udhaar (₹)", sendReminder: "WA Reminder", addStock: "Add Stock Item", category: "Category",
+        swatch: "Wood Finish", qtyInStock: "Stock Qty", minAlert: "Low Alert At", shopDetails: "Shop Details",
+        shopName: "Shop Name", ownerName: "Owner Name", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
+        syncTitle: "Your & Papa's App Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
+        pushData: "Push to Papa", pullData: "Pull from Papa",
+        backupRestore: "Backup & Restore", exportJson: "Export JSON", importJson: "Import JSON", clearAll: "Reset All Data",
+        expenseTitle: "Expense Note (e.g. Tempo, Tea, Labour)", expenseAmt: "Amount (₹)", save: "Save", cancel: "Cancel",
+        search: "Search...", markPaid: "Mark Paid", back: "Back", invoice: "TAX INVOICE / ESTIMATE", billNo: "Bill No", date: "Date", sqft: "sq.ft", pcs: "pcs"
+      },
+      hi: {
+        appTitle: "R.C. प्लाईवुड", appSub: "बिज़नेस मैनेजमेंट",
+        nav: { dashboard: "डैशबोर्ड", newBill: "नया बिल", bills: "बिल्स", khata: "खाता", stock: "स्टॉक", settings: "सेटिंग्स" },
+        totalSales: "कुल बिक्री", netProfit: "शुद्ध मुनाफा", pendingKhata: "बकाया खाता", totalExpenses: "दुकान खर्च",
+        cogs: "खरीद लागत (COGS)", addExpense: "खर्च लिखें", quickBill: "नया बिल बनाएं", profitBreakdown: "मुनाफा और लागत का हिसाब",
+        recentBills: "हाल के बिल्स", lowStock: "कम स्टॉक अलर्ट",
+        noBillsYet: "अभी कोई बिल नहीं है। बिक्री और मुनाफा देखने के लिए पहला बिल बनाएं।",
+        noStockYet: "अभी कोई स्टॉक नहीं जुड़ा है। प्लाईवुड, MDF या मास्किंग टेप जोड़ने के लिए स्टॉक में जाएं।",
+        noKhataYet: "अभी कोई ग्राहक नहीं है। नया ग्राहक जोड़ें या बिल बनाएं।",
+        noLowStock: "सभी सामान का स्टॉक पर्याप्त है।",
+        customer: "ग्राहक", walkIn: "नकद ग्राहक (Walk-in)", custName: "ग्राहक का नाम", phone: "मोबाइल नंबर (10 अंक)",
+        addItem: "आइटम जोड़ें", itemName: "सामान का नाम (जैसे 19mm प्लाई / MDF)", unitType: "यूनिट", sheet: "शीट (Sq.Ft)", piece: "पीस",
+        lengthFt: "लंबाई (ft)", widthFt: "चौड़ाई (ft)", qty: "मात्रा", rate: "दर (₹)", buyRate: "खरीद दर (₹)",
+        subtotal: "उप-योग", gst: "जीएसटी (%)", discount: "छूट (₹)", grandTotal: "कुल राशि",
+        paidNow: "जमा किया (₹)", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें",
+        downloadPdf: "PDF डाउनलोड", printBill: "प्रिंट", sharePhotoWA: "बिल फोटो (WA)", shareWA: "WA टेक्स्ट", copyMsg: "कॉपी करें", copied: "कॉपी हो गया!", delete: "हटाएं",
+        paid: "जमा", partial: "आंशिक", unpaid: "उधार", addCustomer: "ग्राहक जोड़ें", receivePayment: "पैसा जमा करें",
+        openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर भेजें", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
+        swatch: "लकड़ी का रंग", qtyInStock: "मौजूदा स्टॉक", minAlert: "कम स्टॉक अलर्ट", shopDetails: "दुकान की जानकारी",
+        shopName: "दुकान का नाम", ownerName: "मालिक का नाम", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
+        syncTitle: "आपका और पापा का ऐप सिंक", syncCode: "लिंक / सिंक कोड", workerUrl: "Cloudflare Worker URL",
+        pushData: "डेटा भेजें (Push)", pullData: "डेटा लाएं (Pull)",
+        backupRestore: "बैकअप और रीस्टोर", exportJson: "बैकअप डाउनलोड", importJson: "बैकअप रीस्टोर", clearAll: "सारा डेटा रीसेट करें",
+        expenseTitle: "खर्च का विवरण (जैसे टेम्पो, चाय, मजदूरी)", expenseAmt: "राशि (₹)", save: "सेव करें", cancel: "रद्द करें",
+        search: "खोजें...", markPaid: "पूरा जमा करें", back: "वापस", invoice: "बिल / एस्टीमेट", billNo: "बिल नं.", date: "दिनांक", sqft: "वर्ग फुट", pcs: "पीस"
+      }
     };
 
-    const CATEGORIES = [
-      "Plywood",
-      "MDF",
-      "Masking Tape",
-      "Laminate",
-      "Blockboard",
-      "Hardware"
+    const SWATCHES = [
+      { id: "teak", label: "Teak", cls: "swatch-teak" },
+      { id: "walnut", label: "Walnut", cls: "swatch-walnut" },
+      { id: "oak", label: "Oak", cls: "swatch-oak" },
+      { id: "mahogany", label: "Mahogany", cls: "swatch-mahogany" },
+      { id: "pine", label: "Pine", cls: "swatch-pine" },
+      { id: "birch", label: "Birch", cls: "swatch-birch" },
+      { id: "wenge", label: "Wenge", cls: "swatch-wenge" },
+      { id: "charcoal", label: "Charcoal", cls: "swatch-charcoal" }
     ];
 
-    const TEXT = {
-      hi: {
-        dashboard: "डैशबोर्ड",
-        billing: "बिलिंग",
-        khata: "खाता",
-        stock: "स्टॉक",
-        expenses: "खर्च",
-        syncSettings: "सिंक व सेटिंग्स",
-        langToggle: "English",
-        todaySales: "आज की बिक्री",
-        totalReceivable: "कुल बकाया खाता",
-        stockValue: "स्टॉक वैल्यू",
-        totalExpense: "कुल खर्च",
-        recentBills: "हाल के बिल",
-        lowStock: "कम स्टॉक अलर्ट",
-        customerName: "ग्राहक का नाम",
-        phone: "मोबाइल नंबर",
-        gstPercent: "GST %",
-        selectStock: "स्टॉक आइटम चुनें",
-        unitType: "यूनिट",
-        sheet8x4: "8x4 शीट",
-        sqft: "Sq. Ft.",
-        qty: "मात्रा",
-        sqftUnit: "Sq.Ft/नग",
-        rate: "रेट (₹)",
-        addToBill: "बिल में जोड़ें",
-        saveBill: "बिल सेव करें",
-        sendPhotoWa: "बिल फोटो WhatsApp भेजें",
-        savePdf: "PDF डाउनलोड",
-        subtotal: "सब-टोटल",
-        gstAmt: "GST",
-        totalAmt: "कुल रकम",
-        addKhataPerson: "नया खाता जोड़ें",
-        openingDue: "शुरुआती बाकी (₹)",
-        addEntry: "एंट्री करें",
-        udharGiven: "उधार / बिल (+)",
-        jamaReceived: "जमा / पेमेंट (−)",
-        note: "विवरण / नोट",
-        addStock: "नया स्टॉक जोड़ें",
-        category: "कैटेगरी",
-        itemName: "आइटम नाम",
-        buyRate: "खरीद रेट (₹)",
-        sellRate: "बिक्री रेट (₹)",
-        addExpense: "खर्च जोड़ें",
-        expenseTitle: "खर्च किस चीज़ का",
-        amount: "रकम (₹)"
+    const STORAGE_KEY = "rc_plywood_liquid_glass_v1";
+    const DEFAULT_STATE = {
+      lang: "en",
+      settings: {
+        shopName: "R.C. Plywood",
+        ownerName: "",
+        phone: "",
+        address: "",
+        gstin: "",
+        defaultGst: 18,
+        syncCode: "",
+        workerUrl: "https://r-c-plywood-management.aalokvishwakarma177.workers.dev",
+        lastSynced: ""
       },
-      en: {
-        dashboard: "Dashboard",
-        billing: "Billing",
-        khata: "Khata",
-        stock: "Stock",
-        expenses: "Expenses",
-        syncSettings: "Sync & Settings",
-        langToggle: "हिंदी",
-        todaySales: "Today's Sales",
-        totalReceivable: "Total Khata Due",
-        stockValue: "Stock Value",
-        totalExpense: "Total Expenses",
-        recentBills: "Recent Bills",
-        lowStock: "Low Stock Alert",
-        customerName: "Customer Name",
-        phone: "Mobile Number",
-        gstPercent: "GST %",
-        selectStock: "Select Stock Item",
-        unitType: "Unit",
-        sheet8x4: "8x4 Sheet",
-        sqft: "Sq. Ft.",
-        qty: "Qty",
-        sqftUnit: "Sq.Ft/Unit",
-        rate: "Rate (₹)",
-        addToBill: "Add to Bill",
-        saveBill: "Save Bill",
-        sendPhotoWa: "Share Bill Photo (WA)",
-        savePdf: "Download PDF",
-        subtotal: "Subtotal",
-        gstAmt: "GST",
-        totalAmt: "Grand Total",
-        addKhataPerson: "Add Khata Account",
-        openingDue: "Opening Due (₹)",
-        addEntry: "Add Entry",
-        udharGiven: "Udhar / Debit (+)",
-        jamaReceived: "Payment / Credit (−)",
-        note: "Note / Remarks",
-        addStock: "Add Stock",
-        category: "Category",
-        itemName: "Item Name",
-        buyRate: "Purchase Rate (₹)",
-        sellRate: "Sell Rate (₹)",
-        addExpense: "Add Expense",
-        expenseTitle: "Expense Title",
-        amount: "Amount (₹)"
-      }
+      stock: [], customers: [], bills: [], expenses: []
     };
 
-    function loadDb() {
-      try {
-        const raw = localStorage.getItem(DB_KEY);
-        if (!raw) return structuredClone(DEFAULT_DB);
-        return { ...structuredClone(DEFAULT_DB), ...JSON.parse(raw) };
-      } catch {
-        return structuredClone(DEFAULT_DB);
-      }
-    }
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const todayStr = () => new Date().toISOString().slice(0, 10);
 
-    function saveDb() {
-      appState.db.updatedAt = new Date().toISOString();
-      localStorage.setItem(DB_KEY, JSON.stringify(appState.db));
-    }
-
-    function loadSync() {
-      try {
-        const raw = localStorage.getItem(SYNC_KEY);
-        if (!raw) return structuredClone(DEFAULT_SYNC);
-        return { ...structuredClone(DEFAULT_SYNC), ...JSON.parse(raw) };
-      } catch {
-        return structuredClone(DEFAULT_SYNC);
-      }
-    }
-
-    function saveSync() {
-      localStorage.setItem(SYNC_KEY, JSON.stringify(appState.sync));
-    }
-
-    let appState = {
-      lang: "hi",
-      tab: "dashboard",
-      notice: "",
-      db: loadDb(),
-      sync: loadSync(),
-      billForm: {
-        billNo: "RCP-" + String(Date.now()).slice(-5),
-        date: new Date().toISOString().slice(0, 10),
-        customerName: "",
-        phone: "",
-        gstPercent: 18,
-        addToKhata: true,
-        items: [],
-        selectedStockId: "",
-        unitType: "sheet",
-        qty: 1,
-        sqftUnit: 32,
-        rate: ""
-      },
-      khataForm: {
-        customerName: "",
-        phone: "",
-        openingDue: ""
-      },
-      khataTxn: {
-        khataId: "",
-        type: "credit",
-        amount: "",
-        note: ""
-      },
-      stockForm: {
-        category: "Plywood",
-        name: "",
-        buyRate: "",
-        sellRate: "",
-        qty: "",
-        sqftUnit: 32
-      },
-      expenseForm: {
-        title: "",
-        amount: "",
-        date: new Date().toISOString().slice(0, 10)
-      }
-    };
-
-    function L(k) {
-      return TEXT[appState.lang][k] || k;
-    }
-
-    function notify(msg) {
-      appState.notice = msg;
-      render();
-    }
-
-    function lineTotal(it) {
-      const q = Number(it.qty) || 0;
-      const r = Number(it.rate) || 0;
-      if (it.unitType === "sqft") {
-        return +(q * (Number(it.sqftUnit) || 1) * r).toFixed(2);
-      }
-      return +(q * r).toFixed(2);
-    }
-
-    function billTotals(b) {
-      const subtotal = +(b.items || []).reduce((acc, x) => acc + lineTotal(x), 0).toFixed(2);
-      const gst = +((subtotal * (Number(b.gstPercent) || 0)) / 100).toFixed(2);
-      const total = +(subtotal + gst).toFixed(2);
-      return { subtotal, gst, total };
-    }
-
-    function addBillLine() {
-      const f = appState.billForm;
-      const st = appState.db.stock.find(x => x.id === f.selectedStockId);
-      const rate = f.rate !== "" && f.rate !== undefined ? Number(f.rate) : (st ? Number(st.sellRate) : 0);
-      const qty = Number(f.qty) || 1;
-      const sqftUnit = Number(f.sqftUnit) || 32;
-      const name = st ? `${st.name} (${st.category})` : "";
-
-      if (!name || rate <= 0 || qty <= 0) {
-        notify(appState.lang === "hi" ? "कृपया स्टॉक आइटम, मात्रा और रेट भरें।" : "Select a stock item and enter valid qty & rate.");
-        return;
-      }
-
-      f.items.push({
-        id: "line_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        stockId: st.id,
-        category: st.category,
-        name,
-        unitType: f.unitType,
-        qty,
-        sqftUnit,
-        rate
-      });
-      f.rate = "";
-      f.qty = 1;
-      render();
-    }
-
-    function removeBillLine(id) {
-      appState.billForm.items = appState.billForm.items.filter(x => x.id !== id);
-      render();
-    }
-
-    function upsertKhataBalance(customerName, phone, delta, note, dateStr) {
-      const cleanName = (customerName || "").trim();
-      if (!cleanName || !Number(delta)) return;
-      let acc = appState.db.khata.find(k => k.customerName.toLowerCase() === cleanName.toLowerCase());
-      if (!acc) {
-        acc = {
-          id: "kh_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
-          customerName: cleanName,
-          phone: (phone || "").trim(),
-          balance: 0,
-          entries: []
-        };
-        appState.db.khata.unshift(acc);
-      }
-      if (phone) acc.phone = phone.trim();
-      acc.balance = +(Number(acc.balance || 0) + Number(delta)).toFixed(2);
-      acc.entries.unshift({
-        id: "tx_" + Date.now(),
-        date: dateStr || new Date().toISOString().slice(0, 10),
-        type: delta >= 0 ? "debit" : "credit",
-        amount: Math.abs(Number(delta)),
-        note: note || ""
-      });
-    }
-
-    function saveBillRecord() {
-      const f = appState.billForm;
-      if (!f.items.length) {
-        notify(appState.lang === "hi" ? "बिल सेव करने के लिए कम से कम 1 आइटम जोड़ें।" : "Add at least one item before saving bill.");
-        return;
-      }
-      const sum = billTotals(f);
-      const record = {
-        id: "bill_" + Date.now(),
-        billNo: f.billNo,
-        date: f.date,
-        customerName: f.customerName.trim(),
-        phone: f.phone.trim(),
-        gstPercent: Number(f.gstPercent) || 0,
-        items: structuredClone(f.items),
-        subtotal: sum.subtotal,
-        gst: sum.gst,
-        total: sum.total
-      };
-
-      // Deduct stock
-      record.items.forEach(it => {
-        const st = appState.db.stock.find(s => s.id === it.stockId);
-        if (st) st.qty = Math.max(0, (Number(st.qty) || 0) - (Number(it.qty) || 0));
-      });
-
-      // Add to Khata if customer name given & enabled
-      if (f.addToKhata && record.customerName) {
-        upsertKhataBalance(record.customerName, record.phone, record.total, `Bill #${record.billNo}`, record.date);
-      }
-
-      appState.db.bills.unshift(record);
-      saveDb();
-
-      appState.billForm = {
-        billNo: "RCP-" + String(Date.now()).slice(-5),
-        date: new Date().toISOString().slice(0, 10),
-        customerName: "",
-        phone: "",
-        gstPercent: 18,
-        addToKhata: true,
-        items: [],
-        selectedStockId: "",
-        unitType: "sheet",
-        qty: 1,
-        sqftUnit: 32,
-        rate: ""
-      };
-      notify(appState.lang === "hi" ? `बिल ${record.billNo} सेव हो गया!` : `Bill ${record.billNo} saved!`);
-    }
-
-    async function makeBillCanvas() {
-      const node = document.getElementById("bill-preview-box");
-      if (!node) return null;
-      return await html2canvas(node, { scale: 2, backgroundColor: "#ffffff" });
-    }
-
-    async function shareBillPhotoWhatsApp() {
-      try {
-        const canvas = await makeBillCanvas();
-        if (!canvas) return;
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
-        const fileName = `${appState.billForm.billNo || "RC-Plywood-Bill"}.png`;
-        const file = new File([blob], fileName, { type: "image/png" });
-
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: `${appState.db.shopName} Bill`
-          });
-          notify(appState.lang === "hi" ? "शेयर मेन्यू में WhatsApp चुनें—बिल की फोटो जाएगी।" : "Choose WhatsApp in share menu to send bill photo.");
-          return;
-        }
-
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName;
-        link.click();
-        URL.revokeObjectURL(url);
-        notify(appState.lang === "hi"
-          ? "बिल की PNG फोटो डाउनलोड हो गई—WhatsApp में सीधे फोटो अटैच करें।"
-          : "Bill PNG image downloaded—attach it directly in WhatsApp.");
-      } catch (err) {
-        notify("Photo share error: " + err.message);
-      }
-    }
-
-    async function downloadBillPdfFile() {
-      try {
-        const canvas = await makeBillCanvas();
-        if (!canvas) return;
-        const imgData = canvas.toDataURL("image/png");
-        const { jsPDF } = window.jspdf;
-        const doc = new jsPDF("p", "mm", "a4");
-        const w = doc.internal.pageSize.getWidth();
-        const h = (canvas.height * w) / canvas.width;
-        doc.addImage(imgData, "PNG", 0, 0, w, h);
-        doc.save(`${appState.billForm.billNo || "RC-Plywood-Bill"}.pdf`);
-        notify(appState.lang === "hi" ? "PDF फ़ाइल डाउनलोड हो गई।" : "PDF downloaded.");
-      } catch (err) {
-        notify("PDF error: " + err.message);
-      }
-    }
-
-    function createKhataAccount() {
-      const k = appState.khataForm;
-      if (!k.customerName.trim()) {
-        notify(appState.lang === "hi" ? "ग्राहक का नाम लिखें।" : "Enter customer name.");
-        return;
-      }
-      const openAmt = Number(k.openingDue) || 0;
-      appState.db.khata.unshift({
-        id: "kh_" + Date.now(),
-        customerName: k.customerName.trim(),
-        phone: k.phone.trim(),
-        balance: openAmt,
-        entries: openAmt !== 0 ? [{
-          id: "tx_" + Date.now(),
-          date: new Date().toISOString().slice(0, 10),
-          type: openAmt >= 0 ? "debit" : "credit",
-          amount: Math.abs(openAmt),
-          note: "Opening Balance"
-        }] : []
-      });
-      saveDb();
-      appState.khataForm = { customerName: "", phone: "", openingDue: "" };
-      notify(appState.lang === "hi" ? "खाता जुड़ गया।" : "Khata account added.");
-    }
-
-    function recordKhataEntry() {
-      const t = appState.khataTxn;
-      const amt = Number(t.amount);
-      if (!t.khataId || !amt || amt <= 0) {
-        notify(appState.lang === "hi" ? "खाता चुनें और सही रकम डालें।" : "Select account and enter valid amount.");
-        return;
-      }
-      const acc = appState.db.khata.find(x => x.id === t.khataId);
-      if (!acc) return;
-      const signed = t.type === "debit" ? amt : -amt;
-      acc.balance = +(Number(acc.balance || 0) + signed).toFixed(2);
-      acc.entries.unshift({
-        id: "tx_" + Date.now(),
-        date: new Date().toISOString().slice(0, 10),
-        type: t.type,
-        amount: amt,
-        note: t.note.trim()
-      });
-      saveDb();
-      appState.khataTxn = { khataId: acc.id, type: "credit", amount: "", note: "" };
-      notify(appState.lang === "hi" ? "खाता एंट्री अपडेट हो गई।" : "Khata entry updated.");
-    }
-
-    function addNewStock() {
-      const s = appState.stockForm;
-      if (!s.name.trim() || Number(s.sellRate) <= 0) {
-        notify(appState.lang === "hi" ? "आइटम का नाम और बिक्री रेट डालें।" : "Enter item name and selling rate.");
-        return;
-      }
-      appState.db.stock.unshift({
-        id: "st_" + Date.now(),
-        category: s.category,
-        name: s.name.trim(),
-        buyRate: Number(s.buyRate) || 0,
-        sellRate: Number(s.sellRate) || 0,
-        qty: Number(s.qty) || 0,
-        sqftUnit: Number(s.sqftUnit) || 32
-      });
-      saveDb();
-      appState.stockForm = {
-        category: s.category,
-        name: "",
-        buyRate: "",
-        sellRate: "",
-        qty: "",
-        sqftUnit: 32
-      };
-      notify(appState.lang === "hi" ? "स्टॉक अपडेट हो गया।" : "Stock added.");
-    }
-
-    function addNewExpense() {
-      const e = appState.expenseForm;
-      if (!e.title.trim() || Number(e.amount) <= 0) {
-        notify(appState.lang === "hi" ? "खर्च का नाम और रकम डालें।" : "Enter expense title and amount.");
-        return;
-      }
-      appState.db.expenses.unshift({
-        id: "ex_" + Date.now(),
-        title: e.title.trim(),
-        amount: Number(e.amount) || 0,
-        date: e.date
-      });
-      saveDb();
-      appState.expenseForm = { title: "", amount: "", date: new Date().toISOString().slice(0, 10) };
-      notify(appState.lang === "hi" ? "खर्च सेव हो गया।" : "Expense saved.");
-    }
-
-    async function syncPush() {
-      const { linkCode, workerUrl } = appState.sync;
-      if (!linkCode.trim() || !workerUrl.trim()) {
-        notify("Link Code aur Worker URL dono bharein.");
-        return;
-      }
-      try {
-        const res = await fetch(`${workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(linkCode.trim())}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(appState.db)
-        });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        appState.sync.lastSynced = new Date().toLocaleString();
-        saveSync();
-        notify("Data push ho gaya.");
-      } catch (e) {
-        notify("Push error: " + e.message);
-      }
-    }
-
-    async function syncPull() {
-      const { linkCode, workerUrl } = appState.sync;
-      if (!linkCode.trim() || !workerUrl.trim()) {
-        notify("Link Code aur Worker URL dono bharein.");
-        return;
-      }
-      try {
-        const res = await fetch(`${workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(linkCode.trim())}`);
-        if (!res.ok) throw new Error("HTTP " + res.status);
-        const data = await res.json();
-        if (data && typeof data === "object") {
-          appState.db = { ...structuredClone(DEFAULT_DB), ...data };
-          saveDb();
-          appState.sync.lastSynced = new Date().toLocaleString();
-          saveSync();
-          notify("Latest data pull ho gaya.");
-        }
-      } catch (e) {
-        notify("Pull error: " + e.message);
-      }
-    }
-
-    function exportBackup() {
-      const blob = new Blob([JSON.stringify(appState.db, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `rc-plywood-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
-
-    function importBackup(file) {
-      if (!file) return;
-      const r = new FileReader();
-      r.onload = () => {
+    function App() {
+      const [data, setData] = useState(() => {
         try {
-          appState.db = { ...structuredClone(DEFAULT_DB), ...JSON.parse(r.result) };
-          saveDb();
-          notify("Backup restore ho gaya.");
-        } catch {
-          notify("Invalid JSON file.");
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            return { ...DEFAULT_STATE, ...parsed, settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) } };
+          }
+        } catch (e) {}
+        return DEFAULT_STATE;
+      });
+      const [tab, setTab] = useState("dashboard");
+      const [selectedBillId, setSelectedBillId] = useState(null);
+      const [toast, setToast] = useState("");
+      const [showExpModal, setShowExpModal] = useState(false);
+
+      useEffect(() => {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+      }, [data]);
+
+      const t = T[data.lang || "en"];
+      const notify = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2600); };
+
+      const stats = useMemo(() => {
+        const totalSales = data.bills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+        const totalCogs = data.bills.reduce((s, b) => s + Number(b.totalCost || 0), 0);
+        const totalExpenses = data.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const netProfit = totalSales - totalCogs - totalExpenses;
+        const pendingKhata = data.customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
+        const lowStock = data.stock.filter((item) => Number(item.qty) <= Number(item.minAlert || 5));
+        return { totalSales, totalCogs, totalExpenses, netProfit, pendingKhata, lowStock };
+      }, [data]);
+
+      const toggleLang = () => setData((d) => ({ ...d, lang: d.lang === "en" ? "hi" : "en" }));
+
+      const copyText = (text) => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => notify(t.copied)).catch(() => notify(t.copied));
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+          notify(t.copied);
         }
       };
-      r.readAsText(file);
-    }
 
-    function viewDashboard() {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const todaySales = appState.db.bills
-        .filter(b => b.date === todayStr)
-        .reduce((s, b) => s + (Number(b.total) || 0), 0);
-      const totalDue = appState.db.khata.reduce((s, k) => s + (Number(k.balance) || 0), 0);
-      const stockVal = appState.db.stock.reduce((s, x) => s + (Number(x.buyRate) || 0) * (Number(x.qty) || 0), 0);
-      const expTotal = appState.db.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const lowItems = appState.db.stock.filter(x => (Number(x.qty) || 0) <= 5);
+      const buildBillText = (bill) => {
+        const lines = [
+          `*${data.settings.shopName || "R.C. Plywood"}*`,
+          `${t.billNo}: ${bill.billNo} | ${t.date}: ${bill.date}`,
+          `${t.customer}: ${bill.customerName}`,
+          "------------------------",
+          ...bill.items.map((it, idx) => {
+            const dim = it.unit === "sheet" ? ` (${it.length}x${it.width}ft=${it.sqft}sqft x ${it.qty})` : ` (${it.qty} pcs)`;
+            return `${idx + 1}. ${it.name}${dim} = ${fmtINR(it.amount)}`;
+          }),
+          "------------------------",
+          `${t.subtotal}: ${fmtINR(bill.subtotal)}`,
+          bill.gstPercent > 0 ? `GST (${bill.gstPercent}%): ${fmtINR(bill.gstAmount)}` : null,
+          bill.discount > 0 ? `${t.discount}: -${fmtINR(bill.discount)}` : null,
+          `*${t.grandTotal}: ${fmtINR(bill.grandTotal)}*`,
+          `${t.paidNow}: ${fmtINR(bill.paidAmount)}`,
+          bill.balance > 0 ? `*${t.balanceDue}: ${fmtINR(bill.balance)}*` : "Status: PAID"
+        ].filter(Boolean);
+        return lines.join("\n");
+      };
 
-      return `
-        <div class="space-y-5">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div class="liquid-glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${L("todaySales")}</p>
-              <p class="text-2xl font-extrabold text-amber-300 mt-1">₹${todaySales.toFixed(2)}</p>
-            </div>
-            <div class="liquid-glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${L("totalReceivable")}</p>
-              <p class="text-2xl font-extrabold text-sky-300 mt-1">₹${totalDue.toFixed(2)}</p>
-            </div>
-            <div class="liquid-glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${L("stockValue")}</p>
-              <p class="text-2xl font-extrabold text-emerald-300 mt-1">₹${stockVal.toFixed(2)}</p>
-            </div>
-            <div class="liquid-glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${L("totalExpense")}</p>
-              <p class="text-2xl font-extrabold text-rose-300 mt-1">₹${expTotal.toFixed(2)}</p>
-            </div>
-          </div>
+      const openWhatsApp = (phone, message) => {
+        const clean = String(phone || "").replace(/\D/g, "");
+        const target = clean.length === 10 ? `91${clean}` : clean;
+        const url = target ? `https://wa.me/${target}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
+        window.open(url, "_blank", "noopener,noreferrer");
+      };
 
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div class="liquid-glass rounded-2xl p-5">
-              <h3 class="text-base font-bold text-amber-300 mb-3">${L("recentBills")} (${appState.db.bills.length})</h3>
-              <div class="divide-y divide-white/10 text-sm">
-                ${appState.db.bills.slice(0, 6).map(b => `
-                  <div class="py-2.5 flex justify-between items-center">
-                    <div>
-                      <p class="font-semibold">${b.billNo} • ${b.customerName || "Customer"}</p>
-                      <p class="text-xs text-slate-300">${b.date} • GST ${b.gstPercent}%</p>
-                    </div>
-                    <span class="font-bold text-amber-300">₹${Number(b.total).toFixed(2)}</span>
-                  </div>
-                `).join("") || `<p class="text-xs text-slate-400 py-4">No bills yet.</p>`}
-              </div>
-            </div>
+      const shareBillPhoto = async (bill) => {
+        const el = document.getElementById("printable-bill");
+        if (!el || !window.html2canvas) { notify("Bill preview not ready"); return; }
+        try {
+          const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+          const fileName = `${bill.billNo || "RC-Bill"}.png`;
+          const file = new File([blob], fileName, { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}`
+            });
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = fileName;
+          a.click();
+          URL.revokeObjectURL(url);
+          notify(data.lang === "hi" ? "बिल फोटो डाउनलोड हो गई—WhatsApp में अटैच करें" : "Bill PNG saved—attach in WhatsApp");
+        } catch (err) {
+          notify("Photo share failed");
+        }
+      };
 
-            <div class="liquid-glass rounded-2xl p-5">
-              <h3 class="text-base font-bold text-amber-300 mb-3">${L("lowStock")} (${lowItems.length})</h3>
-              <div class="divide-y divide-white/10 text-sm">
-                ${lowItems.map(x => `
-                  <div class="py-2.5 flex justify-between items-center">
-                    <span>[${x.category}] ${x.name}</span>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-200">Qty: ${x.qty}</span>
-                  </div>
-                `).join("") || `<p class="text-xs text-slate-400 py-4">Stock is empty or healthy.</p>`}
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
+      const downloadBillPdf = async (bill) => {
+        const el = document.getElementById("printable-bill");
+        if (!el || !window.html2canvas || !window.jspdf) { window.print(); return; }
+        try {
+          const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
+          const imgData = canvas.toDataURL("image/png");
+          const { jsPDF } = window.jspdf;
+          const pdf = new jsPDF("p", "mm", "a4");
+          const pdfW = pdf.internal.pageSize.getWidth();
+          const pdfH = (canvas.height * pdfW) / canvas.width;
+          pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH);
+          pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
+          notify("PDF Downloaded ✓");
+        } catch (err) {
+          window.print();
+        }
+      };
 
-    function viewBilling() {
-      const f = appState.billForm;
-      const sum = billTotals(f);
-
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="liquid-glass rounded-2xl p-5 space-y-4">
-            <h2 class="text-lg font-bold text-amber-300">${L("billing")}</h2>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("customerName")}</label>
-                <input type="text" value="${f.customerName}" oninput="appState.billForm.customerName=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("phone")}</label>
-                <input type="text" value="${f.phone}" oninput="appState.billForm.phone=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">Bill No</label>
-                <input type="text" value="${f.billNo}" oninput="appState.billForm.billNo=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("gstPercent")}</label>
-                <select onchange="appState.billForm.gstPercent=Number(this.value); render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                  <option value="18" ${f.gstPercent === 18 ? "selected" : ""}>18% GST</option>
-                  <option value="12" ${f.gstPercent === 12 ? "selected" : ""}>12% GST</option>
-                  <option value="5" ${f.gstPercent === 5 ? "selected" : ""}>5% GST</option>
-                  <option value="0" ${f.gstPercent === 0 ? "selected" : ""}>0%</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="border-t border-white/15 pt-3 space-y-3">
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("selectStock")}</label>
-                <select onchange="
-                  appState.billForm.selectedStockId=this.value;
-                  const s = appState.db.stock.find(i => i.id === this.value);
-                  if (s) { appState.billForm.rate = s.sellRate; appState.billForm.sqftUnit = s.sqftUnit || 32; }
-                  render();
-                " class="w-full rounded-xl px-3 py-2 text-sm">
-                  <option value="">-- ${L("selectStock")} --</option>
-                  ${appState.db.stock.map(s => `
-                    <option value="${s.id}" ${f.selectedStockId === s.id ? "selected" : ""}>
-                      [${s.category}] ${s.name} • ₹${s.sellRate} (Qty: ${s.qty})
-                    </option>
-                  `).join("")}
-                </select>
-              </div>
-
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label class="block text-xs text-slate-200 mb-1">${L("unitType")}</label>
-                  <select onchange="appState.billForm.unitType=this.value; render();" class="w-full rounded-xl px-2.5 py-2 text-sm">
-                    <option value="sheet" ${f.unitType === "sheet" ? "selected" : ""}>${L("sheet8x4")}</option>
-                    <option value="sqft" ${f.unitType === "sqft" ? "selected" : ""}>${L("sqft")}</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-200 mb-1">${L("qty")}</label>
-                  <input type="number" min="1" value="${f.qty}" oninput="appState.billForm.qty=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-200 mb-1">${L("sqftUnit")}</label>
-                  <input type="number" min="1" value="${f.sqftUnit}" oninput="appState.billForm.sqftUnit=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-200 mb-1">${L("rate")}</label>
-                  <input type="number" step="0.01" value="${f.rate}" oninput="appState.billForm.rate=this.value" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-              </div>
-
-              <button onclick="addBillLine()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">
-                + ${L("addToBill")}
-              </button>
-            </div>
-
-            <label class="flex items-center gap-2 text-xs text-slate-200 pt-1 cursor-pointer">
-              <input type="checkbox" ${f.addToKhata ? "checked" : ""} onchange="appState.billForm.addToKhata=this.checked" class="w-4 h-4 rounded" />
-              <span>Save करते ही ग्राहक के खाता (Khata) में भी जोड़ें</span>
-            </label>
-
-            <div class="flex flex-wrap gap-2 pt-2">
-              <button onclick="saveBillRecord()" class="gold-btn px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("saveBill")}</button>
-              <button onclick="shareBillPhotoWhatsApp()" class="bg-emerald-400 text-slate-950 font-extrabold px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("sendPhotoWa")}</button>
-              <button onclick="downloadBillPdfFile()" class="bg-white text-slate-900 font-bold px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("savePdf")}</button>
-            </div>
-          </div>
-
-          <div id="bill-preview-box" class="bill-card-white rounded-2xl p-5 shadow-2xl border border-slate-200">
-            <div class="flex justify-between items-start border-b-2 border-slate-900 pb-3">
-              <div>
-                <h3 class="text-xl font-black text-slate-900">${appState.db.shopName || "R.C. Plywood"}</h3>
-                <p class="text-xs text-slate-600">${appState.db.tagline || ""}</p>
-                ${appState.db.gstin ? `<p class="text-xs font-bold text-slate-800 mt-1">GSTIN: ${appState.db.gstin}</p>` : ""}
-                ${appState.db.phone ? `<p class="text-xs text-slate-600">Mob: ${appState.db.phone}</p>` : ""}
-              </div>
-              <div class="text-right text-xs">
-                <p class="font-extrabold text-slate-900">TAX INVOICE</p>
-                <p># ${f.billNo}</p>
-                <p>${f.date}</p>
-              </div>
-            </div>
-
-            <div class="py-2.5 text-xs border-b border-slate-200 flex justify-between">
-              <div><span class="font-bold">${L("customerName")}:</span> ${f.customerName || "—"}</div>
-              <div><span class="font-bold">${L("phone")}:</span> ${f.phone || "—"}</div>
-            </div>
-
-            <table class="w-full text-xs mt-3 border-collapse">
-              <thead>
-                <tr class="bg-slate-100 text-slate-900 border-b border-slate-300">
-                  <th class="text-left py-2 px-1.5">Item</th>
-                  <th class="text-center py-2 px-1">Unit</th>
-                  <th class="text-right py-2 px-1">Qty</th>
-                  <th class="text-right py-2 px-1">Rate</th>
-                  <th class="text-right py-2 px-1.5">Total</th>
-                  <th class="py-2 px-1"></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${f.items.length ? f.items.map(it => `
-                  <tr class="border-b border-slate-200">
-                    <td class="py-2 px-1.5 font-semibold">${it.name}</td>
-                    <td class="py-2 px-1 text-center">${it.unitType === "sqft" ? `${it.sqftUnit} sqft` : "8x4"}</td>
-                    <td class="py-2 px-1 text-right">${it.qty}</td>
-                    <td class="py-2 px-1 text-right">₹${it.rate}</td>
-                    <td class="py-2 px-1.5 text-right font-bold">₹${lineTotal(it).toFixed(2)}</td>
-                    <td class="py-2 px-1 text-right"><button onclick="removeBillLine('${it.id}')" class="text-rose-600 font-bold">×</button></td>
-                  </tr>
-                `).join("") : `
-                  <tr><td colspan="6" class="py-7 text-center text-slate-400">No items added</td></tr>
-                `}
-              </tbody>
-            </table>
-
-            <div class="mt-4 pt-2 border-t border-slate-300 text-xs space-y-1 ml-auto max-w-xs">
-              <div class="flex justify-between"><span>${L("subtotal")}:</span><span>₹${sum.subtotal.toFixed(2)}</span></div>
-              <div class="flex justify-between"><span>${L("gstAmt")} (${f.gstPercent}%):</span><span>₹${sum.gst.toFixed(2)}</span></div>
-              <div class="flex justify-between text-sm font-black text-slate-900 border-t border-slate-900 pt-1">
-                <span>${L("totalAmt")}:</span><span>₹${sum.total.toFixed(2)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function viewKhata() {
-      const kf = appState.khataForm;
-      const kt = appState.khataTxn;
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div class="space-y-4">
-            <div class="liquid-glass rounded-2xl p-5 space-y-3">
-              <h3 class="text-base font-bold text-amber-300">${L("addKhataPerson")}</h3>
-              <input type="text" placeholder="${L("customerName")}" value="${kf.customerName}" oninput="appState.khataForm.customerName=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              <input type="text" placeholder="${L("phone")}" value="${kf.phone}" oninput="appState.khataForm.phone=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              <input type="number" placeholder="${L("openingDue")}" value="${kf.openingDue}" oninput="appState.khataForm.openingDue=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              <button onclick="createKhataAccount()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addKhataPerson")}</button>
-            </div>
-
-            <div class="liquid-glass rounded-2xl p-5 space-y-3">
-              <h3 class="text-base font-bold text-amber-300">${L("addEntry")}</h3>
-              <select onchange="appState.khataTxn.khataId=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                <option value="">-- Select Account --</option>
-                ${appState.db.khata.map(k => `<option value="${k.id}" ${kt.khataId === k.id ? "selected" : ""}>${k.customerName} (₹${k.balance})</option>`).join("")}
-              </select>
-              <select onchange="appState.khataTxn.type=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                <option value="credit" ${kt.type === "credit" ? "selected" : ""}>${L("jamaReceived")}</option>
-                <option value="debit" ${kt.type === "debit" ? "selected" : ""}>${L("udharGiven")}</option>
-              </select>
-              <input type="number" placeholder="${L("amount")}" value="${kt.amount}" oninput="appState.khataTxn.amount=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              <input type="text" placeholder="${L("note")}" value="${kt.note}" oninput="appState.khataTxn.note=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              <button onclick="recordKhataEntry()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addEntry")}</button>
-            </div>
-          </div>
-
-          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
-            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("khata")} (${appState.db.khata.length})</h3>
-            <div class="space-y-3">
-              ${appState.db.khata.length ? appState.db.khata.map(acc => `
-                <div class="liquid-pill rounded-xl p-3.5 flex justify-between items-center">
-                  <div>
-                    <p class="font-bold text-white">${acc.customerName}</p>
-                    <p class="text-xs text-slate-300">${acc.phone || "No phone"} • Entries: ${(acc.entries || []).length}</p>
-                  </div>
-                  <div class="text-right">
-                    <p class="text-xs text-slate-300">Balance</p>
-                    <p class="text-lg font-extrabold ${Number(acc.balance) > 0 ? "text-amber-300" : "text-emerald-300"}">₹${Number(acc.balance).toFixed(2)}</p>
-                  </div>
-                </div>
-              `).join("") : `<p class="text-sm text-slate-400 py-8 text-center">No khata accounts yet.</p>`}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function viewStock() {
-      const sf = appState.stockForm;
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div class="liquid-glass rounded-2xl p-5 space-y-3">
-            <h3 class="text-base font-bold text-amber-300">${L("addStock")}</h3>
-            <div>
-              <label class="block text-xs text-slate-200 mb-1">${L("category")}</label>
-              <select onchange="appState.stockForm.category=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                ${CATEGORIES.map(c => `<option value="${c}" ${sf.category === c ? "selected" : ""}>${c}</option>`).join("")}
-              </select>
-            </div>
-            <div>
-              <label class="block text-xs text-slate-200 mb-1">${L("itemName")}</label>
-              <input type="text" value="${sf.name}" oninput="appState.stockForm.name=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-            </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("buyRate")}</label>
-                <input type="number" value="${sf.buyRate}" oninput="appState.stockForm.buyRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("sellRate")}</label>
-                <input type="number" value="${sf.sellRate}" oninput="appState.stockForm.sellRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-            </div>
-            <div class="grid grid-cols-2 gap-2.5">
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("qty")}</label>
-                <input type="number" value="${sf.qty}" oninput="appState.stockForm.qty=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-200 mb-1">${L("sqftUnit")}</label>
-                <input type="number" value="${sf.sqftUnit}" oninput="appState.stockForm.sqftUnit=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-            </div>
-            <button onclick="addNewStock()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addStock")}</button>
-          </div>
-
-          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
-            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("stock")} (${appState.db.stock.length})</h3>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm text-left">
-                <thead class="border-b border-white/15 text-amber-300 text-xs">
-                  <tr>
-                    <th class="py-2 pr-3">${L("category")}</th>
-                    <th class="py-2 pr-3">${L("itemName")}</th>
-                    <th class="py-2 pr-3 text-right">${L("buyRate")}</th>
-                    <th class="py-2 pr-3 text-right">${L("sellRate")}</th>
-                    <th class="py-2 text-right">${L("qty")}</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-white/10">
-                  ${appState.db.stock.length ? appState.db.stock.map(x => `
-                    <tr>
-                      <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded-full text-xs bg-amber-400/20 text-amber-200">${x.category}</span></td>
-                      <td class="py-2.5 pr-3 font-medium">${x.name}</td>
-                      <td class="py-2.5 pr-3 text-right">₹${x.buyRate}</td>
-                      <td class="py-2.5 pr-3 text-right text-amber-300 font-bold">₹${x.sellRate}</td>
-                      <td class="py-2.5 text-right font-extrabold">${x.qty}</td>
-                    </tr>
-                  `).join("") : `<tr><td colspan="5" class="py-8 text-center text-slate-400">No stock items yet.</td></tr>`}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function viewExpenses() {
-      const ef = appState.expenseForm;
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div class="liquid-glass rounded-2xl p-5 space-y-3">
-            <h3 class="text-base font-bold text-amber-300">${L("addExpense")}</h3>
-            <input type="text" placeholder="${L("expenseTitle")}" value="${ef.title}" oninput="appState.expenseForm.title=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="number" placeholder="${L("amount")}" value="${ef.amount}" oninput="appState.expenseForm.amount=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="date" value="${ef.date}" oninput="appState.expenseForm.date=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <button onclick="addNewExpense()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addExpense")}</button>
-          </div>
-          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
-            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("expenses")} (${appState.db.expenses.length})</h3>
-            <div class="divide-y divide-white/10 text-sm">
-              ${appState.db.expenses.length ? appState.db.expenses.map(e => `
-                <div class="py-2.5 flex justify-between items-center">
-                  <div>
-                    <p class="font-semibold">${e.title}</p>
-                    <p class="text-xs text-slate-300">${e.date}</p>
-                  </div>
-                  <span class="font-bold text-rose-300">₹${Number(e.amount).toFixed(2)}</span>
-                </div>
-              `).join("") : `<p class="text-sm text-slate-400 py-8 text-center">No expenses yet.</p>`}
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    function viewSyncSettings() {
-      return `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="liquid-glass rounded-2xl p-5 space-y-3">
-            <h3 class="text-base font-bold text-amber-300">Shop Settings</h3>
-            <input type="text" placeholder="Shop Name" value="${appState.db.shopName}" oninput="appState.db.shopName=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="text" placeholder="Tagline" value="${appState.db.tagline}" oninput="appState.db.tagline=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="text" placeholder="GSTIN" value="${appState.db.gstin}" oninput="appState.db.gstin=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="text" placeholder="Phone" value="${appState.db.phone}" oninput="appState.db.phone=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
-          </div>
-
-          <div class="liquid-glass rounded-2xl p-5 space-y-3">
-            <h3 class="text-base font-bold text-amber-300">Papa Sync & Backup</h3>
-            <input type="text" placeholder="Sync Code" value="${appState.sync.linkCode}" oninput="appState.sync.linkCode=this.value; saveSync();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <input type="text" placeholder="Cloudflare Worker URL" value="${appState.sync.workerUrl}" oninput="appState.sync.workerUrl=this.value; saveSync();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            <div class="flex flex-wrap gap-2 pt-1">
-              <button onclick="syncPush()" class="gold-btn px-4 py-2 rounded-xl text-xs cursor-pointer">Push</button>
-              <button onclick="syncPull()" class="bg-white text-slate-900 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">Pull</button>
-              <button onclick="exportBackup()" class="bg-slate-800 border border-white/20 px-4 py-2 rounded-xl text-xs cursor-pointer">Export JSON</button>
-              <label class="bg-slate-800 border border-white/20 px-4 py-2 rounded-xl text-xs cursor-pointer">
-                Import JSON
-                <input type="file" accept=".json" onchange="importBackup(this.files[0])" class="hidden" />
-              </label>
-            </div>
-            ${appState.sync.lastSynced ? `<p class="text-xs text-emerald-300">Last Sync: ${appState.sync.lastSynced}</p>` : ""}
-          </div>
-        </div>
-      `;
-    }
-
-    function render() {
-      const nav = [
-        { id: "dashboard", label: L("dashboard") },
-        { id: "billing", label: L("billing") },
-        { id: "khata", label: L("khata") },
-        { id: "stock", label: L("stock") },
-        { id: "expenses", label: L("expenses") },
-        { id: "sync", label: L("syncSettings") }
+      const navItems = [
+        { id: "dashboard", label: t.nav.dashboard, icon: "dashboard" },
+        { id: "newBill", label: t.nav.newBill, icon: "plus" },
+        { id: "bills", label: t.nav.bills, icon: "bill" },
+        { id: "khata", label: t.nav.khata, icon: "khata" },
+        { id: "stock", label: t.nav.stock, icon: "stock" },
+        { id: "settings", label: t.nav.settings, icon: "settings" }
       ];
 
-      document.getElementById("app").innerHTML = `
-        <header class="liquid-glass rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 class="text-xl sm:text-2xl font-black text-amber-300">${appState.db.shopName || "R.C. Plywood"}</h1>
-            <p class="text-xs text-slate-200">${appState.db.tagline || ""}</p>
+      return (
+        <div className="relative min-h-screen text-slate-100">
+          <div className="ambient-bg"><div className="orb orb-1"></div><div className="orb orb-2"></div><div className="orb orb-3"></div></div>
+
+          {toast && (
+            <div className="fixed top-5 right-5 z-50 glass-dock px-4 py-2.5 rounded-2xl text-sm font-medium text-amber-300 border border-amber-400/40 flex items-center gap-2 no-print">
+              <Icon name="check" size={16} /> {toast}
+            </div>
+          )}
+
+          <div className="relative z-10 flex min-h-screen">
+            <aside className="hidden md:flex flex-col w-64 p-4 fixed inset-y-0 left-0 no-print">
+              <div className="glass-panel rounded-3xl flex-1 flex flex-col p-4">
+                <div className="flex items-center gap-3 px-2 py-2 mb-6">
+                  <div className="w-10 h-10 rounded-2xl btn-gold flex items-center justify-center text-sm font-black">RC</div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-white truncate">{data.settings.shopName || t.appTitle}</div>
+                    <div className="text-xs text-amber-300/80">{t.appSub}</div>
+                  </div>
+                </div>
+                <nav className="space-y-1.5 flex-1">
+                  {navItems.map((item) => (
+                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all ${tab === item.id ? "btn-gold" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}>
+                      <Icon name={item.icon} size={18} /><span>{item.label}</span>
+                    </button>
+                  ))}
+                </nav>
+                <button onClick={toggleLang} className="mt-4 btn-glass rounded-2xl py-2.5 px-3 text-xs font-semibold flex items-center justify-between">
+                  <span className="text-slate-300">Language / भाषा</span>
+                  <span className="px-2 py-0.5 rounded-lg bg-amber-400/20 text-amber-300">{data.lang === "en" ? "EN → हिं" : "हिं → EN"}</span>
+                </button>
+              </div>
+            </aside>
+
+            <main className="flex-1 md:ml-64 pb-28 md:pb-10 px-4 pt-4 md:px-8 md:pt-6 max-w-6xl w-full mx-auto">
+              <header className="md:hidden flex items-center justify-between glass-panel rounded-2xl px-4 py-3 mb-5 no-print">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl btn-gold flex items-center justify-center text-xs font-black">RC</div>
+                  <div>
+                    <div className="font-bold text-sm leading-tight">{data.settings.shopName || t.appTitle}</div>
+                    <div className="text-[11px] text-amber-300/80">{t.appSub}</div>
+                  </div>
+                </div>
+                <button onClick={toggleLang} className="btn-glass px-3 py-1.5 rounded-xl text-xs font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
+              </header>
+
+              {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => setTab("newBill")} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
+              {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} onCreated={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
+              {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
+              {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
+              {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
+              {tab === "settings" && <SettingsView t={t} data={data} setData={setData} toggleLang={toggleLang} notify={notify} />}
+            </main>
           </div>
-          <button onclick="appState.lang = appState.lang === 'hi' ? 'en' : 'hi'; render();" class="gold-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm cursor-pointer">
-            ${L("langToggle")}
-          </button>
-        </header>
 
-        <nav class="flex flex-wrap gap-2 mb-4">
-          ${nav.map(n => `
-            <button onclick="appState.tab='${n.id}'; render();" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition ${
-              appState.tab === n.id ? "gold-btn" : "liquid-pill text-slate-100 hover:bg-white/15"
-            }">
-              ${n.label}
-            </button>
-          `).join("")}
-        </nav>
+          <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 glass-dock rounded-3xl px-2 py-2 flex items-center justify-around no-print">
+            {navItems.map((item) => {
+              const active = tab === item.id;
+              return (
+                <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); }}
+                  className={`flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-2xl transition-all ${active ? "bg-amber-400 text-slate-950 font-bold" : "text-slate-300"}`}>
+                  <Icon name={item.icon} size={18} /><span className="text-[10px] leading-none">{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        ${appState.notice ? `
-          <div class="mb-4 px-4 py-2.5 rounded-xl bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs sm:text-sm flex justify-between items-center">
-            <span>${appState.notice}</span>
-            <button onclick="appState.notice=''; render();" class="font-bold px-2">×</button>
-          </div>
-        ` : ""}
-
-        <main>
-          ${appState.tab === "dashboard" ? viewDashboard() : ""}
-          ${appState.tab === "billing" ? viewBilling() : ""}
-          ${appState.tab === "khata" ? viewKhata() : ""}
-          ${appState.tab === "stock" ? viewStock() : ""}
-          ${appState.tab === "expenses" ? viewExpenses() : ""}
-          ${appState.tab === "sync" ? viewSyncSettings() : ""}
-        </main>
-      `;
+          {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
+        </div>
+      );
     }
 
-    render();
+    function DashboardView({ t, data, stats, onNewBill, onAddExpense, onOpenBill }) {
+      const totalFlow = Math.max(1, stats.totalSales);
+      const cogsPct = Math.min(100, (stats.totalCogs / totalFlow) * 100);
+      const expPct = Math.min(100 - cogsPct, (stats.totalExpenses / totalFlow) * 100);
+      const profitPct = Math.max(0, 100 - cogsPct - expPct);
+
+      return (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div><h1 className="text-2xl font-bold tracking-tight">{t.nav.dashboard}</h1><p className="text-xs text-slate-400">{data.settings.shopName || t.appTitle}</p></div>
+            <div className="flex gap-2">
+              <button onClick={onAddExpense} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2"><Icon name="expense" size={16} /> {t.addExpense}</button>
+              <button onClick={onNewBill} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-2"><Icon name="plus" size={16} /> {t.quickBill}</button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.totalSales}</div><div className="text-xl md:text-2xl font-bold text-white mt-1">{fmtINR(stats.totalSales)}</div></div>
+            <div className="glass-card rounded-3xl p-4 border-amber-400/30"><div className="text-xs text-amber-300">{t.netProfit}</div><div className={`text-xl md:text-2xl font-bold mt-1 ${stats.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{fmtINR(stats.netProfit)}</div></div>
+            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.pendingKhata}</div><div className="text-xl md:text-2xl font-bold text-amber-300 mt-1">{fmtINR(stats.pendingKhata)}</div></div>
+            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.totalExpenses}</div><div className="text-xl md:text-2xl font-bold text-rose-300 mt-1">{fmtINR(stats.totalExpenses)}</div></div>
+          </div>
+
+          <div className="glass-panel rounded-3xl p-5">
+            <div className="flex items-center justify-between mb-3"><h2 className="font-semibold text-sm">{t.profitBreakdown}</h2><span className="text-xs text-slate-400">{t.cogs}: {fmtINR(stats.totalCogs)}</span></div>
+            <div className="h-4 rounded-full bg-white/10 overflow-hidden flex">
+              <div style={{ width: `${cogsPct}%` }} className="bg-blue-500/80 h-full"></div>
+              <div style={{ width: `${expPct}%` }} className="bg-rose-500/80 h-full"></div>
+              <div style={{ width: `${profitPct}%` }} className="bg-emerald-400 h-full"></div>
+            </div>
+            <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-300">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>{t.totalExpenses}: {fmtINR(stats.totalExpenses)}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>{t.netProfit}: {fmtINR(stats.netProfit)}</span>
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="glass-panel rounded-3xl p-5">
+              <h2 className="font-semibold text-sm mb-3">{t.recentBills}</h2>
+              {data.bills.length === 0 ? <p className="text-xs text-slate-400 py-6 text-center">{t.noBillsYet}</p> : (
+                <div className="space-y-2.5">
+                  {data.bills.slice(0, 5).map((b) => (
+                    <button key={b.id} onClick={() => onOpenBill(b.id)} className="w-full text-left glass-card rounded-2xl p-3 flex items-center justify-between hover:border-amber-400/40 transition">
+                      <div><div className="font-semibold text-sm">{b.customerName}</div><div className="text-[11px] text-slate-400">{b.billNo} • {b.date}</div></div>
+                      <div className="text-right"><div className="font-bold text-sm text-amber-300">{fmtINR(b.grandTotal)}</div><div className={`text-[10px] font-bold ${b.balance <= 0 ? "text-emerald-400" : "text-rose-400"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</div></div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="glass-panel rounded-3xl p-5">
+              <h2 className="font-semibold text-sm mb-3">{t.lowStock}</h2>
+              {data.stock.length === 0 ? <p className="text-xs text-slate-400 py-6 text-center">{t.noStockYet}</p> : stats.lowStock.length === 0 ? <p className="text-xs text-emerald-400/90 py-6 text-center">{t.noLowStock}</p> : (
+                <div className="space-y-2.5">
+                  {stats.lowStock.map((it) => (
+                    <div key={it.id} className="glass-card rounded-2xl p-3 flex items-center justify-between">
+                      <div className="flex items-center gap-3"><div className={`w-8 h-8 rounded-xl swatch-${it.swatch || "teak"} border border-white/20`}></div><div><div className="font-semibold text-sm">{it.name}</div><div className="text-[11px] text-slate-400">{it.category}</div></div></div>
+                      <span className="px-2.5 py-1 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">{it.qty} left</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function NewBillView({ t, data, setData, notify, onCreated }) {
+      const [customerId, setCustomerId] = useState("");
+      const [customName, setCustomName] = useState("");
+      const [customPhone, setCustomPhone] = useState("");
+      const [gstPercent, setGstPercent] = useState(Number(data.settings.defaultGst ?? 18));
+      const [discount, setDiscount] = useState(0);
+      const [paidAmount, setPaidAmount] = useState("");
+      const [items, setItems] = useState([{ id: uid(), stockId: "", name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }]);
+
+      const updateItem = (id, patch) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+      const selectStockItem = (rowId, stockId) => {
+        const found = data.stock.find((s) => s.id === stockId);
+        if (!found) { updateItem(rowId, { stockId: "" }); return; }
+        updateItem(rowId, { stockId: found.id, name: found.name, unit: found.unit || "sheet", length: found.unit === "sheet" ? 8 : 1, width: found.unit === "sheet" ? 4 : 1, rate: found.sellRate, buyRate: found.buyRate || 0 });
+      };
+
+      const calcRow = (it) => {
+        const q = Number(it.qty || 0), r = Number(it.rate || 0), br = Number(it.buyRate || 0);
+        if (it.unit === "sheet") { const sqft = Number(it.length || 0) * Number(it.width || 0); return { sqft, amount: sqft * q * r, cost: sqft * q * br }; }
+        return { sqft: 0, amount: q * r, cost: q * br };
+      };
+
+      const subtotal = items.reduce((s, it) => s + calcRow(it).amount, 0);
+      const totalCost = items.reduce((s, it) => s + calcRow(it).cost, 0);
+      const gstAmount = (subtotal * Number(gstPercent || 0)) / 100;
+      const grandTotal = Math.max(0, Math.round(subtotal + gstAmount - Number(discount || 0)));
+      const paid = paidAmount === "" ? grandTotal : Number(paidAmount || 0);
+      const balance = Math.max(0, grandTotal - paid);
+
+      const handleSave = (e) => {
+        e.preventDefault();
+        const validItems = items.filter((it) => it.name.trim() && Number(it.rate) > 0 && Number(it.qty) > 0);
+        if (validItems.length === 0) { notify("Add at least 1 valid item"); return; }
+        let custName = customName.trim() || t.walkIn, custPhone = customPhone.trim(), finalCustId = customerId;
+        const nextCustomers = [...data.customers];
+        if (customerId) {
+          const idx = nextCustomers.findIndex((c) => c.id === customerId);
+          if (idx >= 0) {
+            custName = nextCustomers[idx].name; custPhone = nextCustomers[idx].phone;
+            nextCustomers[idx] = { ...nextCustomers[idx], balance: Number(nextCustomers[idx].balance || 0) + balance, ledger: [{ id: uid(), date: todayStr(), type: "bill", amount: grandTotal, paid, note: "Bill" }, ...(nextCustomers[idx].ledger || [])] };
+          }
+        } else if (customName.trim() && balance > 0) {
+          finalCustId = uid();
+          nextCustomers.unshift({ id: finalCustId, name: custName, phone: custPhone, balance, ledger: [{ id: uid(), date: todayStr(), type: "bill", amount: grandTotal, paid, note: "Bill" }] });
+        }
+        const nextStock = data.stock.map((s) => {
+          const used = validItems.filter((vi) => vi.stockId === s.id).reduce((sum, vi) => sum + Number(vi.qty || 0), 0);
+          return used > 0 ? { ...s, qty: Math.max(0, Number(s.qty) - used) } : s;
+        });
+        const billId = uid(), billNo = `RC-${String(data.bills.length + 1).padStart(3, "0")}`;
+        const newBill = {
+          id: billId, billNo, date: todayStr(), customerId: finalCustId, customerName: custName, customerPhone: custPhone,
+          items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
+          subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+        };
+        setData((d) => ({ ...d, bills: [newBill, ...d.bills], customers: nextCustomers, stock: nextStock }));
+        notify(`${billNo} Saved ✓`);
+        onCreated(billId);
+      };
+
+      return (
+        <form onSubmit={handleSave} className="space-y-5">
+          <h1 className="text-2xl font-bold">{t.nav.newBill}</h1>
+          <div className="glass-panel rounded-3xl p-4 md:p-5 grid md:grid-cols-3 gap-3">
+            <div>
+              <label className="text-xs text-slate-400 block mb-1">{t.customer}</label>
+              <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm">
+                <option value="">+ {t.walkIn} / New</option>
+                {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
+              </select>
+            </div>
+            {!customerId && (
+              <>
+                <div><label className="text-xs text-slate-400 block mb-1">{t.custName}</label><input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder={t.walkIn} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={customPhone} onChange={(e) => setCustomPhone(e.target.value)} placeholder="98XXXXXXXX" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              </>
+            )}
+          </div>
+
+          <div className="glass-panel rounded-3xl p-4 md:p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-sm">Items (8×4 Sq.Ft / Piece)</h2>
+              <button type="button" onClick={() => setItems([...items, { id: uid(), stockId: "", name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }])} className="btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-amber-300"><Icon name="plus" size={14} /> {t.addItem}</button>
+            </div>
+            {items.map((it) => {
+              const row = calcRow(it);
+              return (
+                <div key={it.id} className="glass-card rounded-2xl p-3.5 space-y-3">
+                  <div className="grid md:grid-cols-12 gap-2.5 items-end">
+                    {data.stock.length > 0 && (
+                      <div className="md:col-span-3">
+                        <label className="text-[11px] text-slate-400 block mb-1">From Stock</label>
+                        <select value={it.stockId} onChange={(e) => selectStockItem(it.id, e.target.value)} className="w-full glass-input rounded-xl px-2.5 py-2 text-xs">
+                          <option value="">Custom Item</option>
+                          {data.stock.map((s) => <option key={s.id} value={s.id}>[{s.category}] {s.name} ({s.qty})</option>)}
+                        </select>
+                      </div>
+                    )}
+                    <div className={data.stock.length > 0 ? "md:col-span-4" : "md:col-span-6"}><label className="text-[11px] text-slate-400 block mb-1">{t.itemName}</label><input required value={it.name} onChange={(e) => updateItem(it.id, { name: e.target.value })} placeholder="19mm BWP Plywood / MDF" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-slate-400 block mb-1">{t.unitType}</label><select value={it.unit} onChange={(e) => updateItem(it.id, { unit: e.target.value })} className="w-full glass-input rounded-xl px-2.5 py-2 text-xs"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-slate-400 block mb-1">{t.qty}</label><input type="number" min="1" value={it.qty} onChange={(e) => updateItem(it.id, { qty: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-1 flex justify-end">{items.length > 1 && <button type="button" onClick={() => setItems(items.filter((x) => x.id !== it.id))} className="p-2 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={15} /></button>}</div>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
+                    {it.unit === "sheet" && (
+                      <>
+                        <div><label className="text-[11px] text-slate-400 block mb-1">{t.lengthFt}</label><input type="number" step="0.5" value={it.length} onChange={(e) => updateItem(it.id, { length: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                        <div><label className="text-[11px] text-slate-400 block mb-1">{t.widthFt}</label><input type="number" step="0.5" value={it.width} onChange={(e) => updateItem(it.id, { width: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                      </>
+                    )}
+                    <div><label className="text-[11px] text-slate-400 block mb-1">{t.rate}</label><input required type="number" step="0.5" value={it.rate} onChange={(e) => updateItem(it.id, { rate: e.target.value })} placeholder="55" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div><label className="text-[11px] text-slate-400 block mb-1">{t.buyRate}</label><input type="number" step="0.5" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="text-right"><div className="text-[11px] text-slate-400">{it.unit === "sheet" ? `${row.sqft} ${t.sqft} × ${it.qty}` : `${it.qty} ${t.pcs}`}</div><div className="text-sm font-bold text-amber-300">{fmtINR(row.amount)}</div></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="glass-panel rounded-3xl p-5 grid md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="text-xs text-slate-400 block mb-1">{t.gst}</label><select value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} className="w-full glass-input rounded-2xl px-3 py-2.5 text-sm"><option value={0}>0% (No GST)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.discount}</label><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2.5 text-sm" /></div>
+              <div className="col-span-2"><label className="text-xs text-slate-400 block mb-1">{t.paidNow} (blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div className="glass-card rounded-2xl p-4 space-y-2 text-sm">
+              <div className="flex justify-between text-slate-300"><span>{t.subtotal}</span><span>{fmtINR(subtotal)}</span></div>
+              <div className="flex justify-between text-slate-300"><span>GST ({gstPercent}%)</span><span>{fmtINR(gstAmount)}</span></div>
+              {Number(discount) > 0 && <div className="flex justify-between text-emerald-400"><span>{t.discount}</span><span>-{fmtINR(discount)}</span></div>}
+              <div className="border-t border-white/15 pt-2 flex justify-between text-lg font-bold text-amber-300"><span>{t.grandTotal}</span><span>{fmtINR(grandTotal)}</span></div>
+              <div className="flex justify-between text-xs text-rose-300"><span>{t.balanceDue}</span><span>{fmtINR(balance)}</span></div>
+              <button type="submit" className="w-full btn-gold py-3 rounded-2xl text-sm mt-2">{t.saveBill}</button>
+            </div>
+          </div>
+        </form>
+      );
+    }
+
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, buildBillText, openWhatsApp, shareBillPhoto, downloadBillPdf, copyText, notify }) {
+      const [q, setQ] = useState("");
+      const activeBill = data.bills.find((b) => b.id === selectedBillId);
+      const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
+      const markPaid = (id) => { setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, paidAmount: b.grandTotal, balance: 0 } : b)) })); notify(t.paid + " ✓"); };
+
+      if (activeBill) {
+        const msg = buildBillText(activeBill);
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+              <button onClick={() => setSelectedBillId(null)} className="btn-glass px-4 py-2 rounded-2xl text-xs font-semibold">← {t.back}</button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-2xl bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
+                <button onClick={() => downloadBillPdf(activeBill)} className="btn-gold px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
+                <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
+                <button onClick={() => copyText(msg)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
+                <button onClick={() => window.print()} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
+                {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs text-emerald-300 font-semibold">{t.markPaid}</button>}
+                <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-2xl bg-rose-500/20 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
+              </div>
+            </div>
+            <div id="printable-bill" className="bg-white text-slate-900 rounded-3xl p-6 md:p-8 shadow-2xl max-w-2xl mx-auto">
+              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
+                <div>
+                  <h2 className="text-2xl font-black tracking-tight text-slate-900">{data.settings.shopName || "R.C. Plywood"}</h2>
+                  {data.settings.address && <p className="text-xs text-slate-600 mt-0.5">{data.settings.address}</p>}
+                  {data.settings.phone && <p className="text-xs text-slate-600">Mob: {data.settings.phone}</p>}
+                  {data.settings.gstin && <p className="text-xs font-semibold text-slate-700">GSTIN: {data.settings.gstin}</p>}
+                </div>
+                <div className="text-right">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-700">{t.invoice}</div>
+                  <div className="text-base font-black mt-1">{activeBill.billNo}</div>
+                  <div className="text-xs text-slate-600">{t.date}: {activeBill.date}</div>
+                </div>
+              </div>
+              <div className="mb-5 text-sm"><span className="text-slate-500">{t.customer}: </span><span className="font-bold">{activeBill.customerName}</span>{activeBill.customerPhone && <span className="text-slate-600"> ({activeBill.customerPhone})</span>}</div>
+              <table className="w-full text-xs md:text-sm border-collapse mb-5">
+                <thead><tr className="border-y border-slate-300 text-left bg-slate-50"><th className="py-2 px-2">#</th><th className="py-2 px-2">Item</th><th className="py-2 px-2 text-right">Size / Qty</th><th className="py-2 px-2 text-right">Rate</th><th className="py-2 px-2 text-right">Amount</th></tr></thead>
+                <tbody>
+                  {activeBill.items.map((it, idx) => (
+                    <tr key={idx} className="border-b border-slate-200">
+                      <td className="py-2 px-2">{idx + 1}</td><td className="py-2 px-2 font-medium">{it.name}</td>
+                      <td className="py-2 px-2 text-right">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
+                      <td className="py-2 px-2 text-right">{fmtINR(it.rate)}</td><td className="py-2 px-2 text-right font-semibold">{fmtINR(it.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="ml-auto max-w-xs space-y-1.5 text-sm">
+                <div className="flex justify-between"><span className="text-slate-600">{t.subtotal}</span><span>{fmtINR(activeBill.subtotal)}</span></div>
+                {activeBill.gstPercent > 0 && <div className="flex justify-between"><span className="text-slate-600">GST ({activeBill.gstPercent}%)</span><span>{fmtINR(activeBill.gstAmount)}</span></div>}
+                {activeBill.discount > 0 && <div className="flex justify-between text-emerald-700"><span>{t.discount}</span><span>-{fmtINR(activeBill.discount)}</span></div>}
+                <div className="flex justify-between border-t-2 border-slate-900 pt-2 text-base font-black"><span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span></div>
+                <div className="flex justify-between text-xs text-slate-600"><span>{t.paidNow}</span><span>{fmtINR(activeBill.paidAmount)}</span></div>
+                {activeBill.balance > 0 && <div className="flex justify-between text-xs font-bold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+              </div>
+            </div>
+          </div>
+        );
+      }
+
+      const filtered = data.bills.filter((b) => (b.customerName + " " + b.billNo).toLowerCase().includes(q.toLowerCase()));
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-2xl font-bold">{t.nav.bills} ({data.bills.length})</h1>
+            <div className="relative w-full sm:w-64"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full glass-input rounded-2xl pl-9 pr-3 py-2 text-sm" /><span className="absolute left-3 top-2.5 text-slate-400"><Icon name="search" size={16} /></span></div>
+          </div>
+          {filtered.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noBillsYet}</div> : (
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {filtered.map((b) => (
+                <button key={b.id} onClick={() => setSelectedBillId(b.id)} className="text-left glass-panel rounded-3xl p-4 hover:border-amber-400/50 transition flex items-center justify-between">
+                  <div><div className="font-bold text-base">{b.customerName}</div><div className="text-xs text-slate-400 mt-0.5">{b.billNo} • {b.date} • {b.items.length} items</div></div>
+                  <div className="text-right"><div className="font-bold text-amber-300 text-base">{fmtINR(b.grandTotal)}</div><span className={`inline-block mt-1 px-2 py-0.5 rounded-lg text-[10px] font-bold ${b.balance <= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</span></div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function KhataView({ t, data, setData, openWhatsApp, copyText, notify }) {
+      const [showAdd, setShowAdd] = useState(false);
+      const [name, setName] = useState(""), [phone, setPhone] = useState(""), [opening, setOpening] = useState("");
+      const [payTarget, setPayTarget] = useState(null), [payAmt, setPayAmt] = useState("");
+
+      const addCustomer = (e) => {
+        e.preventDefault(); if (!name.trim()) return;
+        const bal = Number(opening || 0);
+        setData((d) => ({ ...d, customers: [{ id: uid(), name: name.trim(), phone: phone.trim(), balance: bal, ledger: bal > 0 ? [{ id: uid(), date: todayStr(), type: "opening", amount: bal, paid: 0, note: "Opening Balance" }] : [] }, ...d.customers] }));
+        setName(""); setPhone(""); setOpening(""); setShowAdd(false); notify("Customer Added ✓");
+      };
+
+      const recordPayment = (e) => {
+        e.preventDefault(); const amt = Number(payAmt || 0); if (!payTarget || amt <= 0) return;
+        setData((d) => ({ ...d, customers: d.customers.map((c) => c.id === payTarget.id ? { ...c, balance: Math.max(0, Number(c.balance || 0) - amt), ledger: [{ id: uid(), date: todayStr(), type: "payment", amount: 0, paid: amt, note: "Payment Received" }, ...(c.ledger || [])] } : c) }));
+        setPayTarget(null); setPayAmt(""); notify("Payment Recorded ✓");
+      };
+
+      const reminderMsg = (c) => `Namaste ${c.name} ji,\n${data.settings.shopName || "R.C. Plywood"} ki taraf se reminder: Aapka kul bakaya (Khata Balance) *${fmtINR(c.balance)}* hai. Kripya jald jama karein. Dhanyavaad!`;
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t.nav.khata}</h1><button onClick={() => setShowAdd(!showAdd)} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="plus" size={16} /> {t.addCustomer}</button></div>
+          {showAdd && (
+            <form onSubmit={addCustomer} className="glass-panel rounded-3xl p-4 grid md:grid-cols-4 gap-3 items-end">
+              <div><label className="text-xs text-slate-400 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <button type="submit" className="btn-gold py-2.5 rounded-2xl text-sm">{t.save}</button>
+            </form>
+          )}
+          {data.customers.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noKhataYet}</div> : (
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {data.customers.map((c) => (
+                <div key={c.id} className="glass-panel rounded-3xl p-4 space-y-3">
+                  <div className="flex items-start justify-between">
+                    <div><div className="font-bold text-base">{c.name}</div><div className="text-xs text-slate-400">{c.phone || "No phone"}</div></div>
+                    <div className="text-right"><div className="text-[11px] text-slate-400">{t.balanceDue}</div><div className={`text-lg font-bold ${c.balance > 0 ? "text-amber-300" : "text-emerald-400"}`}>{fmtINR(c.balance)}</div></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {c.balance > 0 && (
+                      <>
+                        <button onClick={() => setPayTarget(c)} className="btn-gold px-3 py-1.5 rounded-xl text-xs">{t.receivePayment}</button>
+                        <button onClick={() => openWhatsApp(c.phone, reminderMsg(c))} className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"><Icon name="whatsapp" size={14} /> {t.sendReminder}</button>
+                        <button onClick={() => copyText(reminderMsg(c))} className="btn-glass px-2.5 py-1.5 rounded-xl text-xs"><Icon name="copy" size={14} /></button>
+                      </>
+                    )}
+                    <button onClick={() => setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }))} className="ml-auto px-2.5 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 text-xs"><Icon name="trash" size={14} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {payTarget && (
+            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+              <form onSubmit={recordPayment} className="glass-panel rounded-3xl p-5 w-full max-w-sm space-y-4">
+                <div className="flex justify-between items-center"><h3 className="font-bold">{t.receivePayment} — {payTarget.name}</h3><button type="button" onClick={() => setPayTarget(null)}><Icon name="close" size={18} /></button></div>
+                <div className="text-xs text-amber-300">{t.balanceDue}: {fmtINR(payTarget.balance)}</div>
+                <input required type="number" min="1" max={payTarget.balance} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <div className="flex gap-2"><button type="button" onClick={() => setPayTarget(null)} className="flex-1 btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+              </form>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function StockView({ t, data, setData, notify }) {
+      const [showAdd, setShowAdd] = useState(false);
+      const [form, setForm] = useState({ name: "", category: "Plywood", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" });
+
+      const addStock = (e) => {
+        e.preventDefault(); if (!form.name.trim()) return;
+        setData((d) => ({ ...d, stock: [{ id: uid(), ...form, buyRate: Number(form.buyRate || 0), sellRate: Number(form.sellRate || 0), qty: Number(form.qty || 0), minAlert: Number(form.minAlert || 5) }, ...d.stock] }));
+        setForm({ name: "", category: "Plywood", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" }); setShowAdd(false); notify("Stock Added ✓");
+      };
+      const adjustQty = (id, delta) => setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty) + delta) } : s)) }));
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t.nav.stock} ({data.stock.length})</h1><button onClick={() => setShowAdd(!showAdd)} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="plus" size={16} /> {t.addStock}</button></div>
+          {showAdd && (
+            <form onSubmit={addStock} className="glass-panel rounded-3xl p-4 space-y-3">
+              <div className="grid md:grid-cols-3 gap-3">
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="glass-input rounded-2xl px-3 py-2 text-sm">
+                  <option>Plywood</option>
+                  <option>MDF</option>
+                  <option>Masking Tape</option>
+                  <option>Blockboard</option>
+                  <option>Laminate</option>
+                  <option>Flush Door</option>
+                  <option>Hardware</option>
+                </select>
+                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="glass-input rounded-2xl px-3 py-2 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                <input type="number" step="0.5" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={t.buyRate} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+                <input required type="number" step="0.5" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={t.rate} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+                <input required type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={t.qtyInStock} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+                <input type="number" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <div className="text-xs text-slate-400 mb-2">{t.swatch}</div>
+                <div className="flex flex-wrap gap-2">
+                  {SWATCHES.map((sw) => (
+                    <button type="button" key={sw.id} onClick={() => setForm({ ...form, swatch: sw.id })} className={`px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-xs border ${form.swatch === sw.id ? "border-amber-400 bg-white/10" : "border-white/10"}`}><span className={`w-4 h-4 rounded-md ${sw.cls}`}></span>{sw.label}</button>
+                  ))}
+                </div>
+              </div>
+              <button type="submit" className="btn-gold px-6 py-2.5 rounded-2xl text-sm">{t.save}</button>
+            </form>
+          )}
+          {data.stock.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noStockYet}</div> : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {data.stock.map((it) => (
+                <div key={it.id} className="glass-panel rounded-3xl p-4 space-y-3">
+                  <div className="flex items-center gap-3"><div className={`w-12 h-12 rounded-2xl swatch-${it.swatch || "teak"} border border-white/25 shrink-0`}></div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{it.name}</div><div className="text-[11px] text-slate-400">{it.category} • {it.unit === "sheet" ? "Sq.Ft" : "Piece"}</div></div></div>
+                  <div className="flex justify-between text-xs bg-black/25 rounded-2xl p-2.5"><span>Buy: {fmtINR(it.buyRate)}</span><span className="text-amber-300 font-bold">Sell: {fmtINR(it.sellRate)}</span></div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2"><button onClick={() => adjustQty(it.id, -1)} className="btn-glass w-8 h-8 rounded-xl font-bold">-</button><span className={`text-sm font-bold px-2 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span><button onClick={() => adjustQty(it.id, 1)} className="btn-glass w-8 h-8 rounded-xl font-bold">+</button></div>
+                    <button onClick={() => setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }))} className="p-2 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={14} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function SettingsView({ t, data, setData, toggleLang, notify }) {
+      const [s, setS] = useState(data.settings);
+      const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
+      const exportData = () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `rc-plywood-backup-${todayStr()}.json`; a.click(); };
+      const importData = (e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { setData({ ...DEFAULT_STATE, ...JSON.parse(reader.result) }); notify("Restored ✓"); } catch { notify("Invalid JSON file"); } }; reader.readAsText(file); };
+
+      const pushSync = async () => {
+        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        try {
+          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const nextSettings = { ...s, lastSynced: new Date().toLocaleString() };
+          setS(nextSettings);
+          setData((d) => ({ ...d, settings: nextSettings }));
+          notify("Synced to Papa ✓");
+        } catch (err) {
+          notify("Sync Push failed: " + err.message);
+        }
+      };
+
+      const pullSync = async () => {
+        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        try {
+          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const remote = await res.json();
+          if (remote && typeof remote === "object") {
+            const nextSettings = { ...DEFAULT_STATE.settings, ...(remote.settings || {}), syncCode: s.syncCode, workerUrl: s.workerUrl, lastSynced: new Date().toLocaleString() };
+            setS(nextSettings);
+            setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings });
+            notify("Pulled Latest Data ✓");
+          }
+        } catch (err) {
+          notify("Sync Pull failed: " + err.message);
+        }
+      };
+
+      return (
+        <div className="space-y-5 max-w-2xl">
+          <h1 className="text-2xl font-bold">{t.nav.settings}</h1>
+          <form onSubmit={saveSettings} className="glass-panel rounded-3xl p-5 space-y-3.5">
+            <h2 className="font-semibold text-sm text-amber-300">{t.shopDetails}</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><label className="text-xs text-slate-400 block mb-1">{t.shopName}</label><input value={s.shopName} onChange={(e) => setS({ ...s, shopName: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div><label className="text-xs text-slate-400 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div className="flex flex-wrap gap-3 pt-1">
+              <button type="submit" className="btn-gold px-5 py-2.5 rounded-2xl text-xs">{t.saveSettings}</button>
+              <button type="button" onClick={toggleLang} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold">Language: {data.lang === "en" ? "English" : "हिंदी"}</button>
+            </div>
+          </form>
+
+          <div className="glass-panel rounded-3xl p-5 space-y-3.5">
+            <h2 className="font-semibold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><label className="text-xs text-slate-400 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} placeholder="e.g. RC-PLY-01" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-slate-400 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div className="flex flex-wrap gap-2.5 items-center">
+              <button type="button" onClick={pushSync} className="btn-gold px-4 py-2.5 rounded-2xl text-xs">{t.pushData}</button>
+              <button type="button" onClick={pullSync} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold">{t.pullData}</button>
+              {s.lastSynced && <span className="text-[11px] text-emerald-300">Last: {s.lastSynced}</span>}
+            </div>
+          </div>
+
+          {data.expenses.length > 0 && (
+            <div className="glass-panel rounded-3xl p-5 space-y-2.5">
+              <h2 className="font-semibold text-sm text-rose-300">{t.totalExpenses}</h2>
+              {data.expenses.map((ex) => (
+                <div key={ex.id} className="glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <div><div className="font-semibold">{ex.title}</div><div className="text-slate-400">{ex.date}</div></div>
+                  <div className="flex items-center gap-3"><span className="font-bold text-rose-300">{fmtINR(ex.amount)}</span><button onClick={() => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) }))} className="text-rose-400"><Icon name="trash" size={14} /></button></div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="glass-panel rounded-3xl p-5 space-y-3">
+            <h2 className="font-semibold text-sm">{t.backupRestore}</h2>
+            <div className="flex flex-wrap gap-2.5">
+              <button onClick={exportData} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
+              <label className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
+              <button onClick={() => { if (confirm("Reset all data?")) { setData(DEFAULT_STATE); notify("Reset Done"); } }} className="px-4 py-2.5 rounded-2xl bg-rose-500/20 text-rose-300 text-xs font-semibold">{t.clearAll}</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function ExpenseModal({ t, onClose, onSave }) {
+      const [title, setTitle] = useState(""), [amount, setAmount] = useState("");
+      const submit = (e) => { e.preventDefault(); if (!title.trim() || !amount) return; onSave({ id: uid(), date: todayStr(), title: title.trim(), amount: Number(amount) }); };
+      return (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form onSubmit={submit} className="glass-panel rounded-3xl p-5 w-full max-w-sm space-y-4">
+            <div className="flex justify-between items-center"><h3 className="font-bold">{t.addExpense}</h3><button type="button" onClick={onClose}><Icon name="close" size={18} /></button></div>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.expenseTitle} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <input required type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t.expenseAmt} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <div className="flex gap-2"><button type="button" onClick={onClose} className="flex-1 btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+          </form>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
   </script>
 </body>
 </html>
-
-        
-                                              
