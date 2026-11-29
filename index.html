@@ -3,73 +3,82 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>R.C. Plywood — Management & GST Billing</title>
+  <title>R.C. Plywood — Liquid Glass Management</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     :root {
-      --navy-bg: #071124;
-      --navy-card: rgba(15, 29, 56, 0.72);
-      --navy-deep: #040b18;
-      --gold: #eab308;
-      --gold-soft: rgba(234, 179, 8, 0.22);
-      --text-main: #ffffff;
+      --navy-1: #060e1f;
+      --navy-2: #0d1f3d;
+      --navy-3: #173363;
+      --gold: #facc15;
+      --gold-deep: #ca8a04;
     }
     body {
-      background: radial-gradient(circle at top right, #162b52 0%, var(--navy-bg) 48%, var(--navy-deep) 100%);
-      color: var(--text-main);
+      background:
+        radial-gradient(circle at 12% 15%, rgba(250, 204, 21, 0.16), transparent 36%),
+        radial-gradient(circle at 88% 20%, rgba(56, 189, 248, 0.16), transparent 40%),
+        linear-gradient(155deg, var(--navy-2) 0%, var(--navy-1) 58%, #030712 100%);
+      color: #ffffff;
       min-height: 100vh;
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
-    .glass {
-      background: var(--navy-card);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    .liquid-glass {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.04));
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow:
+        0 16px 40px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.28);
     }
-    .gold-border {
-      border-color: rgba(234, 179, 8, 0.55);
+    .liquid-pill {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.16);
     }
     .gold-btn {
-      background: linear-gradient(135deg, #facc15 0%, #ca8a04 100%);
-      color: #071124;
-      font-weight: 700;
+      background: linear-gradient(135deg, var(--gold) 0%, var(--gold-deep) 100%);
+      color: #060e1f;
+      font-weight: 800;
+      box-shadow: 0 8px 20px rgba(202, 138, 4, 0.3);
     }
     .gold-btn:hover {
       filter: brightness(1.06);
     }
     input, select, textarea {
       background: rgba(255, 255, 255, 0.96);
-      color: #071124;
+      color: #060e1f;
     }
-    .bill-sheet {
+    .bill-card-white {
       background: #ffffff;
-      color: #071124;
+      color: #060e1f;
     }
   </style>
 </head>
 <body class="pb-16">
-  <div id="app" class="max-w-6xl mx-auto px-3 sm:px-6 pt-4"></div>
+  <div id="app" class="max-w-7xl mx-auto px-3 sm:px-6 pt-4"></div>
 
   <script>
-    const STORAGE_KEY = "rc_plywood_app_v2_data";
-    const SYNC_CFG_KEY = "rc_plywood_app_v2_sync_cfg";
+    const DB_KEY = "rc_plywood_lg_v3_db";
+    const SYNC_KEY = "rc_plywood_lg_v3_sync";
 
-    const DEFAULT_DATA = {
+    const DEFAULT_DB = {
       shopName: "R.C. Plywood",
-      shopSubtitle: "Plywood, MDF, Masking Tape & Hardware",
+      tagline: "Plywood • MDF • Masking Tape • Hardware",
       gstin: "",
       phone: "",
       address: "",
       stock: [],
       bills: [],
+      khata: [], // { id, customerName, phone, balance, entries: [{ id, date, type: 'debit'|'credit', amount, note }] }
       expenses: [],
       updatedAt: ""
     };
 
-    const DEFAULT_SYNC_CFG = {
+    const DEFAULT_SYNC = {
       linkCode: "",
       workerUrl: "",
       lastSynced: ""
@@ -84,606 +93,580 @@
       "Hardware"
     ];
 
-    const I18N = {
+    const TEXT = {
       hi: {
+        dashboard: "डैशबोर्ड",
         billing: "बिलिंग",
+        khata: "खाता",
         stock: "स्टॉक",
-        reports: "रिपोर्ट",
-        sync: "सिंक / पापा लिंक",
-        settings: "सेटिंग्स",
-        langBtn: "English",
+        expenses: "खर्च",
+        syncSettings: "सिंक व सेटिंग्स",
+        langToggle: "English",
+        todaySales: "आज की बिक्री",
+        totalReceivable: "कुल बकाया खाता",
+        stockValue: "स्टॉक वैल्यू",
+        totalExpense: "कुल खर्च",
+        recentBills: "हाल के बिल",
+        lowStock: "कम स्टॉक अलर्ट",
         customerName: "ग्राहक का नाम",
-        customerPhone: "मोबाइल नंबर",
-        gstRate: "GST दर (%)",
-        addItem: "आइटम जोड़ें",
-        selectItem: "स्टॉक आइटम चुनें",
-        unitMode: "हिसाब का तरीका",
-        sheetMode: "8x4 शीट",
-        sqftMode: "Sq. Ft. (वर्ग फ़ुट)",
-        qty: "मात्रा (Qty)",
-        sqftPerUnit: "Sq. Ft. प्रति नग",
+        phone: "मोबाइल नंबर",
+        gstPercent: "GST %",
+        selectStock: "स्टॉक आइटम चुनें",
+        unitType: "यूनिट",
+        sheet8x4: "8x4 शीट",
+        sqft: "Sq. Ft.",
+        qty: "मात्रा",
+        sqftUnit: "Sq.Ft/नग",
         rate: "रेट (₹)",
-        subtotal: "सब-टोटल",
-        gstAmt: "GST राशि",
-        grandTotal: "कुल बिल (₹)",
+        addToBill: "बिल में जोड़ें",
         saveBill: "बिल सेव करें",
-        downloadPdf: "PDF डाउनलोड",
-        shareWaImage: "WhatsApp बिल फोटो",
-        downloadImage: "बिल फोटो सेव करें",
+        sendPhotoWa: "बिल फोटो WhatsApp भेजें",
+        savePdf: "PDF डाउनलोड",
+        subtotal: "सब-टोटल",
+        gstAmt: "GST",
+        totalAmt: "कुल रकम",
+        addKhataPerson: "नया खाता जोड़ें",
+        openingDue: "शुरुआती बाकी (₹)",
+        addEntry: "एंट्री करें",
+        udharGiven: "उधार / बिल (+)",
+        jamaReceived: "जमा / पेमेंट (−)",
+        note: "विवरण / नोट",
+        addStock: "नया स्टॉक जोड़ें",
         category: "कैटेगरी",
-        itemName: "आइटम का नाम",
-        purchaseRate: "खरीद रेट (₹)",
+        itemName: "आइटम नाम",
+        buyRate: "खरीद रेट (₹)",
         sellRate: "बिक्री रेट (₹)",
-        stockQty: "स्टॉक मात्रा",
-        addStock: "स्टॉक में जोड़ें",
-        salesTotal: "कुल बिक्री",
-        purchaseCost: "माल लागत",
-        expenseTotal: "कुल खर्च",
-        netProfit: "अनुमानित मुनाफ़ा",
-        syncTitle: "आपका और पापा का ऐप लिंक / सिंक",
-        syncDesc: "दोनों फ़ोन में एक ही Sync Code डालें और Cloudflare Worker Endpoint सेट करें ताकि डेटा सिंक हो सके।",
-        linkCode: "लिंक / सिंक कोड",
-        workerUrl: "Cloudflare Worker URL",
-        pushSync: "डेटा भेजें (Push)",
-        pullSync: "डेटा लाएं (Pull)",
-        exportJson: "बैकअप JSON डाउनलोड",
-        importJson: "बैकअप JSON अपलोड"
+        addExpense: "खर्च जोड़ें",
+        expenseTitle: "खर्च किस चीज़ का",
+        amount: "रकम (₹)"
       },
       en: {
+        dashboard: "Dashboard",
         billing: "Billing",
+        khata: "Khata",
         stock: "Stock",
-        reports: "Reports",
-        sync: "Sync / Papa Link",
-        settings: "Settings",
-        langBtn: "हिंदी",
+        expenses: "Expenses",
+        syncSettings: "Sync & Settings",
+        langToggle: "हिंदी",
+        todaySales: "Today's Sales",
+        totalReceivable: "Total Khata Due",
+        stockValue: "Stock Value",
+        totalExpense: "Total Expenses",
+        recentBills: "Recent Bills",
+        lowStock: "Low Stock Alert",
         customerName: "Customer Name",
-        customerPhone: "Mobile Number",
-        gstRate: "GST Rate (%)",
-        addItem: "Add Item",
-        selectItem: "Select Stock Item",
-        unitMode: "Billing Unit",
-        sheetMode: "8x4 Sheet",
-        sqftMode: "Sq. Ft.",
+        phone: "Mobile Number",
+        gstPercent: "GST %",
+        selectStock: "Select Stock Item",
+        unitType: "Unit",
+        sheet8x4: "8x4 Sheet",
+        sqft: "Sq. Ft.",
         qty: "Qty",
-        sqftPerUnit: "Sq. Ft. / Unit",
+        sqftUnit: "Sq.Ft/Unit",
         rate: "Rate (₹)",
-        subtotal: "Subtotal",
-        gstAmt: "GST Amount",
-        grandTotal: "Grand Total (₹)",
+        addToBill: "Add to Bill",
         saveBill: "Save Bill",
-        downloadPdf: "Download PDF",
-        shareWaImage: "WhatsApp Bill Photo",
-        downloadImage: "Save Bill Photo",
+        sendPhotoWa: "Share Bill Photo (WA)",
+        savePdf: "Download PDF",
+        subtotal: "Subtotal",
+        gstAmt: "GST",
+        totalAmt: "Grand Total",
+        addKhataPerson: "Add Khata Account",
+        openingDue: "Opening Due (₹)",
+        addEntry: "Add Entry",
+        udharGiven: "Udhar / Debit (+)",
+        jamaReceived: "Payment / Credit (−)",
+        note: "Note / Remarks",
+        addStock: "Add Stock",
         category: "Category",
         itemName: "Item Name",
-        purchaseRate: "Purchase Rate (₹)",
+        buyRate: "Purchase Rate (₹)",
         sellRate: "Sell Rate (₹)",
-        stockQty: "Stock Qty",
-        addStock: "Add to Stock",
-        salesTotal: "Total Sales",
-        purchaseCost: "Goods Cost",
-        expenseTotal: "Total Expenses",
-        netProfit: "Estimated Profit",
-        syncTitle: "Your & Papa's App Link / Sync",
-        syncDesc: "Use the same Sync Code on both phones and set your Cloudflare Worker URL to sync data.",
-        linkCode: "Link / Sync Code",
-        workerUrl: "Cloudflare Worker URL",
-        pushSync: "Push Data",
-        pullSync: "Pull Data",
-        exportJson: "Export Backup JSON",
-        importJson: "Import Backup JSON"
+        addExpense: "Add Expense",
+        expenseTitle: "Expense Title",
+        amount: "Amount (₹)"
       }
     };
 
-    let state = {
+    function loadDb() {
+      try {
+        const raw = localStorage.getItem(DB_KEY);
+        if (!raw) return structuredClone(DEFAULT_DB);
+        return { ...structuredClone(DEFAULT_DB), ...JSON.parse(raw) };
+      } catch {
+        return structuredClone(DEFAULT_DB);
+      }
+    }
+
+    function saveDb() {
+      appState.db.updatedAt = new Date().toISOString();
+      localStorage.setItem(DB_KEY, JSON.stringify(appState.db));
+    }
+
+    function loadSync() {
+      try {
+        const raw = localStorage.getItem(SYNC_KEY);
+        if (!raw) return structuredClone(DEFAULT_SYNC);
+        return { ...structuredClone(DEFAULT_SYNC), ...JSON.parse(raw) };
+      } catch {
+        return structuredClone(DEFAULT_SYNC);
+      }
+    }
+
+    function saveSync() {
+      localStorage.setItem(SYNC_KEY, JSON.stringify(appState.sync));
+    }
+
+    let appState = {
       lang: "hi",
-      tab: "billing",
-      statusMsg: "",
-      data: loadData(),
-      syncCfg: loadSyncCfg(),
-      draftBill: {
+      tab: "dashboard",
+      notice: "",
+      db: loadDb(),
+      sync: loadSync(),
+      billForm: {
         billNo: "RCP-" + String(Date.now()).slice(-5),
         date: new Date().toISOString().slice(0, 10),
         customerName: "",
-        customerPhone: "",
-        gstRate: 18,
+        phone: "",
+        gstPercent: 18,
+        addToKhata: true,
         items: [],
         selectedStockId: "",
-        unitMode: "sheet",
+        unitType: "sheet",
         qty: 1,
-        sqftPerUnit: 32,
-        customRate: ""
+        sqftUnit: 32,
+        rate: ""
       },
-      newStock: {
+      khataForm: {
+        customerName: "",
+        phone: "",
+        openingDue: ""
+      },
+      khataTxn: {
+        khataId: "",
+        type: "credit",
+        amount: "",
+        note: ""
+      },
+      stockForm: {
         category: "Plywood",
         name: "",
-        purchaseRate: "",
+        buyRate: "",
         sellRate: "",
         qty: "",
-        defaultSqft: 32
+        sqftUnit: 32
       },
-      newExpense: {
+      expenseForm: {
         title: "",
         amount: "",
         date: new Date().toISOString().slice(0, 10)
       }
     };
 
-    function loadData() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return structuredClone(DEFAULT_DATA);
-        return { ...structuredClone(DEFAULT_DATA), ...JSON.parse(raw) };
-      } catch {
-        return structuredClone(DEFAULT_DATA);
-      }
+    function L(k) {
+      return TEXT[appState.lang][k] || k;
     }
 
-    function saveData() {
-      state.data.updatedAt = new Date().toISOString();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
-    }
-
-    function loadSyncCfg() {
-      try {
-        const raw = localStorage.getItem(SYNC_CFG_KEY);
-        if (!raw) return structuredClone(DEFAULT_SYNC_CFG);
-        return { ...structuredClone(DEFAULT_SYNC_CFG), ...JSON.parse(raw) };
-      } catch {
-        return structuredClone(DEFAULT_SYNC_CFG);
-      }
-    }
-
-    function saveSyncCfg() {
-      localStorage.setItem(SYNC_CFG_KEY, JSON.stringify(state.syncCfg));
-    }
-
-    function setStatus(msg) {
-      state.statusMsg = msg;
+    function notify(msg) {
+      appState.notice = msg;
       render();
     }
 
-    function t(key) {
-      return I18N[state.lang][key] || key;
-    }
-
-    function calcLineAmount(item) {
-      const qty = Number(item.qty) || 0;
-      const rate = Number(item.rate) || 0;
-      if (item.unitMode === "sqft") {
-        const sqft = Number(item.sqftPerUnit) || 1;
-        return +(qty * sqft * rate).toFixed(2);
+    function lineTotal(it) {
+      const q = Number(it.qty) || 0;
+      const r = Number(it.rate) || 0;
+      if (it.unitType === "sqft") {
+        return +(q * (Number(it.sqftUnit) || 1) * r).toFixed(2);
       }
-      return +(qty * rate).toFixed(2);
+      return +(q * r).toFixed(2);
     }
 
-    function calcBillTotals(bill) {
-      const subtotal = +(bill.items || []).reduce((sum, it) => sum + calcLineAmount(it), 0).toFixed(2);
-      const gstRate = Number(bill.gstRate) || 0;
-      const gstAmount = +((subtotal * gstRate) / 100).toFixed(2);
-      const grandTotal = +(subtotal + gstAmount).toFixed(2);
-      return { subtotal, gstAmount, grandTotal };
+    function billTotals(b) {
+      const subtotal = +(b.items || []).reduce((acc, x) => acc + lineTotal(x), 0).toFixed(2);
+      const gst = +((subtotal * (Number(b.gstPercent) || 0)) / 100).toFixed(2);
+      const total = +(subtotal + gst).toFixed(2);
+      return { subtotal, gst, total };
     }
 
-    function addBillItem() {
-      const d = state.draftBill;
-      const stockItem = state.data.stock.find(s => s.id === d.selectedStockId);
-      const rate = d.customRate !== "" && d.customRate !== undefined
-        ? Number(d.customRate)
-        : (stockItem ? Number(stockItem.sellRate) : 0);
-      const name = stockItem ? `${stockItem.name} (${stockItem.category})` : (d.manualItemName || "Item");
-      const qty = Number(d.qty) || 1;
-      const sqftPerUnit = Number(d.sqftPerUnit) || 32;
+    function addBillLine() {
+      const f = appState.billForm;
+      const st = appState.db.stock.find(x => x.id === f.selectedStockId);
+      const rate = f.rate !== "" && f.rate !== undefined ? Number(f.rate) : (st ? Number(st.sellRate) : 0);
+      const qty = Number(f.qty) || 1;
+      const sqftUnit = Number(f.sqftUnit) || 32;
+      const name = st ? `${st.name} (${st.category})` : "";
 
-      if (!name.trim() || rate <= 0 || qty <= 0) {
-        setStatus(state.lang === "hi"
-          ? "कृपया आइटम, मात्रा और सही रेट डालें।"
-          : "Please enter a valid item, quantity, and rate.");
+      if (!name || rate <= 0 || qty <= 0) {
+        notify(appState.lang === "hi" ? "कृपया स्टॉक आइटम, मात्रा और रेट भरें।" : "Select a stock item and enter valid qty & rate.");
         return;
       }
 
-      d.items.push({
-        id: "li_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-        stockId: stockItem ? stockItem.id : null,
-        name: name.trim(),
-        category: stockItem ? stockItem.category : "Plywood",
-        unitMode: d.unitMode,
+      f.items.push({
+        id: "line_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        stockId: st.id,
+        category: st.category,
+        name,
+        unitType: f.unitType,
         qty,
-        sqftPerUnit,
+        sqftUnit,
         rate
       });
-
-      d.customRate = "";
-      d.qty = 1;
+      f.rate = "";
+      f.qty = 1;
       render();
     }
 
-    function removeBillItem(id) {
-      state.draftBill.items = state.draftBill.items.filter(x => x.id !== id);
+    function removeBillLine(id) {
+      appState.billForm.items = appState.billForm.items.filter(x => x.id !== id);
       render();
     }
 
-    function saveCurrentBill() {
-      const d = state.draftBill;
-      if (!d.items.length) {
-        setStatus(state.lang === "hi"
-          ? "बिल सेव करने से पहले कम से कम एक आइटम जोड़ें।"
-          : "Add at least one item before saving the bill.");
+    function upsertKhataBalance(customerName, phone, delta, note, dateStr) {
+      const cleanName = (customerName || "").trim();
+      if (!cleanName || !Number(delta)) return;
+      let acc = appState.db.khata.find(k => k.customerName.toLowerCase() === cleanName.toLowerCase());
+      if (!acc) {
+        acc = {
+          id: "kh_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+          customerName: cleanName,
+          phone: (phone || "").trim(),
+          balance: 0,
+          entries: []
+        };
+        appState.db.khata.unshift(acc);
+      }
+      if (phone) acc.phone = phone.trim();
+      acc.balance = +(Number(acc.balance || 0) + Number(delta)).toFixed(2);
+      acc.entries.unshift({
+        id: "tx_" + Date.now(),
+        date: dateStr || new Date().toISOString().slice(0, 10),
+        type: delta >= 0 ? "debit" : "credit",
+        amount: Math.abs(Number(delta)),
+        note: note || ""
+      });
+    }
+
+    function saveBillRecord() {
+      const f = appState.billForm;
+      if (!f.items.length) {
+        notify(appState.lang === "hi" ? "बिल सेव करने के लिए कम से कम 1 आइटम जोड़ें।" : "Add at least one item before saving bill.");
         return;
       }
-      const totals = calcBillTotals(d);
-      const billRecord = {
+      const sum = billTotals(f);
+      const record = {
         id: "bill_" + Date.now(),
-        billNo: d.billNo,
-        date: d.date,
-        customerName: d.customerName.trim(),
-        customerPhone: d.customerPhone.trim(),
-        gstRate: Number(d.gstRate) || 0,
-        items: structuredClone(d.items),
-        ...totals
+        billNo: f.billNo,
+        date: f.date,
+        customerName: f.customerName.trim(),
+        phone: f.phone.trim(),
+        gstPercent: Number(f.gstPercent) || 0,
+        items: structuredClone(f.items),
+        subtotal: sum.subtotal,
+        gst: sum.gst,
+        total: sum.total
       };
 
-      // Deduct stock if linked
-      billRecord.items.forEach(it => {
-        if (it.stockId) {
-          const st = state.data.stock.find(s => s.id === it.stockId);
-          if (st) {
-            st.qty = Math.max(0, (Number(st.qty) || 0) - (Number(it.qty) || 0));
-          }
-        }
+      // Deduct stock
+      record.items.forEach(it => {
+        const st = appState.db.stock.find(s => s.id === it.stockId);
+        if (st) st.qty = Math.max(0, (Number(st.qty) || 0) - (Number(it.qty) || 0));
       });
 
-      state.data.bills.unshift(billRecord);
-      saveData();
+      // Add to Khata if customer name given & enabled
+      if (f.addToKhata && record.customerName) {
+        upsertKhataBalance(record.customerName, record.phone, record.total, `Bill #${record.billNo}`, record.date);
+      }
 
-      state.draftBill = {
+      appState.db.bills.unshift(record);
+      saveDb();
+
+      appState.billForm = {
         billNo: "RCP-" + String(Date.now()).slice(-5),
         date: new Date().toISOString().slice(0, 10),
         customerName: "",
-        customerPhone: "",
-        gstRate: 18,
+        phone: "",
+        gstPercent: 18,
+        addToKhata: true,
         items: [],
         selectedStockId: "",
-        unitMode: "sheet",
+        unitType: "sheet",
         qty: 1,
-        sqftPerUnit: 32,
-        customRate: ""
+        sqftUnit: 32,
+        rate: ""
       };
-
-      setStatus(state.lang === "hi"
-        ? `बिल ${billRecord.billNo} सेव हो गया और स्टॉक अपडेट हो गया।`
-        : `Bill ${billRecord.billNo} saved and stock updated.`);
+      notify(appState.lang === "hi" ? `बिल ${record.billNo} सेव हो गया!` : `Bill ${record.billNo} saved!`);
     }
 
-    async function captureBillCanvas() {
-      const el = document.getElementById("printable-bill-area");
-      if (!el) return null;
-      return await html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
+    async function makeBillCanvas() {
+      const node = document.getElementById("bill-preview-box");
+      if (!node) return null;
+      return await html2canvas(node, { scale: 2, backgroundColor: "#ffffff" });
     }
 
-    async function downloadBillPdf() {
+    async function shareBillPhotoWhatsApp() {
       try {
-        const canvas = await captureBillCanvas();
+        const canvas = await makeBillCanvas();
         if (!canvas) return;
-        const imgData = canvas.toDataURL("image/png");
-        const { jsPDF } = window.jspdf;
-        const pdf = new jsPDF("p", "mm", "a4");
-        const pdfWidth = pdf.internal.pageSize.getWidth();
-        const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
-        pdf.addImage(imgData, "PNG", 0, 0, pdfWidth, pdfHeight);
-        pdf.save(`${state.draftBill.billNo || "RC-Plywood-Bill"}.pdf`);
-        setStatus(state.lang === "hi" ? "PDF फ़ाइल डाउनलोड हो गई।" : "PDF downloaded.");
-      } catch (err) {
-        setStatus("PDF error: " + err.message);
-      }
-    }
-
-    async function shareOrSaveBillPhoto() {
-      try {
-        const canvas = await captureBillCanvas();
-        if (!canvas) return;
-        const blob = await new Promise(res => canvas.toBlob(res, "image/png"));
-        const fileName = `${state.draftBill.billNo || "RC-Plywood-Bill"}.png`;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        const fileName = `${appState.billForm.billNo || "RC-Plywood-Bill"}.png`;
         const file = new File([blob], fileName, { type: "image/png" });
 
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
-            title: `${state.data.shopName} — Bill`,
-            text: `${state.data.shopName} Bill (${state.draftBill.billNo})`,
-            files: [file]
+            files: [file],
+            title: `${appState.db.shopName} Bill`
           });
-          setStatus(state.lang === "hi" ? "बिल की फोटो शेयर मेन्यू में भेज दी गई।" : "Bill photo opened in share menu.");
+          notify(appState.lang === "hi" ? "शेयर मेन्यू में WhatsApp चुनें—बिल की फोटो जाएगी।" : "Choose WhatsApp in share menu to send bill photo.");
           return;
         }
 
-        // Fallback: download PNG image so user can attach directly on WhatsApp
         const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = fileName;
-        a.click();
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        link.click();
         URL.revokeObjectURL(url);
-        setStatus(state.lang === "hi"
+        notify(appState.lang === "hi"
           ? "बिल की PNG फोटो डाउनलोड हो गई—WhatsApp में सीधे फोटो अटैच करें।"
           : "Bill PNG image downloaded—attach it directly in WhatsApp.");
       } catch (err) {
-        setStatus("Image share error: " + err.message);
+        notify("Photo share error: " + err.message);
       }
     }
 
-    function addStockItem() {
-      const s = state.newStock;
-      if (!s.name.trim() || Number(s.sellRate) <= 0) {
-        setStatus(state.lang === "hi"
-          ? "कृपया आइटम का नाम और बिक्री रेट डालें।"
-          : "Please enter item name and sell rate.");
+    async function downloadBillPdfFile() {
+      try {
+        const canvas = await makeBillCanvas();
+        if (!canvas) return;
+        const imgData = canvas.toDataURL("image/png");
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF("p", "mm", "a4");
+        const w = doc.internal.pageSize.getWidth();
+        const h = (canvas.height * w) / canvas.width;
+        doc.addImage(imgData, "PNG", 0, 0, w, h);
+        doc.save(`${appState.billForm.billNo || "RC-Plywood-Bill"}.pdf`);
+        notify(appState.lang === "hi" ? "PDF फ़ाइल डाउनलोड हो गई।" : "PDF downloaded.");
+      } catch (err) {
+        notify("PDF error: " + err.message);
+      }
+    }
+
+    function createKhataAccount() {
+      const k = appState.khataForm;
+      if (!k.customerName.trim()) {
+        notify(appState.lang === "hi" ? "ग्राहक का नाम लिखें।" : "Enter customer name.");
         return;
       }
-      state.data.stock.unshift({
+      const openAmt = Number(k.openingDue) || 0;
+      appState.db.khata.unshift({
+        id: "kh_" + Date.now(),
+        customerName: k.customerName.trim(),
+        phone: k.phone.trim(),
+        balance: openAmt,
+        entries: openAmt !== 0 ? [{
+          id: "tx_" + Date.now(),
+          date: new Date().toISOString().slice(0, 10),
+          type: openAmt >= 0 ? "debit" : "credit",
+          amount: Math.abs(openAmt),
+          note: "Opening Balance"
+        }] : []
+      });
+      saveDb();
+      appState.khataForm = { customerName: "", phone: "", openingDue: "" };
+      notify(appState.lang === "hi" ? "खाता जुड़ गया।" : "Khata account added.");
+    }
+
+    function recordKhataEntry() {
+      const t = appState.khataTxn;
+      const amt = Number(t.amount);
+      if (!t.khataId || !amt || amt <= 0) {
+        notify(appState.lang === "hi" ? "खाता चुनें और सही रकम डालें।" : "Select account and enter valid amount.");
+        return;
+      }
+      const acc = appState.db.khata.find(x => x.id === t.khataId);
+      if (!acc) return;
+      const signed = t.type === "debit" ? amt : -amt;
+      acc.balance = +(Number(acc.balance || 0) + signed).toFixed(2);
+      acc.entries.unshift({
+        id: "tx_" + Date.now(),
+        date: new Date().toISOString().slice(0, 10),
+        type: t.type,
+        amount: amt,
+        note: t.note.trim()
+      });
+      saveDb();
+      appState.khataTxn = { khataId: acc.id, type: "credit", amount: "", note: "" };
+      notify(appState.lang === "hi" ? "खाता एंट्री अपडेट हो गई।" : "Khata entry updated.");
+    }
+
+    function addNewStock() {
+      const s = appState.stockForm;
+      if (!s.name.trim() || Number(s.sellRate) <= 0) {
+        notify(appState.lang === "hi" ? "आइटम का नाम और बिक्री रेट डालें।" : "Enter item name and selling rate.");
+        return;
+      }
+      appState.db.stock.unshift({
         id: "st_" + Date.now(),
         category: s.category,
         name: s.name.trim(),
-        purchaseRate: Number(s.purchaseRate) || 0,
+        buyRate: Number(s.buyRate) || 0,
         sellRate: Number(s.sellRate) || 0,
         qty: Number(s.qty) || 0,
-        defaultSqft: Number(s.defaultSqft) || 32
+        sqftUnit: Number(s.sqftUnit) || 32
       });
-      saveData();
-      state.newStock = {
+      saveDb();
+      appState.stockForm = {
         category: s.category,
         name: "",
-        purchaseRate: "",
+        buyRate: "",
         sellRate: "",
         qty: "",
-        defaultSqft: 32
+        sqftUnit: 32
       };
-      setStatus(state.lang === "hi" ? "स्टॉक में नया आइटम जुड़ गया।" : "New stock item added.");
+      notify(appState.lang === "hi" ? "स्टॉक अपडेट हो गया।" : "Stock added.");
     }
 
-    function addExpenseItem() {
-      const e = state.newExpense;
+    function addNewExpense() {
+      const e = appState.expenseForm;
       if (!e.title.trim() || Number(e.amount) <= 0) {
-        setStatus(state.lang === "hi" ? "खर्च का विवरण और राशि डालें।" : "Enter expense title and amount.");
+        notify(appState.lang === "hi" ? "खर्च का नाम और रकम डालें।" : "Enter expense title and amount.");
         return;
       }
-      state.data.expenses.unshift({
+      appState.db.expenses.unshift({
         id: "ex_" + Date.now(),
         title: e.title.trim(),
         amount: Number(e.amount) || 0,
         date: e.date
       });
-      saveData();
-      state.newExpense = { title: "", amount: "", date: new Date().toISOString().slice(0, 10) };
-      setStatus(state.lang === "hi" ? "खर्च सेव हो गया।" : "Expense saved.");
+      saveDb();
+      appState.expenseForm = { title: "", amount: "", date: new Date().toISOString().slice(0, 10) };
+      notify(appState.lang === "hi" ? "खर्च सेव हो गया।" : "Expense saved.");
     }
 
-    async function pushToCloud() {
-      const { linkCode, workerUrl } = state.syncCfg;
+    async function syncPush() {
+      const { linkCode, workerUrl } = appState.sync;
       if (!linkCode.trim() || !workerUrl.trim()) {
-        setStatus(state.lang === "hi"
-          ? "पहले Link Code और Cloudflare Worker URL भरें।"
-          : "Enter both Link Code and Cloudflare Worker URL first.");
+        notify("Link Code aur Worker URL dono bharein.");
         return;
       }
       try {
-        const endpoint = workerUrl.replace(/\/+$/, "") + "/sync/" + encodeURIComponent(linkCode.trim());
-        const res = await fetch(endpoint, {
+        const res = await fetch(`${workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(linkCode.trim())}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(state.data)
+          body: JSON.stringify(appState.db)
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
-        state.syncCfg.lastSynced = new Date().toLocaleString();
-        saveSyncCfg();
-        setStatus(state.lang === "hi"
-          ? "डेटा क्लाउड पर सिंक हो गया (पापा के फ़ोन पर Pull करें)।"
-          : "Data pushed to cloud (Pull on Papa's phone).");
-      } catch (err) {
-        setStatus("Sync Push failed: " + err.message);
+        appState.sync.lastSynced = new Date().toLocaleString();
+        saveSync();
+        notify("Data push ho gaya.");
+      } catch (e) {
+        notify("Push error: " + e.message);
       }
     }
 
-    async function pullFromCloud() {
-      const { linkCode, workerUrl } = state.syncCfg;
+    async function syncPull() {
+      const { linkCode, workerUrl } = appState.sync;
       if (!linkCode.trim() || !workerUrl.trim()) {
-        setStatus(state.lang === "hi"
-          ? "पहले Link Code और Cloudflare Worker URL भरें।"
-          : "Enter both Link Code and Cloudflare Worker URL first.");
+        notify("Link Code aur Worker URL dono bharein.");
         return;
       }
       try {
-        const endpoint = workerUrl.replace(/\/+$/, "") + "/sync/" + encodeURIComponent(linkCode.trim());
-        const res = await fetch(endpoint);
+        const res = await fetch(`${workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(linkCode.trim())}`);
         if (!res.ok) throw new Error("HTTP " + res.status);
-        const remote = await res.json();
-        if (remote && typeof remote === "object") {
-          state.data = { ...structuredClone(DEFAULT_DATA), ...remote };
-          saveData();
-          state.syncCfg.lastSynced = new Date().toLocaleString();
-          saveSyncCfg();
-          setStatus(state.lang === "hi"
-            ? "ताज़ा डेटा क्लाउड से लोड हो गया।"
-            : "Latest data pulled from cloud.");
+        const data = await res.json();
+        if (data && typeof data === "object") {
+          appState.db = { ...structuredClone(DEFAULT_DB), ...data };
+          saveDb();
+          appState.sync.lastSynced = new Date().toLocaleString();
+          saveSync();
+          notify("Latest data pull ho gaya.");
         }
-      } catch (err) {
-        setStatus("Sync Pull failed: " + err.message);
+      } catch (e) {
+        notify("Pull error: " + e.message);
       }
     }
 
-    function exportBackupJson() {
-      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: "application/json" });
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(appState.db, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `rc-plywood-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `rc-plywood-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
     }
 
-    function importBackupJson(file) {
+    function importBackup(file) {
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
+      const r = new FileReader();
+      r.onload = () => {
         try {
-          const parsed = JSON.parse(reader.result);
-          state.data = { ...structuredClone(DEFAULT_DATA), ...parsed };
-          saveData();
-          setStatus(state.lang === "hi" ? "बैकअप डेटा रिस्टोर हो गया।" : "Backup data restored.");
+          appState.db = { ...structuredClone(DEFAULT_DB), ...JSON.parse(r.result) };
+          saveDb();
+          notify("Backup restore ho gaya.");
         } catch {
-          setStatus("Invalid JSON backup file.");
+          notify("Invalid JSON file.");
         }
       };
-      reader.readAsText(file);
+      r.readAsText(file);
     }
 
-    function renderBillingTab() {
-      const d = state.draftBill;
-      const totals = calcBillTotals(d);
+    function viewDashboard() {
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const todaySales = appState.db.bills
+        .filter(b => b.date === todayStr)
+        .reduce((s, b) => s + (Number(b.total) || 0), 0);
+      const totalDue = appState.db.khata.reduce((s, k) => s + (Number(k.balance) || 0), 0);
+      const stockVal = appState.db.stock.reduce((s, x) => s + (Number(x.buyRate) || 0) * (Number(x.qty) || 0), 0);
+      const expTotal = appState.db.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
+      const lowItems = appState.db.stock.filter(x => (Number(x.qty) || 0) <= 5);
 
       return `
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="glass rounded-2xl p-4 sm:p-5 space-y-4">
-            <h2 class="text-lg font-bold text-amber-300">${t("billing")}</h2>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("customerName")}</label>
-                <input type="text" value="${d.customerName}" oninput="state.draftBill.customerName=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("customerPhone")}</label>
-                <input type="text" value="${d.customerPhone}" oninput="state.draftBill.customerPhone=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-300 mb-1">Bill No</label>
-                <input type="text" value="${d.billNo}" oninput="state.draftBill.billNo=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
-              </div>
-              <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("gstRate")}</label>
-                <select onchange="state.draftBill.gstRate=Number(this.value); render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                  <option value="18" ${d.gstRate === 18 ? "selected" : ""}>18% GST</option>
-                  <option value="12" ${d.gstRate === 12 ? "selected" : ""}>12% GST</option>
-                  <option value="5" ${d.gstRate === 5 ? "selected" : ""}>5% GST</option>
-                  <option value="0" ${d.gstRate === 0 ? "selected" : ""}>0% (Non-GST)</option>
-                </select>
-              </div>
+        <div class="space-y-5">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="liquid-glass rounded-2xl p-4">
+              <p class="text-xs text-slate-300">${L("todaySales")}</p>
+              <p class="text-2xl font-extrabold text-amber-300 mt-1">₹${todaySales.toFixed(2)}</p>
             </div>
-
-            <div class="border-t border-white/10 pt-3 space-y-3">
-              <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("selectItem")}</label>
-                <select onchange="
-                  state.draftBill.selectedStockId=this.value;
-                  const st = state.data.stock.find(x => x.id === this.value);
-                  if (st) {
-                    state.draftBill.customRate = st.sellRate;
-                    state.draftBill.sqftPerUnit = st.defaultSqft || 32;
-                  }
-                  render();
-                " class="w-full rounded-xl px-3 py-2 text-sm">
-                  <option value="">-- ${t("selectItem")} --</option>
-                  ${state.data.stock.map(s => `
-                    <option value="${s.id}" ${d.selectedStockId === s.id ? "selected" : ""}>
-                      [${s.category}] ${s.name} — ₹${s.sellRate} (Stock: ${s.qty})
-                    </option>
-                  `).join("")}
-                </select>
-              </div>
-
-              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div>
-                  <label class="block text-xs text-slate-300 mb-1">${t("unitMode")}</label>
-                  <select onchange="state.draftBill.unitMode=this.value; render();" class="w-full rounded-xl px-2.5 py-2 text-sm">
-                    <option value="sheet" ${d.unitMode === "sheet" ? "selected" : ""}>${t("sheetMode")}</option>
-                    <option value="sqft" ${d.unitMode === "sqft" ? "selected" : ""}>${t("sqftMode")}</option>
-                  </select>
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-300 mb-1">${t("qty")}</label>
-                  <input type="number" min="1" value="${d.qty}" oninput="state.draftBill.qty=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-300 mb-1">${t("sqftPerUnit")}</label>
-                  <input type="number" min="1" value="${d.sqftPerUnit}" oninput="state.draftBill.sqftPerUnit=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs text-slate-300 mb-1">${t("rate")}</label>
-                  <input type="number" min="0" step="0.01" value="${d.customRate}" placeholder="₹" oninput="state.draftBill.customRate=this.value" class="w-full rounded-xl px-2.5 py-2 text-sm" />
-                </div>
-              </div>
-
-              <button onclick="addBillItem()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">
-                + ${t("addItem")}
-              </button>
+            <div class="liquid-glass rounded-2xl p-4">
+              <p class="text-xs text-slate-300">${L("totalReceivable")}</p>
+              <p class="text-2xl font-extrabold text-sky-300 mt-1">₹${totalDue.toFixed(2)}</p>
             </div>
-
-            <div class="flex flex-wrap gap-2 pt-2">
-              <button onclick="saveCurrentBill()" class="gold-btn px-4 py-2.5 rounded-xl text-sm cursor-pointer">
-                ${t("saveBill")}
-              </button>
-              <button onclick="downloadBillPdf()" class="bg-white text-slate-900 font-semibold px-4 py-2.5 rounded-xl text-sm cursor-pointer">
-                ${t("downloadPdf")}
-              </button>
-              <button onclick="shareOrSaveBillPhoto()" class="bg-emerald-500 text-slate-950 font-bold px-4 py-2.5 rounded-xl text-sm cursor-pointer">
-                ${t("shareWaImage")}
-              </button>
+            <div class="liquid-glass rounded-2xl p-4">
+              <p class="text-xs text-slate-300">${L("stockValue")}</p>
+              <p class="text-2xl font-extrabold text-emerald-300 mt-1">₹${stockVal.toFixed(2)}</p>
+            </div>
+            <div class="liquid-glass rounded-2xl p-4">
+              <p class="text-xs text-slate-300">${L("totalExpense")}</p>
+              <p class="text-2xl font-extrabold text-rose-300 mt-1">₹${expTotal.toFixed(2)}</p>
             </div>
           </div>
 
-          <div id="printable-bill-area" class="bill-sheet rounded-2xl p-5 shadow-xl border border-slate-200">
-            <div class="flex justify-between items-start border-b-2 border-slate-900 pb-3">
-              <div>
-                <h3 class="text-xl font-extrabold tracking-tight text-slate-900">${state.data.shopName || "R.C. Plywood"}</h3>
-                <p class="text-xs text-slate-600">${state.data.shopSubtitle || ""}</p>
-                ${state.data.gstin ? `<p class="text-xs font-semibold text-slate-800 mt-1">GSTIN: ${state.data.gstin}</p>` : ""}
-                ${state.data.phone ? `<p class="text-xs text-slate-600">Tel: ${state.data.phone}</p>` : ""}
-              </div>
-              <div class="text-right text-xs">
-                <p class="font-bold text-slate-900">GST INVOICE</p>
-                <p># ${d.billNo}</p>
-                <p>${d.date}</p>
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div class="liquid-glass rounded-2xl p-5">
+              <h3 class="text-base font-bold text-amber-300 mb-3">${L("recentBills")} (${appState.db.bills.length})</h3>
+              <div class="divide-y divide-white/10 text-sm">
+                ${appState.db.bills.slice(0, 6).map(b => `
+                  <div class="py-2.5 flex justify-between items-center">
+                    <div>
+                      <p class="font-semibold">${b.billNo} • ${b.customerName || "Customer"}</p>
+                      <p class="text-xs text-slate-300">${b.date} • GST ${b.gstPercent}%</p>
+                    </div>
+                    <span class="font-bold text-amber-300">₹${Number(b.total).toFixed(2)}</span>
+                  </div>
+                `).join("") || `<p class="text-xs text-slate-400 py-4">No bills yet.</p>`}
               </div>
             </div>
 
-            <div class="py-2.5 text-xs border-b border-slate-200 flex justify-between">
-              <div><span class="font-semibold">${t("customerName")}:</span> ${d.customerName || "—"}</div>
-              <div><span class="font-semibold">${t("customerPhone")}:</span> ${d.customerPhone || "—"}</div>
-            </div>
-
-            <table class="w-full text-xs mt-3 border-collapse">
-              <thead>
-                <tr class="bg-slate-100 text-slate-800 border-b border-slate-300">
-                  <th class="text-left py-2 px-1.5">Item</th>
-                  <th class="text-center py-2 px-1">Unit</th>
-                  <th class="text-right py-2 px-1">Qty</th>
-                  <th class="text-right py-2 px-1">Rate</th>
-                  <th class="text-right py-2 px-1.5">Amount</th>
-                  <th class="py-2 px-1"></th>
-                </tr>
-              </thead>
-              <tbody>
-                ${d.items.length ? d.items.map(it => `
-                  <tr class="border-b border-slate-200">
-                    <td class="py-2 px-1.5 font-medium">${it.name}</td>
-                    <td class="py-2 px-1 text-center">${it.unitMode === "sqft" ? `${it.sqftPerUnit} sqft` : "8x4"}</td>
-                    <td class="py-2 px-1 text-right">${it.qty}</td>
-                    <td class="py-2 px-1 text-right">₹${it.rate}</td>
-                    <td class="py-2 px-1.5 text-right font-semibold">₹${calcLineAmount(it).toFixed(2)}</td>
-                    <td class="py-2 px-1 text-right">
-                      <button onclick="removeBillItem('${it.id}')" class="text-rose-600 font-bold px-1">×</button>
-                    </td>
-                  </tr>
-                `).join("") : `
-                  <tr><td colspan="6" class="py-6 text-center text-slate-400">No items added</td></tr>
-                `}
-              </tbody>
-            </table>
-
-            <div class="mt-4 pt-2 border-t border-slate-300 text-xs space-y-1 ml-auto max-w-xs">
-              <div class="flex justify-between"><span>${t("subtotal")}:</span><span>₹${totals.subtotal.toFixed(2)}</span></div>
-              <div class="flex justify-between"><span>${t("gstAmt")} (${d.gstRate}%):</span><span>₹${totals.gstAmount.toFixed(2)}</span></div>
-              <div class="flex justify-between text-sm font-extrabold text-slate-900 border-t border-slate-900 pt-1">
-                <span>${t("grandTotal")}:</span><span>₹${totals.grandTotal.toFixed(2)}</span>
+            <div class="liquid-glass rounded-2xl p-5">
+              <h3 class="text-base font-bold text-amber-300 mb-3">${L("lowStock")} (${lowItems.length})</h3>
+              <div class="divide-y divide-white/10 text-sm">
+                ${lowItems.map(x => `
+                  <div class="py-2.5 flex justify-between items-center">
+                    <span>[${x.category}] ${x.name}</span>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-200">Qty: ${x.qty}</span>
+                  </div>
+                `).join("") || `<p class="text-xs text-slate-400 py-4">Stock is empty or healthy.</p>`}
               </div>
             </div>
           </div>
@@ -691,70 +674,268 @@
       `;
     }
 
-    function renderStockTab() {
-      const s = state.newStock;
+    function viewBilling() {
+      const f = appState.billForm;
+      const sum = billTotals(f);
+
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="liquid-glass rounded-2xl p-5 space-y-4">
+            <h2 class="text-lg font-bold text-amber-300">${L("billing")}</h2>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-200 mb-1">${L("customerName")}</label>
+                <input type="text" value="${f.customerName}" oninput="appState.billForm.customerName=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-200 mb-1">${L("phone")}</label>
+                <input type="text" value="${f.phone}" oninput="appState.billForm.phone=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-200 mb-1">Bill No</label>
+                <input type="text" value="${f.billNo}" oninput="appState.billForm.billNo=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-200 mb-1">${L("gstPercent")}</label>
+                <select onchange="appState.billForm.gstPercent=Number(this.value); render();" class="w-full rounded-xl px-3 py-2 text-sm">
+                  <option value="18" ${f.gstPercent === 18 ? "selected" : ""}>18% GST</option>
+                  <option value="12" ${f.gstPercent === 12 ? "selected" : ""}>12% GST</option>
+                  <option value="5" ${f.gstPercent === 5 ? "selected" : ""}>5% GST</option>
+                  <option value="0" ${f.gstPercent === 0 ? "selected" : ""}>0%</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="border-t border-white/15 pt-3 space-y-3">
+              <div>
+                <label class="block text-xs text-slate-200 mb-1">${L("selectStock")}</label>
+                <select onchange="
+                  appState.billForm.selectedStockId=this.value;
+                  const s = appState.db.stock.find(i => i.id === this.value);
+                  if (s) { appState.billForm.rate = s.sellRate; appState.billForm.sqftUnit = s.sqftUnit || 32; }
+                  render();
+                " class="w-full rounded-xl px-3 py-2 text-sm">
+                  <option value="">-- ${L("selectStock")} --</option>
+                  ${appState.db.stock.map(s => `
+                    <option value="${s.id}" ${f.selectedStockId === s.id ? "selected" : ""}>
+                      [${s.category}] ${s.name} • ₹${s.sellRate} (Qty: ${s.qty})
+                    </option>
+                  `).join("")}
+                </select>
+              </div>
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label class="block text-xs text-slate-200 mb-1">${L("unitType")}</label>
+                  <select onchange="appState.billForm.unitType=this.value; render();" class="w-full rounded-xl px-2.5 py-2 text-sm">
+                    <option value="sheet" ${f.unitType === "sheet" ? "selected" : ""}>${L("sheet8x4")}</option>
+                    <option value="sqft" ${f.unitType === "sqft" ? "selected" : ""}>${L("sqft")}</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-200 mb-1">${L("qty")}</label>
+                  <input type="number" min="1" value="${f.qty}" oninput="appState.billForm.qty=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-200 mb-1">${L("sqftUnit")}</label>
+                  <input type="number" min="1" value="${f.sqftUnit}" oninput="appState.billForm.sqftUnit=Number(this.value)" class="w-full rounded-xl px-2.5 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs text-slate-200 mb-1">${L("rate")}</label>
+                  <input type="number" step="0.01" value="${f.rate}" oninput="appState.billForm.rate=this.value" class="w-full rounded-xl px-2.5 py-2 text-sm" />
+                </div>
+              </div>
+
+              <button onclick="addBillLine()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">
+                + ${L("addToBill")}
+              </button>
+            </div>
+
+            <label class="flex items-center gap-2 text-xs text-slate-200 pt-1 cursor-pointer">
+              <input type="checkbox" ${f.addToKhata ? "checked" : ""} onchange="appState.billForm.addToKhata=this.checked" class="w-4 h-4 rounded" />
+              <span>Save करते ही ग्राहक के खाता (Khata) में भी जोड़ें</span>
+            </label>
+
+            <div class="flex flex-wrap gap-2 pt-2">
+              <button onclick="saveBillRecord()" class="gold-btn px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("saveBill")}</button>
+              <button onclick="shareBillPhotoWhatsApp()" class="bg-emerald-400 text-slate-950 font-extrabold px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("sendPhotoWa")}</button>
+              <button onclick="downloadBillPdfFile()" class="bg-white text-slate-900 font-bold px-4 py-2.5 rounded-xl text-sm cursor-pointer">${L("savePdf")}</button>
+            </div>
+          </div>
+
+          <div id="bill-preview-box" class="bill-card-white rounded-2xl p-5 shadow-2xl border border-slate-200">
+            <div class="flex justify-between items-start border-b-2 border-slate-900 pb-3">
+              <div>
+                <h3 class="text-xl font-black text-slate-900">${appState.db.shopName || "R.C. Plywood"}</h3>
+                <p class="text-xs text-slate-600">${appState.db.tagline || ""}</p>
+                ${appState.db.gstin ? `<p class="text-xs font-bold text-slate-800 mt-1">GSTIN: ${appState.db.gstin}</p>` : ""}
+                ${appState.db.phone ? `<p class="text-xs text-slate-600">Mob: ${appState.db.phone}</p>` : ""}
+              </div>
+              <div class="text-right text-xs">
+                <p class="font-extrabold text-slate-900">TAX INVOICE</p>
+                <p># ${f.billNo}</p>
+                <p>${f.date}</p>
+              </div>
+            </div>
+
+            <div class="py-2.5 text-xs border-b border-slate-200 flex justify-between">
+              <div><span class="font-bold">${L("customerName")}:</span> ${f.customerName || "—"}</div>
+              <div><span class="font-bold">${L("phone")}:</span> ${f.phone || "—"}</div>
+            </div>
+
+            <table class="w-full text-xs mt-3 border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-900 border-b border-slate-300">
+                  <th class="text-left py-2 px-1.5">Item</th>
+                  <th class="text-center py-2 px-1">Unit</th>
+                  <th class="text-right py-2 px-1">Qty</th>
+                  <th class="text-right py-2 px-1">Rate</th>
+                  <th class="text-right py-2 px-1.5">Total</th>
+                  <th class="py-2 px-1"></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${f.items.length ? f.items.map(it => `
+                  <tr class="border-b border-slate-200">
+                    <td class="py-2 px-1.5 font-semibold">${it.name}</td>
+                    <td class="py-2 px-1 text-center">${it.unitType === "sqft" ? `${it.sqftUnit} sqft` : "8x4"}</td>
+                    <td class="py-2 px-1 text-right">${it.qty}</td>
+                    <td class="py-2 px-1 text-right">₹${it.rate}</td>
+                    <td class="py-2 px-1.5 text-right font-bold">₹${lineTotal(it).toFixed(2)}</td>
+                    <td class="py-2 px-1 text-right"><button onclick="removeBillLine('${it.id}')" class="text-rose-600 font-bold">×</button></td>
+                  </tr>
+                `).join("") : `
+                  <tr><td colspan="6" class="py-7 text-center text-slate-400">No items added</td></tr>
+                `}
+              </tbody>
+            </table>
+
+            <div class="mt-4 pt-2 border-t border-slate-300 text-xs space-y-1 ml-auto max-w-xs">
+              <div class="flex justify-between"><span>${L("subtotal")}:</span><span>₹${sum.subtotal.toFixed(2)}</span></div>
+              <div class="flex justify-between"><span>${L("gstAmt")} (${f.gstPercent}%):</span><span>₹${sum.gst.toFixed(2)}</span></div>
+              <div class="flex justify-between text-sm font-black text-slate-900 border-t border-slate-900 pt-1">
+                <span>${L("totalAmt")}:</span><span>₹${sum.total.toFixed(2)}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewKhata() {
+      const kf = appState.khataForm;
+      const kt = appState.khataTxn;
       return `
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div class="glass rounded-2xl p-4 sm:p-5 space-y-3">
-            <h2 class="text-lg font-bold text-amber-300">${t("addStock")}</h2>
+          <div class="space-y-4">
+            <div class="liquid-glass rounded-2xl p-5 space-y-3">
+              <h3 class="text-base font-bold text-amber-300">${L("addKhataPerson")}</h3>
+              <input type="text" placeholder="${L("customerName")}" value="${kf.customerName}" oninput="appState.khataForm.customerName=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <input type="text" placeholder="${L("phone")}" value="${kf.phone}" oninput="appState.khataForm.phone=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <input type="number" placeholder="${L("openingDue")}" value="${kf.openingDue}" oninput="appState.khataForm.openingDue=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <button onclick="createKhataAccount()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addKhataPerson")}</button>
+            </div>
+
+            <div class="liquid-glass rounded-2xl p-5 space-y-3">
+              <h3 class="text-base font-bold text-amber-300">${L("addEntry")}</h3>
+              <select onchange="appState.khataTxn.khataId=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
+                <option value="">-- Select Account --</option>
+                ${appState.db.khata.map(k => `<option value="${k.id}" ${kt.khataId === k.id ? "selected" : ""}>${k.customerName} (₹${k.balance})</option>`).join("")}
+              </select>
+              <select onchange="appState.khataTxn.type=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
+                <option value="credit" ${kt.type === "credit" ? "selected" : ""}>${L("jamaReceived")}</option>
+                <option value="debit" ${kt.type === "debit" ? "selected" : ""}>${L("udharGiven")}</option>
+              </select>
+              <input type="number" placeholder="${L("amount")}" value="${kt.amount}" oninput="appState.khataTxn.amount=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <input type="text" placeholder="${L("note")}" value="${kt.note}" oninput="appState.khataTxn.note=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <button onclick="recordKhataEntry()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addEntry")}</button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
+            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("khata")} (${appState.db.khata.length})</h3>
+            <div class="space-y-3">
+              ${appState.db.khata.length ? appState.db.khata.map(acc => `
+                <div class="liquid-pill rounded-xl p-3.5 flex justify-between items-center">
+                  <div>
+                    <p class="font-bold text-white">${acc.customerName}</p>
+                    <p class="text-xs text-slate-300">${acc.phone || "No phone"} • Entries: ${(acc.entries || []).length}</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-xs text-slate-300">Balance</p>
+                    <p class="text-lg font-extrabold ${Number(acc.balance) > 0 ? "text-amber-300" : "text-emerald-300"}">₹${Number(acc.balance).toFixed(2)}</p>
+                  </div>
+                </div>
+              `).join("") : `<p class="text-sm text-slate-400 py-8 text-center">No khata accounts yet.</p>`}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function viewStock() {
+      const sf = appState.stockForm;
+      return `
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="liquid-glass rounded-2xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-amber-300">${L("addStock")}</h3>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">${t("category")}</label>
-              <select onchange="state.newStock.category=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
-                ${CATEGORIES.map(c => `<option value="${c}" ${s.category === c ? "selected" : ""}>${c}</option>`).join("")}
+              <label class="block text-xs text-slate-200 mb-1">${L("category")}</label>
+              <select onchange="appState.stockForm.category=this.value; render();" class="w-full rounded-xl px-3 py-2 text-sm">
+                ${CATEGORIES.map(c => `<option value="${c}" ${sf.category === c ? "selected" : ""}>${c}</option>`).join("")}
               </select>
             </div>
             <div>
-              <label class="block text-xs text-slate-300 mb-1">${t("itemName")}</label>
-              <input type="text" value="${s.name}" oninput="state.newStock.name=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+              <label class="block text-xs text-slate-200 mb-1">${L("itemName")}</label>
+              <input type="text" value="${sf.name}" oninput="appState.stockForm.name=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("purchaseRate")}</label>
-                <input type="number" value="${s.purchaseRate}" oninput="state.newStock.purchaseRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+                <label class="block text-xs text-slate-200 mb-1">${L("buyRate")}</label>
+                <input type="number" value="${sf.buyRate}" oninput="appState.stockForm.buyRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
               </div>
               <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("sellRate")}</label>
-                <input type="number" value="${s.sellRate}" oninput="state.newStock.sellRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+                <label class="block text-xs text-slate-200 mb-1">${L("sellRate")}</label>
+                <input type="number" value="${sf.sellRate}" oninput="appState.stockForm.sellRate=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("stockQty")}</label>
-                <input type="number" value="${s.qty}" oninput="state.newStock.qty=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+                <label class="block text-xs text-slate-200 mb-1">${L("qty")}</label>
+                <input type="number" value="${sf.qty}" oninput="appState.stockForm.qty=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
               </div>
               <div>
-                <label class="block text-xs text-slate-300 mb-1">${t("sqftPerUnit")}</label>
-                <input type="number" value="${s.defaultSqft}" oninput="state.newStock.defaultSqft=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+                <label class="block text-xs text-slate-200 mb-1">${L("sqftUnit")}</label>
+                <input type="number" value="${sf.sqftUnit}" oninput="appState.stockForm.sqftUnit=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
               </div>
             </div>
-            <button onclick="addStockItem()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${t("addStock")}</button>
+            <button onclick="addNewStock()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addStock")}</button>
           </div>
 
-          <div class="lg:col-span-2 glass rounded-2xl p-4 sm:p-5">
-            <h2 class="text-lg font-bold text-amber-300 mb-3">${t("stock")} (${state.data.stock.length})</h2>
+          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
+            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("stock")} (${appState.db.stock.length})</h3>
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left">
                 <thead class="border-b border-white/15 text-amber-300 text-xs">
                   <tr>
-                    <th class="py-2 pr-3">${t("category")}</th>
-                    <th class="py-2 pr-3">${t("itemName")}</th>
-                    <th class="py-2 pr-3 text-right">${t("purchaseRate")}</th>
-                    <th class="py-2 pr-3 text-right">${t("sellRate")}</th>
-                    <th class="py-2 text-right">${t("stockQty")}</th>
+                    <th class="py-2 pr-3">${L("category")}</th>
+                    <th class="py-2 pr-3">${L("itemName")}</th>
+                    <th class="py-2 pr-3 text-right">${L("buyRate")}</th>
+                    <th class="py-2 pr-3 text-right">${L("sellRate")}</th>
+                    <th class="py-2 text-right">${L("qty")}</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-white/10">
-                  ${state.data.stock.length ? state.data.stock.map(item => `
+                  ${appState.db.stock.length ? appState.db.stock.map(x => `
                     <tr>
-                      <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded-full text-xs bg-amber-400/20 text-amber-200">${item.category}</span></td>
-                      <td class="py-2.5 pr-3 font-medium">${item.name}</td>
-                      <td class="py-2.5 pr-3 text-right">₹${item.purchaseRate}</td>
-                      <td class="py-2.5 pr-3 text-right text-amber-300 font-semibold">₹${item.sellRate}</td>
-                      <td class="py-2.5 text-right font-bold">${item.qty}</td>
+                      <td class="py-2.5 pr-3"><span class="px-2 py-0.5 rounded-full text-xs bg-amber-400/20 text-amber-200">${x.category}</span></td>
+                      <td class="py-2.5 pr-3 font-medium">${x.name}</td>
+                      <td class="py-2.5 pr-3 text-right">₹${x.buyRate}</td>
+                      <td class="py-2.5 pr-3 text-right text-amber-300 font-bold">₹${x.sellRate}</td>
+                      <td class="py-2.5 text-right font-extrabold">${x.qty}</td>
                     </tr>
-                  `).join("") : `
-                    <tr><td colspan="5" class="py-8 text-center text-slate-400">No stock items yet.</td></tr>
-                  `}
+                  `).join("") : `<tr><td colspan="5" class="py-8 text-center text-slate-400">No stock items yet.</td></tr>`}
                 </tbody>
               </table>
             </div>
@@ -763,179 +944,110 @@
       `;
     }
 
-    function renderReportsTab() {
-      const salesTotal = state.data.bills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0);
-      const expenseTotal = state.data.expenses.reduce((s, e) => s + (Number(e.amount) || 0), 0);
-      const estGoodsCost = state.data.bills.reduce((sum, b) => {
-        return sum + (b.items || []).reduce((acc, it) => {
-          const st = state.data.stock.find(x => x.id === it.stockId);
-          const pRate = st ? (Number(st.purchaseRate) || 0) : 0;
-          return acc + pRate * (Number(it.qty) || 0);
-        }, 0);
-      }, 0);
-      const profit = salesTotal - estGoodsCost - expenseTotal;
-
+    function viewExpenses() {
+      const ef = appState.expenseForm;
       return `
-        <div class="space-y-5">
-          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div class="glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${t("salesTotal")}</p>
-              <p class="text-xl font-extrabold text-amber-300 mt-1">₹${salesTotal.toFixed(2)}</p>
-            </div>
-            <div class="glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${t("purchaseCost")}</p>
-              <p class="text-xl font-extrabold text-white mt-1">₹${estGoodsCost.toFixed(2)}</p>
-            </div>
-            <div class="glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${t("expenseTotal")}</p>
-              <p class="text-xl font-extrabold text-rose-300 mt-1">₹${expenseTotal.toFixed(2)}</p>
-            </div>
-            <div class="glass rounded-2xl p-4">
-              <p class="text-xs text-slate-300">${t("netProfit")}</p>
-              <p class="text-xl font-extrabold text-emerald-300 mt-1">₹${profit.toFixed(2)}</p>
-            </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <div class="liquid-glass rounded-2xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-amber-300">${L("addExpense")}</h3>
+            <input type="text" placeholder="${L("expenseTitle")}" value="${ef.title}" oninput="appState.expenseForm.title=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="number" placeholder="${L("amount")}" value="${ef.amount}" oninput="appState.expenseForm.amount=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="date" value="${ef.date}" oninput="appState.expenseForm.date=this.value" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <button onclick="addNewExpense()" class="gold-btn w-full py-2.5 rounded-xl text-sm cursor-pointer">${L("addExpense")}</button>
           </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div class="glass rounded-2xl p-4 sm:p-5 space-y-3">
-              <h3 class="text-base font-bold text-amber-300">Expense / खर्च</h3>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input type="text" placeholder="Title" value="${state.newExpense.title}" oninput="state.newExpense.title=this.value" class="rounded-xl px-3 py-2 text-sm" />
-                <input type="number" placeholder="₹ Amount" value="${state.newExpense.amount}" oninput="state.newExpense.amount=this.value" class="rounded-xl px-3 py-2 text-sm" />
-                <button onclick="addExpenseItem()" class="gold-btn rounded-xl py-2 text-sm cursor-pointer">Add</button>
-              </div>
-              <div class="divide-y divide-white/10 text-sm">
-                ${state.data.expenses.map(ex => `
-                  <div class="py-2 flex justify-between">
-                    <span>${ex.title} <span class="text-xs text-slate-400">(${ex.date})</span></span>
-                    <span class="font-semibold text-rose-300">₹${Number(ex.amount).toFixed(2)}</span>
+          <div class="lg:col-span-2 liquid-glass rounded-2xl p-5">
+            <h3 class="text-lg font-bold text-amber-300 mb-3">${L("expenses")} (${appState.db.expenses.length})</h3>
+            <div class="divide-y divide-white/10 text-sm">
+              ${appState.db.expenses.length ? appState.db.expenses.map(e => `
+                <div class="py-2.5 flex justify-between items-center">
+                  <div>
+                    <p class="font-semibold">${e.title}</p>
+                    <p class="text-xs text-slate-300">${e.date}</p>
                   </div>
-                `).join("") || `<p class="py-4 text-slate-400 text-xs">No expenses recorded.</p>`}
-              </div>
-            </div>
-
-            <div class="glass rounded-2xl p-4 sm:p-5 space-y-2">
-              <h3 class="text-base font-bold text-amber-300">Saved Bills (${state.data.bills.length})</h3>
-              <div class="divide-y divide-white/10 text-sm">
-                ${state.data.bills.map(b => `
-                  <div class="py-2 flex justify-between items-center">
-                    <div>
-                      <p class="font-semibold">${b.billNo} — ${b.customerName || "Walk-in"}</p>
-                      <p class="text-xs text-slate-400">${b.date}</p>
-                    </div>
-                    <span class="font-bold text-amber-300">₹${Number(b.grandTotal).toFixed(2)}</span>
-                  </div>
-                `).join("") || `<p class="py-4 text-slate-400 text-xs">No bills saved yet.</p>`}
-              </div>
+                  <span class="font-bold text-rose-300">₹${Number(e.amount).toFixed(2)}</span>
+                </div>
+              `).join("") : `<p class="text-sm text-slate-400 py-8 text-center">No expenses yet.</p>`}
             </div>
           </div>
         </div>
       `;
     }
 
-    function renderSyncTab() {
+    function viewSyncSettings() {
       return `
-        <div class="glass rounded-2xl p-4 sm:p-6 space-y-4 max-w-2xl">
-          <h2 class="text-lg font-bold text-amber-300">${t("syncTitle")}</h2>
-          <p class="text-sm text-slate-300">${t("syncDesc")}</p>
-
-          <div class="space-y-3">
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">${t("linkCode")}</label>
-              <input type="text" value="${state.syncCfg.linkCode}" oninput="state.syncCfg.linkCode=this.value; saveSyncCfg();" placeholder="e.g. RC-PLY-MUMBAI-01" class="w-full rounded-xl px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">${t("workerUrl")}</label>
-              <input type="text" value="${state.syncCfg.workerUrl}" oninput="state.syncCfg.workerUrl=this.value; saveSyncCfg();" placeholder="https://r-c-plywood-management.aalokvishwakarma177.workers.dev" class="w-full rounded-xl px-3 py-2 text-sm" />
-            </div>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="liquid-glass rounded-2xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-amber-300">Shop Settings</h3>
+            <input type="text" placeholder="Shop Name" value="${appState.db.shopName}" oninput="appState.db.shopName=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="text" placeholder="Tagline" value="${appState.db.tagline}" oninput="appState.db.tagline=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="text" placeholder="GSTIN" value="${appState.db.gstin}" oninput="appState.db.gstin=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="text" placeholder="Phone" value="${appState.db.phone}" oninput="appState.db.phone=this.value; saveDb();" class="w-full rounded-xl px-3 py-2 text-sm" />
           </div>
 
-          <div class="flex flex-wrap gap-2.5 pt-1">
-            <button onclick="pushToCloud()" class="gold-btn px-4 py-2.5 rounded-xl text-sm cursor-pointer">${t("pushSync")}</button>
-            <button onclick="pullFromCloud()" class="bg-white text-slate-900 font-semibold px-4 py-2.5 rounded-xl text-sm cursor-pointer">${t("pullSync")}</button>
-            <button onclick="exportBackupJson()" class="bg-slate-800 border border-white/20 text-white px-4 py-2.5 rounded-xl text-sm cursor-pointer">${t("exportJson")}</button>
-            <label class="bg-slate-800 border border-white/20 text-white px-4 py-2.5 rounded-xl text-sm cursor-pointer">
-              ${t("importJson")}
-              <input type="file" accept=".json" onchange="importBackupJson(this.files[0])" class="hidden" />
-            </label>
-          </div>
-
-          ${state.syncCfg.lastSynced ? `<p class="text-xs text-emerald-300">Last Synced: ${state.syncCfg.lastSynced}</p>` : ""}
-        </div>
-      `;
-    }
-
-    function renderSettingsTab() {
-      return `
-        <div class="glass rounded-2xl p-4 sm:p-6 space-y-4 max-w-xl">
-          <h2 class="text-lg font-bold text-amber-300">${t("settings")}</h2>
-          <div>
-            <label class="block text-xs text-slate-300 mb-1">Shop Name</label>
-            <input type="text" value="${state.data.shopName}" oninput="state.data.shopName=this.value; saveData();" class="w-full rounded-xl px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs text-slate-300 mb-1">Subtitle / Tagline</label>
-            <input type="text" value="${state.data.shopSubtitle}" oninput="state.data.shopSubtitle=this.value; saveData();" class="w-full rounded-xl px-3 py-2 text-sm" />
-          </div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">GSTIN</label>
-              <input type="text" value="${state.data.gstin}" oninput="state.data.gstin=this.value; saveData();" class="w-full rounded-xl px-3 py-2 text-sm" />
+          <div class="liquid-glass rounded-2xl p-5 space-y-3">
+            <h3 class="text-base font-bold text-amber-300">Papa Sync & Backup</h3>
+            <input type="text" placeholder="Sync Code" value="${appState.sync.linkCode}" oninput="appState.sync.linkCode=this.value; saveSync();" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <input type="text" placeholder="Cloudflare Worker URL" value="${appState.sync.workerUrl}" oninput="appState.sync.workerUrl=this.value; saveSync();" class="w-full rounded-xl px-3 py-2 text-sm" />
+            <div class="flex flex-wrap gap-2 pt-1">
+              <button onclick="syncPush()" class="gold-btn px-4 py-2 rounded-xl text-xs cursor-pointer">Push</button>
+              <button onclick="syncPull()" class="bg-white text-slate-900 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">Pull</button>
+              <button onclick="exportBackup()" class="bg-slate-800 border border-white/20 px-4 py-2 rounded-xl text-xs cursor-pointer">Export JSON</button>
+              <label class="bg-slate-800 border border-white/20 px-4 py-2 rounded-xl text-xs cursor-pointer">
+                Import JSON
+                <input type="file" accept=".json" onchange="importBackup(this.files[0])" class="hidden" />
+              </label>
             </div>
-            <div>
-              <label class="block text-xs text-slate-300 mb-1">Phone</label>
-              <input type="text" value="${state.data.phone}" oninput="state.data.phone=this.value; saveData();" class="w-full rounded-xl px-3 py-2 text-sm" />
-            </div>
+            ${appState.sync.lastSynced ? `<p class="text-xs text-emerald-300">Last Sync: ${appState.sync.lastSynced}</p>` : ""}
           </div>
         </div>
       `;
     }
 
     function render() {
-      const tabs = [
-        { id: "billing", label: t("billing") },
-        { id: "stock", label: t("stock") },
-        { id: "reports", label: t("reports") },
-        { id: "sync", label: t("sync") },
-        { id: "settings", label: t("settings") }
+      const nav = [
+        { id: "dashboard", label: L("dashboard") },
+        { id: "billing", label: L("billing") },
+        { id: "khata", label: L("khata") },
+        { id: "stock", label: L("stock") },
+        { id: "expenses", label: L("expenses") },
+        { id: "sync", label: L("syncSettings") }
       ];
 
       document.getElementById("app").innerHTML = `
-        <header class="glass gold-border rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
+        <header class="liquid-glass rounded-2xl p-4 mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 class="text-xl sm:text-2xl font-extrabold text-amber-300">${state.data.shopName || "R.C. Plywood"}</h1>
-            <p class="text-xs text-slate-300">${state.data.shopSubtitle || ""}</p>
+            <h1 class="text-xl sm:text-2xl font-black text-amber-300">${appState.db.shopName || "R.C. Plywood"}</h1>
+            <p class="text-xs text-slate-200">${appState.db.tagline || ""}</p>
           </div>
-          <button onclick="state.lang = state.lang === 'hi' ? 'en' : 'hi'; render();" class="gold-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm cursor-pointer">
-            ${t("langBtn")}
+          <button onclick="appState.lang = appState.lang === 'hi' ? 'en' : 'hi'; render();" class="gold-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm cursor-pointer">
+            ${L("langToggle")}
           </button>
         </header>
 
         <nav class="flex flex-wrap gap-2 mb-4">
-          ${tabs.map(tb => `
-            <button onclick="state.tab='${tb.id}'; render();" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition ${
-              state.tab === tb.id
-                ? "gold-btn"
-                : "glass text-slate-200 hover:bg-white/10"
+          ${nav.map(n => `
+            <button onclick="appState.tab='${n.id}'; render();" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold cursor-pointer transition ${
+              appState.tab === n.id ? "gold-btn" : "liquid-pill text-slate-100 hover:bg-white/15"
             }">
-              ${tb.label}
+              ${n.label}
             </button>
           `).join("")}
         </nav>
 
-        ${state.statusMsg ? `
+        ${appState.notice ? `
           <div class="mb-4 px-4 py-2.5 rounded-xl bg-amber-400/15 border border-amber-300/40 text-amber-200 text-xs sm:text-sm flex justify-between items-center">
-            <span>${state.statusMsg}</span>
-            <button onclick="state.statusMsg=''; render();" class="font-bold px-2">×</button>
+            <span>${appState.notice}</span>
+            <button onclick="appState.notice=''; render();" class="font-bold px-2">×</button>
           </div>
         ` : ""}
 
         <main>
-          ${state.tab === "billing" ? renderBillingTab() : ""}
-          ${state.tab === "stock" ? renderStockTab() : ""}
-          ${state.tab === "reports" ? renderReportsTab() : ""}
-          ${state.tab === "sync" ? renderSyncTab() : ""}
-          ${state.tab === "settings" ? renderSettingsTab() : ""}
+          ${appState.tab === "dashboard" ? viewDashboard() : ""}
+          ${appState.tab === "billing" ? viewBilling() : ""}
+          ${appState.tab === "khata" ? viewKhata() : ""}
+          ${appState.tab === "stock" ? viewStock() : ""}
+          ${appState.tab === "expenses" ? viewExpenses() : ""}
+          ${appState.tab === "sync" ? viewSyncSettings() : ""}
         </main>
       `;
     }
@@ -945,3 +1057,5 @@
 </body>
 </html>
 
+        
+                                              
