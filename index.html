@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#060d1f" />
+  <meta name="theme-color" content="#030712" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="R.C. Plywood" />
-  <title>R.C. Plywood Management</title>
+  <title>R.C. Plywood — iOS 26 Liquid Glass</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
   <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -16,107 +16,116 @@
   <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
   <style>
     :root {
-      --navy-deep: #050b18;
-      --navy-mid: #0a1628;
-      --gold-main: #eab308;
-      --gold-light: #fde047;
+      --bg-void: #02050f;
+      --gold-ios: #facc15;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
     }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
     html, body {
-      margin: 0;
-      padding: 0;
-      min-height: 100vh;
-      background: #050b18;
-      color: #f8fafc;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      margin: 0; padding: 0; min-height: 100vh;
+      background: var(--bg-void); color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
       overflow-x: hidden;
     }
-    .ambient-bg {
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      overflow: hidden;
-      pointer-events: none;
-      background: radial-gradient(circle at 15% 15%, #0f2547 0%, #050b18 60%);
+
+    /* Upgraded Premium Royal Aurora Background */
+    .ios26-wallpaper {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(29, 78, 216, 0.48) 0%, transparent 44%),
+        radial-gradient(circle at 88% 15%, rgba(234, 179, 8, 0.28) 0%, transparent 40%),
+        radial-gradient(circle at 75% 88%, rgba(67, 56, 202, 0.42) 0%, transparent 46%),
+        radial-gradient(circle at 20% 82%, rgba(14, 165, 233, 0.25) 0%, transparent 42%),
+        linear-gradient(160deg, #060d24 0%, #030714 55%, #02040a 100%);
     }
-    .orb {
+    .liquid-blob {
+      position: absolute; border-radius: 9999px; filter: blur(90px);
+      will-change: transform; animation: liquidDrift 22s ease-in-out infinite alternate;
+    }
+    .blob-gold { width: 420px; height: 420px; top: -110px; right: -80px; background: radial-gradient(circle, rgba(250, 204, 21, 0.36), rgba(217, 119, 6, 0.08) 65%, transparent 75%); }
+    .blob-sapphire { width: 480px; height: 480px; bottom: -130px; left: -120px; background: radial-gradient(circle, rgba(56, 189, 248, 0.32), rgba(37, 99, 235, 0.14) 65%, transparent 75%); animation-delay: -7s; }
+    .blob-violet { width: 340px; height: 340px; top: 38%; left: 38%; background: radial-gradient(circle, rgba(129, 140, 248, 0.24), rgba(234, 179, 8, 0.08) 65%, transparent 75%); animation-delay: -13s; }
+    @keyframes liquidDrift { 0% { transform: translate3d(0, 0, 0) scale(1); } 100% { transform: translate3d(38px, -32px, 0) scale(1.14); } }
+
+    /* Multi-Layer Liquid Glass Surfaces */
+    .ios-glass-sheet {
+      position: relative;
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.045) 55%, rgba(255, 255, 255, 0.08) 100%);
+      backdrop-filter: blur(36px) saturate(215%); -webkit-backdrop-filter: blur(36px) saturate(215%);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 0 rgba(255, 255, 255, 0.08), 0 22px 54px -16px rgba(0, 0, 0, 0.7);
+    }
+    .ios-glass-tile {
+      position: relative;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.12) 0%, rgba(10, 18, 40, 0.5) 100%);
+      backdrop-filter: blur(28px) saturate(200%); -webkit-backdrop-filter: blur(28px) saturate(200%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.36), 0 14px 34px -12px rgba(0, 0, 0, 0.6);
+      transition: transform 0.28s var(--spring), border-color 0.25s ease;
+    }
+    .dynamic-island {
+      background: rgba(4, 8, 20, 0.86);
+      backdrop-filter: blur(34px) saturate(225%); -webkit-backdrop-filter: blur(34px) saturate(225%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 14px 36px rgba(0, 0, 0, 0.75);
+      transition: all 0.38s var(--spring);
+    }
+
+    /* True Sliding Liquid Glass Dock */
+    .ios26-dock {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(12, 22, 48, 0.66) 100%);
+      backdrop-filter: blur(42px) saturate(240%); -webkit-backdrop-filter: blur(42px) saturate(240%);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      box-shadow: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.58), inset 0 -1px 0 0 rgba(255, 255, 255, 0.12), 0 24px 50px -8px rgba(0, 0, 0, 0.82);
+      touch-action: none;
+      user-select: none;
+    }
+    .dock-slider-pill {
       position: absolute;
-      border-radius: 9999px;
-      filter: blur(80px);
-      opacity: 0.45;
-      animation: floatOrb 18s ease-in-out infinite alternate;
+      top: 6px; bottom: 6px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(253, 224, 71, 0.96) 0%, rgba(234, 179, 8, 0.88) 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.85), 0 8px 22px rgba(234, 179, 8, 0.5);
+      pointer-events: none;
+      transition: transform 0.34s var(--spring), width 0.34s var(--spring);
     }
-    .orb-1 {
-      width: 380px; height: 380px;
-      background: radial-gradient(circle, rgba(234, 179, 8, 0.35), transparent 70%);
-      top: -80px; right: -60px;
+    .dock-slider-pill.dragging {
+      transition: none;
+      transform-origin: center;
+      filter: brightness(1.06);
     }
-    .orb-2 {
-      width: 420px; height: 420px;
-      background: radial-gradient(circle, rgba(37, 99, 235, 0.32), transparent 70%);
-      bottom: -100px; left: -100px;
-      animation-delay: -6s;
-    }
-    .orb-3 {
-      width: 280px; height: 280px;
-      background: radial-gradient(circle, rgba(245, 158, 11, 0.22), transparent 70%);
-      top: 45%; left: 45%;
-      animation-delay: -11s;
-    }
-    @keyframes floatOrb {
-      0% { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(35px, -30px) scale(1.12); }
-    }
-    .glass-panel {
-      background: linear-gradient(145deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.03) 100%);
-      backdrop-filter: blur(24px) saturate(180%);
-      -webkit-backdrop-filter: blur(24px) saturate(180%);
-      border: 1px solid rgba(255, 255, 255, 0.13);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.22), 0 12px 40px -10px rgba(0, 0, 0, 0.55);
-    }
-    .glass-card {
-      background: linear-gradient(160deg, rgba(255, 255, 255, 0.07) 0%, rgba(15, 23, 42, 0.45) 100%);
-      backdrop-filter: blur(20px) saturate(170%);
-      -webkit-backdrop-filter: blur(20px) saturate(170%);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.18), 0 8px 28px -8px rgba(0, 0, 0, 0.45);
-    }
-    .glass-dock {
-      background: rgba(10, 22, 44, 0.72);
-      backdrop-filter: blur(28px) saturate(200%);
-      -webkit-backdrop-filter: blur(28px) saturate(200%);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.25), 0 16px 40px rgba(0, 0, 0, 0.6);
-    }
-    .glass-input {
-      background: rgba(5, 11, 24, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #f8fafc;
-      transition: all 0.2s ease;
-    }
-    .glass-input:focus {
-      outline: none;
-      border-color: rgba(234, 179, 8, 0.75);
-      box-shadow: 0 0 0 3px rgba(234, 179, 8, 0.18);
-      background: rgba(5, 11, 24, 0.78);
-    }
-    .btn-gold {
-      background: linear-gradient(135deg, #facc15 0%, #eab308 50%, #ca8a04 100%);
+    .ios26-pill-active {
+      background: linear-gradient(145deg, rgba(250, 204, 21, 0.96) 0%, rgba(234, 179, 8, 0.88) 100%);
       color: #050b18;
-      font-weight: 700;
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 8px 20px -4px rgba(234, 179, 8, 0.45);
-      transition: transform 0.15s ease, filter 0.15s ease;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 6px 18px rgba(234, 179, 8, 0.45);
     }
-    .btn-gold:hover { filter: brightness(1.06); }
-    .btn-gold:active { transform: scale(0.97); }
-    .btn-glass {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #f8fafc;
-      transition: background 0.15s ease, transform 0.15s ease;
+
+    .ios-input {
+      background: rgba(5, 10, 26, 0.62);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.19); color: #ffffff;
+      transition: all 0.22s var(--spring);
     }
-    .btn-glass:hover { background: rgba(255, 255, 255, 0.14); }
-    .btn-glass:active { transform: scale(0.97); }
+    .ios-input:focus {
+      outline: none; border-color: rgba(250, 204, 21, 0.88);
+      box-shadow: 0 0 0 4px rgba(250, 204, 21, 0.18); background: rgba(5, 10, 26, 0.86);
+    }
+    .ios-btn-gold {
+      background: linear-gradient(145deg, #fde047 0%, #facc15 45%, #ca8a04 100%);
+      color: #050b18; font-weight: 700;
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.78), 0 10px 24px -6px rgba(234, 179, 8, 0.55);
+      transition: transform 0.2s var(--spring);
+    }
+    .ios-btn-gold:active { transform: scale(0.95); }
+    .ios-btn-glass {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.06));
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.24); color: #ffffff;
+      transition: transform 0.2s var(--spring);
+    }
+    .ios-btn-glass:active { transform: scale(0.95); }
+
     .swatch-teak { background: repeating-linear-gradient(92deg, #9c6631 0px, #855223 6px, #b07840 12px, #7a491c 18px); }
     .swatch-walnut { background: repeating-linear-gradient(88deg, #4b3121 0px, #3b2416 7px, #5d3e2b 14px, #2f1b10 21px); }
     .swatch-oak { background: repeating-linear-gradient(91deg, #c8a271 0px, #b58d5b 6px, #d6b485 13px, #a8804e 19px); }
@@ -125,36 +134,52 @@
     .swatch-birch { background: repeating-linear-gradient(90deg, #e7d9c2 0px, #d8c6aa 6px, #f2e8d7 12px, #cab595 18px); }
     .swatch-wenge { background: repeating-linear-gradient(87deg, #2b211c 0px, #1e1612 6px, #3a2d26 12px, #140e0c 18px); }
     .swatch-charcoal { background: repeating-linear-gradient(90deg, #334155 0px, #1e293b 7px, #475569 14px, #0f172a 21px); }
+
+    @keyframes viewSpringIn { 0% { opacity: 0; transform: translateY(10px) scale(0.988); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+    .ios-view-enter { animation: viewSpringIn 0.34s var(--spring) forwards; }
+
+    /* Premium Invoice Print Styling */
+    .inv-top-wave {
+      background: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%);
+      border-bottom-right-radius: 90px;
+    }
+    .inv-bottom-wave {
+      background: linear-gradient(135deg, #072852 0%, #0b4f8a 100%);
+      border-top-left-radius: 120px;
+    }
+
     @media print {
       body * { visibility: hidden !important; }
       #printable-bill, #printable-bill * { visibility: visible !important; }
       #printable-bill {
         position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
-        background: #ffffff !important; color: #000000 !important; box-shadow: none !important; border: none !important; padding: 16px !important;
+        background: #ffffff !important; color: #000000 !important; box-shadow: none !important; border: none !important; padding: 0 !important;
       }
       .no-print { display: none !important; }
     }
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 99px; }
   </style>
 </head>
 <body>
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
+    const { useState, useEffect, useMemo, useRef } = React;
 
     const Icon = ({ name, size = 18, className = "" }) => {
       const paths = {
-        dashboard: <><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></>,
+        dashboard: <><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></>,
         plus: <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
+        edit: <><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></>,
+        duplicate: <><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>,
         bill: <><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></>,
         khata: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
         stock: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></>,
         settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></>,
         whatsapp: <><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></>,
-        image: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
+        image: <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
         pdf: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
         print: <><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></>,
         trash: <><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>,
@@ -163,7 +188,7 @@
         download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
         upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
         sync: <><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></>,
-        expense: <><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></>,
+        expense: <><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></>,
         close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
         check: <><polyline points="20 6 9 17 4 12"/></>
       };
@@ -176,56 +201,58 @@
 
     const T = {
       en: {
-        appTitle: "R.C. Plywood", appSub: "Management Suite",
-        nav: { dashboard: "Dashboard", newBill: "New Bill", bills: "Bills", khata: "Khata", stock: "Stock", settings: "Settings" },
+        appTitle: "R.C. Plywood", appSub: "iOS 26 Liquid Edition",
+        nav: { dashboard: "Home", newBill: "Bill", bills: "History", khata: "Khata", stock: "Stock", settings: "Settings" },
         totalSales: "Total Sales", netProfit: "Net Profit", pendingKhata: "Pending Khata", totalExpenses: "Expenses",
-        cogs: "Purchase Cost (COGS)", addExpense: "Add Expense", quickBill: "Create Bill", profitBreakdown: "Profit & Cost Breakdown",
+        cogs: "Purchase Cost (COGS)", addExpense: "Expense", quickBill: "New Bill", profitBreakdown: "Profit & Cost Breakdown",
         recentBills: "Recent Bills", lowStock: "Low Stock Alerts",
         noBillsYet: "No bills yet. Create your first bill to see live sales & profit.",
-        noStockYet: "No stock items added yet. Go to Stock to add plywood, MDF, masking tape or hardware.",
+        noStockYet: "No stock items yet. Add Plywood, MDF, Fevicol, Masking Tape or Hardware.",
         noKhataYet: "No customers added yet. Add a customer or create a bill.",
         noLowStock: "All stock levels are healthy.",
-        customer: "Customer", walkIn: "Walk-in Customer", custName: "Customer Name", phone: "Phone (10 digits)",
-        addItem: "Add Item", itemName: "Item Name (e.g. 19mm BWP Ply)", unitType: "Unit", sheet: "Sheet (Sq.Ft)", piece: "Piece",
+        customer: "Customer", walkIn: "Walk-in Customer", custName: "Customer Name", phone: "Phone (10 digits)", custAddress: "Customer Address (Optional)",
+        addItem: "Add Item", itemName: "Item Name (e.g. 19mm BWP Ply / MDF)", hsnCode: "HSN Code", unitType: "Unit", sheet: "Sheet (Sq.Ft)", piece: "Piece",
         lengthFt: "Length (ft)", widthFt: "Width (ft)", qty: "Qty", rate: "Rate (₹)", buyRate: "Buy Rate (₹)",
-        subtotal: "Subtotal", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
-        paidNow: "Paid Now (₹)", balanceDue: "Balance Due (Udhaar)", saveBill: "Save & Generate Bill",
-        downloadPdf: "Download PDF", printBill: "Print", sharePhotoWA: "Bill Photo (WA)", shareWA: "WA Text", copyMsg: "Copy Text", copied: "Copied!", delete: "Delete",
-        paid: "PAID", partial: "PARTIAL", unpaid: "UNPAID", addCustomer: "Add Customer", receivePayment: "Receive Payment",
-        openingBal: "Opening Udhaar (₹)", sendReminder: "WA Reminder", addStock: "Add Stock Item", category: "Category",
+        subtotal: "Sub Total", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
+        paidNow: "Paid Now (₹)", balanceDue: "Balance Due", saveBill: "Save & Generate Bill", updateBill: "Update Bill",
+        editBill: "Edit", duplicateBill: "Duplicate", downloadPdf: "PDF", printBill: "Print", sharePhotoWA: "Photo (WA)", shareWA: "Text (WA)", copyMsg: "Copy", copied: "Copied!", delete: "Delete",
+        paid: "PAID", addCustomer: "Add Customer", receivePayment: "Receive",
+        openingBal: "Opening Udhaar (₹)", sendReminder: "Reminder", addStock: "Add Stock", category: "Category",
         swatch: "Wood Finish", qtyInStock: "Stock Qty", minAlert: "Low Alert At", shopDetails: "Shop Details",
+        bankDetails: "Bank & Online Payment Info", bankName: "Bank Name", accountNo: "Account Number", ifscCode: "IFSC Code", upiId: "UPI ID (e.g. name@upi)", payPhone: "Payment Phone Number",
         shopName: "Shop Name", ownerName: "Owner Name", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
-        syncTitle: "Your & Papa's App Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
+        syncTitle: "Papa App Cloud Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
         pushData: "Push to Papa", pullData: "Pull from Papa",
         backupRestore: "Backup & Restore", exportJson: "Export JSON", importJson: "Import JSON", clearAll: "Reset All Data",
         expenseTitle: "Expense Note (e.g. Tempo, Tea, Labour)", expenseAmt: "Amount (₹)", save: "Save", cancel: "Cancel",
-        search: "Search...", markPaid: "Mark Paid", back: "Back", invoice: "TAX INVOICE / ESTIMATE", billNo: "Bill No", date: "Date", sqft: "sq.ft", pcs: "pcs"
+        search: "Search bills...", markPaid: "Mark Paid", back: "Back", invoice: "INVOICE", billNo: "Invoice No", date: "Date", dueDate: "Due Date", sqft: "sq.ft", pcs: "pcs"
       },
       hi: {
-        appTitle: "R.C. प्लाईवुड", appSub: "बिज़नेस मैनेजमेंट",
-        nav: { dashboard: "डैशबोर्ड", newBill: "नया बिल", bills: "बिल्स", khata: "खाता", stock: "स्टॉक", settings: "सेटिंग्स" },
+        appTitle: "R.C. प्लाईवुड", appSub: "iOS 26 लिक्विड एडिशन",
+        nav: { dashboard: "होम", newBill: "नया बिल", bills: "बिल्स", khata: "खाता", stock: "स्टॉक", settings: "सेटिंग्स" },
         totalSales: "कुल बिक्री", netProfit: "शुद्ध मुनाफा", pendingKhata: "बकाया खाता", totalExpenses: "दुकान खर्च",
-        cogs: "खरीद लागत (COGS)", addExpense: "खर्च लिखें", quickBill: "नया बिल बनाएं", profitBreakdown: "मुनाफा और लागत का हिसाब",
+        cogs: "खरीद लागत (COGS)", addExpense: "खर्च लिखें", quickBill: "नया बिल", profitBreakdown: "मुनाफा और लागत का हिसाब",
         recentBills: "हाल के बिल्स", lowStock: "कम स्टॉक अलर्ट",
         noBillsYet: "अभी कोई बिल नहीं है। बिक्री और मुनाफा देखने के लिए पहला बिल बनाएं।",
-        noStockYet: "अभी कोई स्टॉक नहीं जुड़ा है। प्लाईवुड, MDF या मास्किंग टेप जोड़ने के लिए स्टॉक में जाएं।",
+        noStockYet: "अभी कोई स्टॉक नहीं जुड़ा है। प्लाईवुड, MDF, Fevicol या मास्किंग टेप जोड़ें।",
         noKhataYet: "अभी कोई ग्राहक नहीं है। नया ग्राहक जोड़ें या बिल बनाएं।",
         noLowStock: "सभी सामान का स्टॉक पर्याप्त है।",
-        customer: "ग्राहक", walkIn: "नकद ग्राहक (Walk-in)", custName: "ग्राहक का नाम", phone: "मोबाइल नंबर (10 अंक)",
-        addItem: "आइटम जोड़ें", itemName: "सामान का नाम (जैसे 19mm प्लाई / MDF)", unitType: "यूनिट", sheet: "शीट (Sq.Ft)", piece: "पीस",
+        customer: "ग्राहक", walkIn: "नकद ग्राहक (Walk-in)", custName: "ग्राहक का नाम", phone: "मोबाइल नंबर (10 अंक)", custAddress: "ग्राहक का पता (वैकल्पिक)",
+        addItem: "आइटम जोड़ें", itemName: "सामान का नाम (जैसे 19mm प्लाई / MDF)", hsnCode: "HSN कोड", unitType: "यूनिट", sheet: "शीट (Sq.Ft)", piece: "पीस",
         lengthFt: "लंबाई (ft)", widthFt: "चौड़ाई (ft)", qty: "मात्रा", rate: "दर (₹)", buyRate: "खरीद दर (₹)",
         subtotal: "उप-योग", gst: "जीएसटी (%)", discount: "छूट (₹)", grandTotal: "कुल राशि",
-        paidNow: "जमा किया (₹)", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें",
-        downloadPdf: "PDF डाउनलोड", printBill: "प्रिंट", sharePhotoWA: "बिल फोटो (WA)", shareWA: "WA टेक्स्ट", copyMsg: "कॉपी करें", copied: "कॉपी हो गया!", delete: "हटाएं",
-        paid: "जमा", partial: "आंशिक", unpaid: "उधार", addCustomer: "ग्राहक जोड़ें", receivePayment: "पैसा जमा करें",
-        openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर भेजें", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
+        paidNow: "जमा किया (₹)", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें", updateBill: "बिल अपडेट करें",
+        editBill: "एडिट", duplicateBill: "कॉपी बिल", downloadPdf: "PDF", printBill: "प्रिंट", sharePhotoWA: "फोटो (WA)", shareWA: "टेक्स्ट (WA)", copyMsg: "कॉपी", copied: "कॉपी हो गया!", delete: "हटाएं",
+        paid: "जमा", addCustomer: "ग्राहक जोड़ें", receivePayment: "जमा लें",
+        openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
         swatch: "लकड़ी का रंग", qtyInStock: "मौजूदा स्टॉक", minAlert: "कम स्टॉक अलर्ट", shopDetails: "दुकान की जानकारी",
+        bankDetails: "बैंक और ऑनलाइन पेमेंट जानकारी", bankName: "बैंक का नाम", accountNo: "खाता नंबर (Account No.)", ifscCode: "IFSC कोड", upiId: "UPI ID (जैसे name@upi)", payPhone: "पेमेंट फ़ोन नंबर",
         shopName: "दुकान का नाम", ownerName: "मालिक का नाम", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
         syncTitle: "आपका और पापा का ऐप सिंक", syncCode: "लिंक / सिंक कोड", workerUrl: "Cloudflare Worker URL",
         pushData: "डेटा भेजें (Push)", pullData: "डेटा लाएं (Pull)",
         backupRestore: "बैकअप और रीस्टोर", exportJson: "बैकअप डाउनलोड", importJson: "बैकअप रीस्टोर", clearAll: "सारा डेटा रीसेट करें",
         expenseTitle: "खर्च का विवरण (जैसे टेम्पो, चाय, मजदूरी)", expenseAmt: "राशि (₹)", save: "सेव करें", cancel: "रद्द करें",
-        search: "खोजें...", markPaid: "पूरा जमा करें", back: "वापस", invoice: "बिल / एस्टीमेट", billNo: "बिल नं.", date: "दिनांक", sqft: "वर्ग फुट", pcs: "पीस"
+        search: "बिल खोजें...", markPaid: "पूरा जमा करें", back: "वापस", invoice: "INVOICE", billNo: "बिल नं.", date: "दिनांक", dueDate: "देय तिथि", sqft: "वर्ग फुट", pcs: "पीस"
       }
     };
 
@@ -247,8 +274,14 @@
         shopName: "R.C. Plywood",
         ownerName: "",
         phone: "",
+        email: "",
         address: "",
         gstin: "",
+        bankName: "",
+        accountNo: "",
+        ifscCode: "",
+        upiId: "",
+        payPhone: "",
         defaultGst: 18,
         syncCode: "",
         workerUrl: "https://r-c-plywood-management.aalokvishwakarma177.workers.dev",
@@ -260,6 +293,108 @@
     const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
     const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const todayStr = () => new Date().toISOString().slice(0, 10);
+    const addDaysStr = (dateStr, days) => {
+      const d = new Date(dateStr || Date.now());
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+
+    function useClock() {
+      const [now, setNow] = useState(() => new Date());
+      useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
+      return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    /* True Sliding Liquid Glass Dock Component */
+    function SlidingLiquidDock({ navItems, activeTab, onSelect }) {
+      const dockRef = useRef(null);
+      const [dragging, setDragging] = useState(false);
+      const [dragIndex, setDragIndex] = useState(() => Math.max(0, navItems.findIndex((n) => n.id === activeTab)));
+      const [pillX, setPillX] = useState(0);
+      const [itemW, setItemW] = useState(0);
+
+      const activeIdx = Math.max(0, navItems.findIndex((n) => n.id === activeTab));
+
+      useEffect(() => {
+        const measure = () => {
+          if (!dockRef.current) return;
+          const pad = 6;
+          const w = (dockRef.current.clientWidth - pad * 2) / navItems.length;
+          setItemW(w);
+          if (!dragging) setPillX(pad + activeIdx * w);
+        };
+        measure();
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+      }, [activeIdx, navItems.length, dragging]);
+
+      const getPosFromClientX = (clientX) => {
+        if (!dockRef.current) return { x: 6, idx: activeIdx };
+        const rect = dockRef.current.getBoundingClientRect();
+        const pad = 6;
+        const w = (rect.width - pad * 2) / navItems.length;
+        const rawX = clientX - rect.left - w / 2;
+        const clampedX = Math.max(pad, Math.min(rect.width - pad - w, rawX));
+        const idx = Math.max(0, Math.min(navItems.length - 1, Math.round((clampedX - pad) / w)));
+        return { x: clampedX, idx };
+      };
+
+      const handlePointerDown = (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const { x, idx } = getPosFromClientX(e.clientX);
+        setDragging(true);
+        setPillX(x);
+        setDragIndex(idx);
+      };
+
+      const handlePointerMove = (e) => {
+        if (!dragging) return;
+        const { x, idx } = getPosFromClientX(e.clientX);
+        setPillX(x);
+        setDragIndex(idx);
+      };
+
+      const handlePointerUp = (e) => {
+        if (!dragging) return;
+        const { idx } = getPosFromClientX(e.clientX);
+        setDragging(false);
+        const target = navItems[idx];
+        if (target) onSelect(target.id);
+      };
+
+      const currentHighlight = dragging ? dragIndex : activeIdx;
+
+      return (
+        <nav
+          ref={dockRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => setDragging(false)}
+          className="md:hidden fixed bottom-3.5 left-3 right-3 z-40 ios26-dock rounded-[30px] px-[6px] py-[6px] flex items-center justify-between no-print cursor-grab active:cursor-grabbing"
+        >
+          {itemW > 0 && (
+            <div
+              className={`dock-slider-pill ${dragging ? "dragging" : ""}`}
+              style={{ width: `${itemW}px`, transform: `translate3d(${pillX - 6}px, 0, 0)` }}
+            />
+          )}
+          {navItems.map((item, idx) => {
+            const isSelected = currentHighlight === idx;
+            return (
+              <div
+                key={item.id}
+                className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-[22px] transition-colors duration-200 ${isSelected ? "text-slate-950 font-extrabold" : "text-white/80 font-medium"}`}
+              >
+                <Icon name={item.icon} size={18} />
+                <span className="text-[10px] leading-none tracking-tight">{item.label}</span>
+              </div>
+            );
+          })}
+        </nav>
+      );
+    }
 
     function App() {
       const [data, setData] = useState(() => {
@@ -274,8 +409,10 @@
       });
       const [tab, setTab] = useState("dashboard");
       const [selectedBillId, setSelectedBillId] = useState(null);
+      const [editingBill, setEditingBill] = useState(null);
       const [toast, setToast] = useState("");
       const [showExpModal, setShowExpModal] = useState(false);
+      const clock = useClock();
 
       useEffect(() => {
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
@@ -310,11 +447,12 @@
         const lines = [
           `*${data.settings.shopName || "R.C. Plywood"}*`,
           `${t.billNo}: ${bill.billNo} | ${t.date}: ${bill.date}`,
-          `${t.customer}: ${bill.customerName}`,
+          `Bill To: ${bill.customerName}${bill.customerPhone ? " (" + bill.customerPhone + ")" : ""}`,
           "------------------------",
           ...bill.items.map((it, idx) => {
             const dim = it.unit === "sheet" ? ` (${it.length}x${it.width}ft=${it.sqft}sqft x ${it.qty})` : ` (${it.qty} pcs)`;
-            return `${idx + 1}. ${it.name}${dim} = ${fmtINR(it.amount)}`;
+            const hsn = it.hsn ? ` [HSN: ${it.hsn}]` : "";
+            return `${idx + 1}. ${it.name}${hsn}${dim} = ${fmtINR(it.amount)}`;
           }),
           "------------------------",
           `${t.subtotal}: ${fmtINR(bill.subtotal)}`,
@@ -322,7 +460,8 @@
           bill.discount > 0 ? `${t.discount}: -${fmtINR(bill.discount)}` : null,
           `*${t.grandTotal}: ${fmtINR(bill.grandTotal)}*`,
           `${t.paidNow}: ${fmtINR(bill.paidAmount)}`,
-          bill.balance > 0 ? `*${t.balanceDue}: ${fmtINR(bill.balance)}*` : "Status: PAID"
+          bill.balance > 0 ? `*${t.balanceDue}: ${fmtINR(bill.balance)}*` : "Status: PAID",
+          data.settings.upiId ? `UPI: ${data.settings.upiId}` : null
         ].filter(Boolean);
         return lines.join("\n");
       };
@@ -338,26 +477,19 @@
         const el = document.getElementById("printable-bill");
         if (!el || !window.html2canvas) { notify("Bill preview not ready"); return; }
         try {
-          const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
+          const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
           const fileName = `${bill.billNo || "RC-Bill"}.png`;
           const file = new File([blob], fileName, { type: "image/png" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({
-              files: [file],
-              title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}`
-            });
+            await navigator.share({ files: [file], title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}` });
             return;
           }
           const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = fileName;
-          a.click();
-          URL.revokeObjectURL(url);
-          notify(data.lang === "hi" ? "बिल फोटो डाउनलोड हो गई—WhatsApp में अटैच करें" : "Bill PNG saved—attach in WhatsApp");
+          const a = document.createElement("a"); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url);
+          notify(data.lang === "hi" ? "बिल फोटो डाउनलोड—WhatsApp में अटैच करें" : "Bill PNG saved—attach in WhatsApp");
         } catch (err) {
-          notify("Photo share failed");
+          notify("Photo share cancelled");
         }
       };
 
@@ -365,18 +497,42 @@
         const el = document.getElementById("printable-bill");
         if (!el || !window.html2canvas || !window.jspdf) { window.print(); return; }
         try {
-          const canvas = await window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff" });
-          const imgData = canvas.toDataURL("image/png");
+          const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
+          const imgData = canvas.toDataURL("image/png", 1.0);
           const { jsPDF } = window.jspdf;
           const pdf = new jsPDF("p", "mm", "a4");
-          const pdfW = pdf.internal.pageSize.getWidth();
-          const pdfH = (canvas.height * pdfW) / canvas.width;
-          pdf.addImage(imgData, "PNG", 0, 0, pdfW, pdfH);
+          const pdfWidth = pdf.internal.pageSize.getWidth();
+          const pdfHeight = pdf.internal.pageSize.getHeight();
+          const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+
+          let heightLeft = imgHeight;
+          let position = 0;
+
+          pdf.addImage(imgData, "PNG", 0, position, pdfWidth, imgHeight, undefined, "FAST");
+          heightLeft -= pdfHeight;
+
+          while (heightLeft > 0) {
+            position = heightLeft - imgHeight;
+            pdf.addPage();
+            pdf.addImage(imgData, "PNG", 0, position, pdfWidth, imgHeight, undefined, "FAST");
+            heightLeft -= pdfHeight;
+          }
+
           pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
           notify("PDF Downloaded ✓");
         } catch (err) {
           window.print();
         }
+      };
+
+      const startEditBill = (bill) => { setEditingBill(bill); setSelectedBillId(null); setTab("newBill"); };
+
+      const duplicateBill = (bill) => {
+        const copy = { ...bill, id: null, isDuplicate: true };
+        setEditingBill(copy);
+        setSelectedBillId(null);
+        setTab("newBill");
+        notify("Loaded as New Copy ✓");
       };
 
       const navItems = [
@@ -389,72 +545,64 @@
       ];
 
       return (
-        <div className="relative min-h-screen text-slate-100">
-          <div className="ambient-bg"><div className="orb orb-1"></div><div className="orb orb-2"></div><div className="orb orb-3"></div></div>
-
-          {toast && (
-            <div className="fixed top-5 right-5 z-50 glass-dock px-4 py-2.5 rounded-2xl text-sm font-medium text-amber-300 border border-amber-400/40 flex items-center gap-2 no-print">
-              <Icon name="check" size={16} /> {toast}
-            </div>
-          )}
+        <div className="relative min-h-screen text-white selection:bg-amber-400 selection:text-slate-950">
+          <div className="ios26-wallpaper">
+            <div className="liquid-blob blob-gold"></div>
+            <div className="liquid-blob blob-sapphire"></div>
+            <div className="liquid-blob blob-violet"></div>
+          </div>
 
           <div className="relative z-10 flex min-h-screen">
-            <aside className="hidden md:flex flex-col w-64 p-4 fixed inset-y-0 left-0 no-print">
-              <div className="glass-panel rounded-3xl flex-1 flex flex-col p-4">
+            <aside className="hidden md:flex flex-col w-68 p-4 fixed inset-y-0 left-0 no-print">
+              <div className="ios-glass-sheet rounded-[32px] flex-1 flex flex-col p-4">
                 <div className="flex items-center gap-3 px-2 py-2 mb-6">
-                  <div className="w-10 h-10 rounded-2xl btn-gold flex items-center justify-center text-sm font-black">RC</div>
+                  <div className="w-11 h-11 rounded-[16px] ios-btn-gold flex items-center justify-center text-sm font-black shadow-lg">RC</div>
                   <div className="min-w-0">
-                    <div className="font-bold text-white truncate">{data.settings.shopName || t.appTitle}</div>
-                    <div className="text-xs text-amber-300/80">{t.appSub}</div>
+                    <div className="font-bold text-white tracking-tight truncate">{data.settings.shopName || t.appTitle}</div>
+                    <div className="text-[11px] text-amber-300/90 font-medium">{t.appSub}</div>
                   </div>
                 </div>
                 <nav className="space-y-1.5 flex-1">
                   {navItems.map((item) => (
-                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); }}
-                      className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-2xl text-sm font-medium transition-all ${tab === item.id ? "btn-gold" : "text-slate-300 hover:bg-white/10 hover:text-white"}`}>
+                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); if (item.id !== "newBill") setEditingBill(null); }}
+                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-[18px] text-sm font-semibold transition-all ${tab === item.id ? "ios26-pill-active" : "text-slate-200 hover:bg-white/10"}`}>
                       <Icon name={item.icon} size={18} /><span>{item.label}</span>
                     </button>
                   ))}
                 </nav>
-                <button onClick={toggleLang} className="mt-4 btn-glass rounded-2xl py-2.5 px-3 text-xs font-semibold flex items-center justify-between">
-                  <span className="text-slate-300">Language / भाषा</span>
-                  <span className="px-2 py-0.5 rounded-lg bg-amber-400/20 text-amber-300">{data.lang === "en" ? "EN → हिं" : "हिं → EN"}</span>
+                <button onClick={toggleLang} className="mt-4 ios-btn-glass rounded-[18px] py-3 px-3.5 text-xs font-semibold flex items-center justify-between">
+                  <span className="text-slate-200">Language / भाषा</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/25 text-amber-300 font-bold">{data.lang === "en" ? "EN → हिं" : "हिं → EN"}</span>
                 </button>
               </div>
             </aside>
 
-            <main className="flex-1 md:ml-64 pb-28 md:pb-10 px-4 pt-4 md:px-8 md:pt-6 max-w-6xl w-full mx-auto">
-              <header className="md:hidden flex items-center justify-between glass-panel rounded-2xl px-4 py-3 mb-5 no-print">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl btn-gold flex items-center justify-center text-xs font-black">RC</div>
-                  <div>
-                    <div className="font-bold text-sm leading-tight">{data.settings.shopName || t.appTitle}</div>
-                    <div className="text-[11px] text-amber-300/80">{t.appSub}</div>
-                  </div>
+            <main className="flex-1 md:ml-68 pb-32 md:pb-12 px-4 pt-3 md:px-8 md:pt-5 max-w-6xl w-full mx-auto">
+              <div className="flex items-center justify-between mb-4 px-1 no-print">
+                <span className="text-xs font-bold tracking-tight text-white/90">{clock}</span>
+                <div className={`dynamic-island rounded-full px-4 py-1.5 flex items-center gap-2 text-xs font-semibold ${toast ? "border-amber-400/70 scale-105" : ""}`}>
+                  <span className={`w-2 h-2 rounded-full ${toast ? "bg-emerald-400 animate-ping" : "bg-amber-400"}`}></span>
+                  <span className="truncate max-w-[200px] sm:max-w-xs text-white/95">{toast ? toast : (data.settings.shopName || "R.C. Plywood")}</span>
                 </div>
-                <button onClick={toggleLang} className="btn-glass px-3 py-1.5 rounded-xl text-xs font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
-              </header>
+                <button onClick={toggleLang} className="ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
+              </div>
 
-              {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => setTab("newBill")} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
-              {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} onCreated={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
-              {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
-              {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
-              {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
-              {tab === "settings" && <SettingsView t={t} data={data} setData={setData} toggleLang={toggleLang} notify={notify} />}
+              <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
+                {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
+                {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
+                {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
+                {tab === "settings" && <SettingsView t={t} data={data} setData={setData} toggleLang={toggleLang} notify={notify} />}
+              </div>
             </main>
           </div>
 
-          <nav className="md:hidden fixed bottom-3 left-3 right-3 z-40 glass-dock rounded-3xl px-2 py-2 flex items-center justify-around no-print">
-            {navItems.map((item) => {
-              const active = tab === item.id;
-              return (
-                <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); }}
-                  className={`flex flex-col items-center gap-0.5 px-2.5 py-1.5 rounded-2xl transition-all ${active ? "bg-amber-400 text-slate-950 font-bold" : "text-slate-300"}`}>
-                  <Icon name={item.icon} size={18} /><span className="text-[10px] leading-none">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          <SlidingLiquidDock
+            navItems={navItems}
+            activeTab={tab}
+            onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
+          />
 
           {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
         </div>
@@ -469,57 +617,57 @@
 
       return (
         <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div><h1 className="text-2xl font-bold tracking-tight">{t.nav.dashboard}</h1><p className="text-xs text-slate-400">{data.settings.shopName || t.appTitle}</p></div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-[11px] uppercase tracking-widest text-amber-300/90 font-bold">{data.settings.shopName || t.appTitle}</p><h1 className="text-3xl font-extrabold tracking-tight text-white">{t.nav.dashboard}</h1></div>
             <div className="flex gap-2">
-              <button onClick={onAddExpense} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2"><Icon name="expense" size={16} /> {t.addExpense}</button>
-              <button onClick={onNewBill} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-2"><Icon name="plus" size={16} /> {t.quickBill}</button>
+              <button onClick={onAddExpense} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="expense" size={15} /> {t.addExpense}</button>
+              <button onClick={onNewBill} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.quickBill}</button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.totalSales}</div><div className="text-xl md:text-2xl font-bold text-white mt-1">{fmtINR(stats.totalSales)}</div></div>
-            <div className="glass-card rounded-3xl p-4 border-amber-400/30"><div className="text-xs text-amber-300">{t.netProfit}</div><div className={`text-xl md:text-2xl font-bold mt-1 ${stats.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{fmtINR(stats.netProfit)}</div></div>
-            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.pendingKhata}</div><div className="text-xl md:text-2xl font-bold text-amber-300 mt-1">{fmtINR(stats.pendingKhata)}</div></div>
-            <div className="glass-card rounded-3xl p-4"><div className="text-xs text-slate-400">{t.totalExpenses}</div><div className="text-xl md:text-2xl font-bold text-rose-300 mt-1">{fmtINR(stats.totalExpenses)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.totalSales}</div><div className="text-xl md:text-2xl font-extrabold text-white mt-1.5 tracking-tight">{fmtINR(stats.totalSales)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4 border-amber-300/35"><div className="text-xs font-semibold text-amber-300">{t.netProfit}</div><div className={`text-xl md:text-2xl font-extrabold mt-1.5 tracking-tight ${stats.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{fmtINR(stats.netProfit)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.pendingKhata}</div><div className="text-xl md:text-2xl font-extrabold text-amber-300 mt-1.5 tracking-tight">{fmtINR(stats.pendingKhata)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.totalExpenses}</div><div className="text-xl md:text-2xl font-extrabold text-rose-300 mt-1.5 tracking-tight">{fmtINR(stats.totalExpenses)}</div></div>
           </div>
 
-          <div className="glass-panel rounded-3xl p-5">
-            <div className="flex items-center justify-between mb-3"><h2 className="font-semibold text-sm">{t.profitBreakdown}</h2><span className="text-xs text-slate-400">{t.cogs}: {fmtINR(stats.totalCogs)}</span></div>
-            <div className="h-4 rounded-full bg-white/10 overflow-hidden flex">
-              <div style={{ width: `${cogsPct}%` }} className="bg-blue-500/80 h-full"></div>
-              <div style={{ width: `${expPct}%` }} className="bg-rose-500/80 h-full"></div>
-              <div style={{ width: `${profitPct}%` }} className="bg-emerald-400 h-full"></div>
+          <div className="ios-glass-sheet rounded-[30px] p-5">
+            <div className="flex items-center justify-between mb-3"><h2 className="font-bold text-sm text-white">{t.profitBreakdown}</h2><span className="text-xs text-white/60">{t.cogs}: {fmtINR(stats.totalCogs)}</span></div>
+            <div className="h-3.5 rounded-full bg-white/10 overflow-hidden flex p-0.5 border border-white/10">
+              <div style={{ width: `${cogsPct}%` }} className="bg-sky-400 h-full rounded-l-full"></div>
+              <div style={{ width: `${expPct}%` }} className="bg-rose-400 h-full"></div>
+              <div style={{ width: `${profitPct}%` }} className="bg-emerald-400 h-full rounded-r-full"></div>
             </div>
-            <div className="flex flex-wrap gap-4 mt-3 text-xs text-slate-300">
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>{t.totalExpenses}: {fmtINR(stats.totalExpenses)}</span>
+            <div className="flex flex-wrap gap-4 mt-3 text-xs text-white/80">
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
+              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span>{t.totalExpenses}: {fmtINR(stats.totalExpenses)}</span>
               <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>{t.netProfit}: {fmtINR(stats.netProfit)}</span>
             </div>
           </div>
 
           <div className="grid md:grid-cols-2 gap-4">
-            <div className="glass-panel rounded-3xl p-5">
-              <h2 className="font-semibold text-sm mb-3">{t.recentBills}</h2>
-              {data.bills.length === 0 ? <p className="text-xs text-slate-400 py-6 text-center">{t.noBillsYet}</p> : (
+            <div className="ios-glass-sheet rounded-[30px] p-5">
+              <h2 className="font-bold text-sm mb-3 text-white">{t.recentBills}</h2>
+              {data.bills.length === 0 ? <p className="text-xs text-white/50 py-6 text-center">{t.noBillsYet}</p> : (
                 <div className="space-y-2.5">
                   {data.bills.slice(0, 5).map((b) => (
-                    <button key={b.id} onClick={() => onOpenBill(b.id)} className="w-full text-left glass-card rounded-2xl p-3 flex items-center justify-between hover:border-amber-400/40 transition">
-                      <div><div className="font-semibold text-sm">{b.customerName}</div><div className="text-[11px] text-slate-400">{b.billNo} • {b.date}</div></div>
-                      <div className="text-right"><div className="font-bold text-sm text-amber-300">{fmtINR(b.grandTotal)}</div><div className={`text-[10px] font-bold ${b.balance <= 0 ? "text-emerald-400" : "text-rose-400"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</div></div>
+                    <button key={b.id} onClick={() => onOpenBill(b.id)} className="w-full text-left ios-glass-tile rounded-[22px] p-3.5 flex items-center justify-between hover:border-amber-300/50">
+                      <div><div className="font-bold text-sm text-white">{b.customerName}</div><div className="text-[11px] text-white/55">{b.billNo} • {b.date}</div></div>
+                      <div className="text-right"><div className="font-extrabold text-sm text-amber-300">{fmtINR(b.grandTotal)}</div><div className={`text-[10px] font-bold ${b.balance <= 0 ? "text-emerald-400" : "text-rose-400"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</div></div>
                     </button>
                   ))}
                 </div>
               )}
             </div>
-            <div className="glass-panel rounded-3xl p-5">
-              <h2 className="font-semibold text-sm mb-3">{t.lowStock}</h2>
-              {data.stock.length === 0 ? <p className="text-xs text-slate-400 py-6 text-center">{t.noStockYet}</p> : stats.lowStock.length === 0 ? <p className="text-xs text-emerald-400/90 py-6 text-center">{t.noLowStock}</p> : (
+            <div className="ios-glass-sheet rounded-[30px] p-5">
+              <h2 className="font-bold text-sm mb-3 text-white">{t.lowStock}</h2>
+              {data.stock.length === 0 ? <p className="text-xs text-white/50 py-6 text-center">{t.noStockYet}</p> : stats.lowStock.length === 0 ? <p className="text-xs text-emerald-300 py-6 text-center">{t.noLowStock}</p> : (
                 <div className="space-y-2.5">
                   {stats.lowStock.map((it) => (
-                    <div key={it.id} className="glass-card rounded-2xl p-3 flex items-center justify-between">
-                      <div className="flex items-center gap-3"><div className={`w-8 h-8 rounded-xl swatch-${it.swatch || "teak"} border border-white/20`}></div><div><div className="font-semibold text-sm">{it.name}</div><div className="text-[11px] text-slate-400">{it.category}</div></div></div>
-                      <span className="px-2.5 py-1 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">{it.qty} left</span>
+                    <div key={it.id} className="ios-glass-tile rounded-[22px] p-3.5 flex items-center justify-between">
+                      <div className="flex items-center gap-3"><div className={`w-9 h-9 rounded-2xl swatch-${it.swatch || "teak"} border border-white/25`}></div><div><div className="font-bold text-sm">{it.name}</div><div className="text-[11px] text-white/55">{it.category}</div></div></div>
+                      <span className="px-3 py-1 rounded-full bg-rose-500/25 text-rose-200 text-xs font-bold">{it.qty} left</span>
                     </div>
                   ))}
                 </div>
@@ -530,20 +678,31 @@
       );
     }
 
-    function NewBillView({ t, data, setData, notify, onCreated }) {
-      const [customerId, setCustomerId] = useState("");
-      const [customName, setCustomName] = useState("");
-      const [customPhone, setCustomPhone] = useState("");
-      const [gstPercent, setGstPercent] = useState(Number(data.settings.defaultGst ?? 18));
-      const [discount, setDiscount] = useState(0);
-      const [paidAmount, setPaidAmount] = useState("");
-      const [items, setItems] = useState([{ id: uid(), stockId: "", name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }]);
+    function NewBillView({ t, data, setData, notify, editingBill, onCancelEdit, onCreated }) {
+      const isEditingReal = editingBill && editingBill.id && !editingBill.isDuplicate;
+      const [customerId, setCustomerId] = useState(editingBill?.customerId || "");
+      const [customName, setCustomName] = useState(editingBill?.customerName || "");
+      const [customPhone, setCustomPhone] = useState(editingBill?.customerPhone || "");
+      const [customAddress, setCustomAddress] = useState(editingBill?.customerAddress || "");
+      const [gstPercent, setGstPercent] = useState(editingBill ? Number(editingBill.gstPercent) : Number(data.settings.defaultGst ?? 18));
+      const [discount, setDiscount] = useState(editingBill ? Number(editingBill.discount || 0) : 0);
+      const [paidAmount, setPaidAmount] = useState(isEditingReal ? String(editingBill.paidAmount) : "");
+      const [items, setItems] = useState(
+        editingBill?.items?.length
+          ? editingBill.items.map((it) => ({ ...it, id: it.id || uid(), hsn: it.hsn || "" }))
+          : [{ id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }]
+      );
 
       const updateItem = (id, patch) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
       const selectStockItem = (rowId, stockId) => {
         const found = data.stock.find((s) => s.id === stockId);
         if (!found) { updateItem(rowId, { stockId: "" }); return; }
-        updateItem(rowId, { stockId: found.id, name: found.name, unit: found.unit || "sheet", length: found.unit === "sheet" ? 8 : 1, width: found.unit === "sheet" ? 4 : 1, rate: found.sellRate, buyRate: found.buyRate || 0 });
+        updateItem(rowId, {
+          stockId: found.id, name: found.name,
+          hsn: found.hsn || (found.category === "MDF" ? "4411" : found.category === "Plywood" ? "4412" : ""),
+          unit: found.unit || "sheet", length: found.unit === "sheet" ? 8 : 1, width: found.unit === "sheet" ? 4 : 1,
+          rate: found.sellRate, buyRate: found.buyRate || 0
+        });
       };
 
       const calcRow = (it) => {
@@ -563,7 +722,25 @@
         e.preventDefault();
         const validItems = items.filter((it) => it.name.trim() && Number(it.rate) > 0 && Number(it.qty) > 0);
         if (validItems.length === 0) { notify("Add at least 1 valid item"); return; }
-        let custName = customName.trim() || t.walkIn, custPhone = customPhone.trim(), finalCustId = customerId;
+
+        let custName = customName.trim() || t.walkIn;
+        let custPhone = customPhone.trim();
+        let custAddr = customAddress.trim();
+        let finalCustId = customerId;
+
+        if (isEditingReal) {
+          const updatedBill = {
+            ...editingBill,
+            customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
+            items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
+            subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+          };
+          setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === editingBill.id ? updatedBill : b)) }));
+          notify(`${updatedBill.billNo} Updated ✓`);
+          onCreated(updatedBill.id);
+          return;
+        }
+
         const nextCustomers = [...data.customers];
         if (customerId) {
           const idx = nextCustomers.findIndex((c) => c.id === customerId);
@@ -581,7 +758,8 @@
         });
         const billId = uid(), billNo = `RC-${String(data.bills.length + 1).padStart(3, "0")}`;
         const newBill = {
-          id: billId, billNo, date: todayStr(), customerId: finalCustId, customerName: custName, customerPhone: custPhone,
+          id: billId, billNo, date: todayStr(), dueDate: addDaysStr(todayStr(), 3),
+          customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
           items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
           subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
         };
@@ -592,83 +770,89 @@
 
       return (
         <form onSubmit={handleSave} className="space-y-5">
-          <h1 className="text-2xl font-bold">{t.nav.newBill}</h1>
-          <div className="glass-panel rounded-3xl p-4 md:p-5 grid md:grid-cols-3 gap-3">
+          <div className="flex items-center justify-between">
+            <h1 className="text-3xl font-extrabold tracking-tight">{isEditingReal ? `${t.editBill} (${editingBill.billNo})` : t.nav.newBill}</h1>
+            {editingBill && <button type="button" onClick={onCancelEdit} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">{t.cancel}</button>}
+          </div>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
-              <label className="text-xs text-slate-400 block mb-1">{t.customer}</label>
-              <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm">
+              <label className="text-xs text-white/65 block mb-1.5 font-medium">{t.customer}</label>
+              <select value={customerId} onChange={(e) => {
+                setCustomerId(e.target.value);
+                const c = data.customers.find((x) => x.id === e.target.value);
+                if (c) { setCustomName(c.name); setCustomPhone(c.phone || ""); }
+              }} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm">
                 <option value="">+ {t.walkIn} / New</option>
                 {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
               </select>
             </div>
-            {!customerId && (
-              <>
-                <div><label className="text-xs text-slate-400 block mb-1">{t.custName}</label><input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder={t.walkIn} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={customPhone} onChange={(e) => setCustomPhone(e.target.value)} placeholder="98XXXXXXXX" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              </>
-            )}
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.custName}</label><input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder={t.walkIn} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.phone}</label><input value={customPhone} onChange={(e) => setCustomPhone(e.target.value)} placeholder="98XXXXXXXX" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.custAddress}</label><input value={customAddress} onChange={(e) => setCustomAddress(e.target.value)} placeholder="Area / City" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
           </div>
 
-          <div className="glass-panel rounded-3xl p-4 md:p-5 space-y-3">
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
             <div className="flex items-center justify-between">
-              <h2 className="font-semibold text-sm">Items (8×4 Sq.Ft / Piece)</h2>
-              <button type="button" onClick={() => setItems([...items, { id: uid(), stockId: "", name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }])} className="btn-glass px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 text-amber-300"><Icon name="plus" size={14} /> {t.addItem}</button>
+              <h2 className="font-bold text-sm">Items (8×4 Sq.Ft / Piece + HSN)</h2>
+              <button type="button" onClick={() => setItems([...items, { id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }])} className="ios-btn-glass px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 text-amber-300"><Icon name="plus" size={14} /> {t.addItem}</button>
             </div>
             {items.map((it) => {
               const row = calcRow(it);
               return (
-                <div key={it.id} className="glass-card rounded-2xl p-3.5 space-y-3">
+                <div key={it.id} className="ios-glass-tile rounded-[24px] p-4 space-y-3">
                   <div className="grid md:grid-cols-12 gap-2.5 items-end">
                     {data.stock.length > 0 && (
                       <div className="md:col-span-3">
-                        <label className="text-[11px] text-slate-400 block mb-1">From Stock</label>
-                        <select value={it.stockId} onChange={(e) => selectStockItem(it.id, e.target.value)} className="w-full glass-input rounded-xl px-2.5 py-2 text-xs">
+                        <label className="text-[11px] text-white/60 block mb-1">From Stock</label>
+                        <select value={it.stockId} onChange={(e) => selectStockItem(it.id, e.target.value)} className="w-full ios-input rounded-xl px-2.5 py-2 text-xs">
                           <option value="">Custom Item</option>
                           {data.stock.map((s) => <option key={s.id} value={s.id}>[{s.category}] {s.name} ({s.qty})</option>)}
                         </select>
                       </div>
                     )}
-                    <div className={data.stock.length > 0 ? "md:col-span-4" : "md:col-span-6"}><label className="text-[11px] text-slate-400 block mb-1">{t.itemName}</label><input required value={it.name} onChange={(e) => updateItem(it.id, { name: e.target.value })} placeholder="19mm BWP Plywood / MDF" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
-                    <div className="md:col-span-2"><label className="text-[11px] text-slate-400 block mb-1">{t.unitType}</label><select value={it.unit} onChange={(e) => updateItem(it.id, { unit: e.target.value })} className="w-full glass-input rounded-xl px-2.5 py-2 text-xs"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select></div>
-                    <div className="md:col-span-2"><label className="text-[11px] text-slate-400 block mb-1">{t.qty}</label><input type="number" min="1" value={it.qty} onChange={(e) => updateItem(it.id, { qty: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className={data.stock.length > 0 ? "md:col-span-3" : "md:col-span-5"}><label className="text-[11px] text-white/60 block mb-1">{t.itemName}</label><input required value={it.name} onChange={(e) => updateItem(it.id, { name: e.target.value })} placeholder="19mm BWP Plywood / MDF" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-white/60 block mb-1">{t.hsnCode}</label><input value={it.hsn || ""} onChange={(e) => updateItem(it.id, { hsn: e.target.value })} placeholder="4412" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-1"><label className="text-[11px] text-white/60 block mb-1">{t.unitType}</label><select value={it.unit} onChange={(e) => updateItem(it.id, { unit: e.target.value })} className="w-full ios-input rounded-xl px-1.5 py-2 text-xs"><option value="sheet">Sq.Ft</option><option value="piece">Pcs</option></select></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-white/60 block mb-1">{t.qty}</label><input type="number" min="1" value={it.qty} onChange={(e) => updateItem(it.id, { qty: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
                     <div className="md:col-span-1 flex justify-end">{items.length > 1 && <button type="button" onClick={() => setItems(items.filter((x) => x.id !== it.id))} className="p-2 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={15} /></button>}</div>
                   </div>
                   <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
                     {it.unit === "sheet" && (
                       <>
-                        <div><label className="text-[11px] text-slate-400 block mb-1">{t.lengthFt}</label><input type="number" step="0.5" value={it.length} onChange={(e) => updateItem(it.id, { length: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
-                        <div><label className="text-[11px] text-slate-400 block mb-1">{t.widthFt}</label><input type="number" step="0.5" value={it.width} onChange={(e) => updateItem(it.id, { width: e.target.value })} className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
+                        <div><label className="text-[11px] text-white/60 block mb-1">{t.lengthFt}</label><input type="number" step="0.5" value={it.length} onChange={(e) => updateItem(it.id, { length: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                        <div><label className="text-[11px] text-white/60 block mb-1">{t.widthFt}</label><input type="number" step="0.5" value={it.width} onChange={(e) => updateItem(it.id, { width: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
                       </>
                     )}
-                    <div><label className="text-[11px] text-slate-400 block mb-1">{t.rate}</label><input required type="number" step="0.5" value={it.rate} onChange={(e) => updateItem(it.id, { rate: e.target.value })} placeholder="55" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
-                    <div><label className="text-[11px] text-slate-400 block mb-1">{t.buyRate}</label><input type="number" step="0.5" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full glass-input rounded-xl px-3 py-2 text-xs" /></div>
-                    <div className="text-right"><div className="text-[11px] text-slate-400">{it.unit === "sheet" ? `${row.sqft} ${t.sqft} × ${it.qty}` : `${it.qty} ${t.pcs}`}</div><div className="text-sm font-bold text-amber-300">{fmtINR(row.amount)}</div></div>
+                    <div><label className="text-[11px] text-white/60 block mb-1">{t.rate}</label><input required type="number" step="0.5" value={it.rate} onChange={(e) => updateItem(it.id, { rate: e.target.value })} placeholder="55" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div><label className="text-[11px] text-white/60 block mb-1">{t.buyRate}</label><input type="number" step="0.5" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="text-right"><div className="text-[11px] text-white/60">{it.unit === "sheet" ? `${row.sqft} ${t.sqft} × ${it.qty}` : `${it.qty} ${t.pcs}`}</div><div className="text-sm font-extrabold text-amber-300">{fmtINR(row.amount)}</div></div>
                   </div>
                 </div>
               );
             })}
           </div>
 
-          <div className="glass-panel rounded-3xl p-5 grid md:grid-cols-2 gap-5">
+          <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 gap-5">
             <div className="grid grid-cols-2 gap-3">
-              <div><label className="text-xs text-slate-400 block mb-1">{t.gst}</label><select value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} className="w-full glass-input rounded-2xl px-3 py-2.5 text-sm"><option value={0}>0% (No GST)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.discount}</label><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2.5 text-sm" /></div>
-              <div className="col-span-2"><label className="text-xs text-slate-400 block mb-1">{t.paidNow} (blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1.5">{t.gst}</label><select value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm"><option value={0}>0% (No GST)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select></div>
+              <div><label className="text-xs text-white/65 block mb-1.5">{t.discount}</label><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm" /></div>
+              <div className="col-span-2"><label className="text-xs text-white/65 block mb-1.5">{t.paidNow} (blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
             </div>
-            <div className="glass-card rounded-2xl p-4 space-y-2 text-sm">
-              <div className="flex justify-between text-slate-300"><span>{t.subtotal}</span><span>{fmtINR(subtotal)}</span></div>
-              <div className="flex justify-between text-slate-300"><span>GST ({gstPercent}%)</span><span>{fmtINR(gstAmount)}</span></div>
+            <div className="ios-glass-tile rounded-[24px] p-4 space-y-2 text-sm">
+              <div className="flex justify-between text-white/75"><span>{t.subtotal}</span><span>{fmtINR(subtotal)}</span></div>
+              <div className="flex justify-between text-white/75"><span>GST ({gstPercent}%)</span><span>{fmtINR(gstAmount)}</span></div>
               {Number(discount) > 0 && <div className="flex justify-between text-emerald-400"><span>{t.discount}</span><span>-{fmtINR(discount)}</span></div>}
-              <div className="border-t border-white/15 pt-2 flex justify-between text-lg font-bold text-amber-300"><span>{t.grandTotal}</span><span>{fmtINR(grandTotal)}</span></div>
+              <div className="border-t border-white/15 pt-2 flex justify-between text-lg font-extrabold text-amber-300"><span>{t.grandTotal}</span><span>{fmtINR(grandTotal)}</span></div>
               <div className="flex justify-between text-xs text-rose-300"><span>{t.balanceDue}</span><span>{fmtINR(balance)}</span></div>
-              <button type="submit" className="w-full btn-gold py-3 rounded-2xl text-sm mt-2">{t.saveBill}</button>
+              <button type="submit" className="w-full ios-btn-gold py-3.5 rounded-2xl text-sm mt-2">{isEditingReal ? t.updateBill : t.saveBill}</button>
             </div>
           </div>
         </form>
       );
     }
 
-    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, buildBillText, openWhatsApp, shareBillPhoto, downloadBillPdf, copyText, notify }) {
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, shareBillPhoto, downloadBillPdf, copyText, notify }) {
       const [q, setQ] = useState("");
       const activeBill = data.bills.find((b) => b.id === selectedBillId);
       const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
@@ -676,54 +860,142 @@
 
       if (activeBill) {
         const msg = buildBillText(activeBill);
+        const dueDate = activeBill.dueDate || addDaysStr(activeBill.date, 3);
         return (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <button onClick={() => setSelectedBillId(null)} className="btn-glass px-4 py-2 rounded-2xl text-xs font-semibold">← {t.back}</button>
+              <button onClick={() => setSelectedBillId(null)} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">← {t.back}</button>
               <div className="flex flex-wrap gap-2">
-                <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-2xl bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
-                <button onClick={() => downloadBillPdf(activeBill)} className="btn-gold px-4 py-2 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
-                <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
-                <button onClick={() => copyText(msg)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
-                <button onClick={() => window.print()} className="btn-glass px-3.5 py-2 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
-                {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="btn-glass px-3.5 py-2 rounded-2xl text-xs text-emerald-300 font-semibold">{t.markPaid}</button>}
-                <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-2xl bg-rose-500/20 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
+                <button onClick={() => onEditBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-amber-300 flex items-center gap-1.5"><Icon name="edit" size={14} /> {t.editBill}</button>
+                <button onClick={() => onDuplicateBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-sky-300 flex items-center gap-1.5"><Icon name="duplicate" size={14} /> {t.duplicateBill}</button>
+                <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-full bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
+                <button onClick={() => downloadBillPdf(activeBill)} className="ios-btn-gold px-4 py-2 rounded-full text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
+                <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
+                <button onClick={() => copyText(msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
+                <button onClick={() => window.print()} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
+                {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs text-emerald-300 font-bold">{t.markPaid}</button>}
+                <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
               </div>
             </div>
-            <div id="printable-bill" className="bg-white text-slate-900 rounded-3xl p-6 md:p-8 shadow-2xl max-w-2xl mx-auto">
-              <div className="flex justify-between items-start border-b-2 border-slate-900 pb-4 mb-4">
-                <div>
-                  <h2 className="text-2xl font-black tracking-tight text-slate-900">{data.settings.shopName || "R.C. Plywood"}</h2>
-                  {data.settings.address && <p className="text-xs text-slate-600 mt-0.5">{data.settings.address}</p>}
-                  {data.settings.phone && <p className="text-xs text-slate-600">Mob: {data.settings.phone}</p>}
-                  {data.settings.gstin && <p className="text-xs font-semibold text-slate-700">GSTIN: {data.settings.gstin}</p>}
+
+            {/* Premium Curved Navy & White Invoice (Matches User Template) */}
+            <div id="printable-bill" className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200">
+              {/* Top Wave Header */}
+              <div className="flex flex-wrap justify-between items-start gap-4">
+                <div className="inv-top-wave text-white px-7 py-6 min-w-[260px] max-w-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-sm">RC</div>
+                    <div>
+                      <h2 className="text-xl md:text-2xl font-black tracking-tight leading-none">{data.settings.shopName || "R.C. Plywood"}</h2>
+                      <div className="text-[10px] text-amber-300 font-semibold tracking-widest uppercase mt-1">Plywood • MDF • Hardware</div>
+                    </div>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-700">{t.invoice}</div>
-                  <div className="text-base font-black mt-1">{activeBill.billNo}</div>
-                  <div className="text-xs text-slate-600">{t.date}: {activeBill.date}</div>
+                <div className="px-7 py-6 text-right flex-1 min-w-[220px]">
+                  <div className="text-3xl font-black tracking-wide text-[#072852]">INVOICE</div>
+                  <div className="text-xs text-slate-700 mt-2 space-y-0.5">
+                    <div><span className="font-bold text-slate-900">{t.billNo}:</span> #{activeBill.billNo}</div>
+                    <div><span className="font-bold text-slate-900">{t.date}:</span> {activeBill.date}</div>
+                    <div><span className="font-bold text-slate-900">{t.dueDate}:</span> {dueDate}</div>
+                    {data.settings.gstin && <div><span className="font-bold text-slate-900">GSTIN:</span> {data.settings.gstin}</div>}
+                  </div>
                 </div>
               </div>
-              <div className="mb-5 text-sm"><span className="text-slate-500">{t.customer}: </span><span className="font-bold">{activeBill.customerName}</span>{activeBill.customerPhone && <span className="text-slate-600"> ({activeBill.customerPhone})</span>}</div>
-              <table className="w-full text-xs md:text-sm border-collapse mb-5">
-                <thead><tr className="border-y border-slate-300 text-left bg-slate-50"><th className="py-2 px-2">#</th><th className="py-2 px-2">Item</th><th className="py-2 px-2 text-right">Size / Qty</th><th className="py-2 px-2 text-right">Rate</th><th className="py-2 px-2 text-right">Amount</th></tr></thead>
-                <tbody>
-                  {activeBill.items.map((it, idx) => (
-                    <tr key={idx} className="border-b border-slate-200">
-                      <td className="py-2 px-2">{idx + 1}</td><td className="py-2 px-2 font-medium">{it.name}</td>
-                      <td className="py-2 px-2 text-right">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
-                      <td className="py-2 px-2 text-right">{fmtINR(it.rate)}</td><td className="py-2 px-2 text-right font-semibold">{fmtINR(it.amount)}</td>
+
+              {/* Shop Contact & BILL TO */}
+              <div className="px-7 py-4 grid sm:grid-cols-2 gap-4 text-xs border-b border-slate-200">
+                <div className="space-y-1 text-slate-700">
+                  {data.settings.phone && <div><span className="font-bold text-[#072852]">Phone:</span> {data.settings.phone}</div>}
+                  {data.settings.email && <div><span className="font-bold text-[#072852]">Email:</span> {data.settings.email}</div>}
+                  {data.settings.address && <div><span className="font-bold text-[#072852]">Address:</span> {data.settings.address}</div>}
+                </div>
+                <div className="sm:text-right">
+                  <div className="text-[10px] font-black uppercase tracking-widest text-[#0b4f8a]">BILL TO:</div>
+                  <div className="text-sm font-black text-slate-900 mt-0.5">{activeBill.customerName}</div>
+                  {activeBill.customerPhone && <div className="text-slate-700 font-medium">{activeBill.customerPhone}</div>}
+                  {activeBill.customerAddress && <div className="text-slate-600">{activeBill.customerAddress}</div>}
+                </div>
+              </div>
+
+              {/* Table */}
+              <div className="px-7 pt-5 pb-3">
+                <table className="w-full text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-[#0b4f8a] text-white text-left">
+                      <th className="py-2.5 px-2.5 font-bold">NO</th>
+                      <th className="py-2.5 px-2.5 font-bold">PRODUCT DESCRIPTION / HSN</th>
+                      <th className="py-2.5 px-2.5 text-right font-bold">SIZE / QTY</th>
+                      <th className="py-2.5 px-2.5 text-right font-bold">RATE</th>
+                      <th className="py-2.5 px-2.5 text-right font-bold">TOTAL</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <div className="ml-auto max-w-xs space-y-1.5 text-sm">
-                <div className="flex justify-between"><span className="text-slate-600">{t.subtotal}</span><span>{fmtINR(activeBill.subtotal)}</span></div>
-                {activeBill.gstPercent > 0 && <div className="flex justify-between"><span className="text-slate-600">GST ({activeBill.gstPercent}%)</span><span>{fmtINR(activeBill.gstAmount)}</span></div>}
-                {activeBill.discount > 0 && <div className="flex justify-between text-emerald-700"><span>{t.discount}</span><span>-{fmtINR(activeBill.discount)}</span></div>}
-                <div className="flex justify-between border-t-2 border-slate-900 pt-2 text-base font-black"><span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span></div>
-                <div className="flex justify-between text-xs text-slate-600"><span>{t.paidNow}</span><span>{fmtINR(activeBill.paidAmount)}</span></div>
-                {activeBill.balance > 0 && <div className="flex justify-between text-xs font-bold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+                  </thead>
+                  <tbody>
+                    {activeBill.items.map((it, idx) => (
+                      <tr key={idx} className={idx % 2 === 0 ? "bg-[#e9f2f9] text-slate-900" : "bg-[#d6e7f4] text-slate-900"}>
+                        <td className="py-2.5 px-2.5 font-bold text-[#072852]">{String(idx + 1).padStart(2, "0")}</td>
+                        <td className="py-2.5 px-2.5">
+                          <div className="font-bold">{it.name}</div>
+                          {it.hsn && <div className="text-[10px] text-slate-600 font-semibold">HSN: {it.hsn}</div>}
+                        </td>
+                        <td className="py-2.5 px-2.5 text-right font-medium">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
+                        <td className="py-2.5 px-2.5 text-right font-medium">{fmtINR(it.rate)}</td>
+                        <td className="py-2.5 px-2.5 text-right font-extrabold">{fmtINR(it.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Payment Info + Totals */}
+              <div className="px-7 py-4 grid sm:grid-cols-2 gap-6 items-start">
+                <div className="text-xs space-y-1">
+                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">PAYMENT INFO</div>
+                  {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
+                  {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
+                  {data.settings.ifscCode && <div><span className="font-bold">IFSC:</span> {data.settings.ifscCode}</div>}
+                  {data.settings.payPhone && <div><span className="font-bold">Phone:</span> {data.settings.payPhone}</div>}
+                  {data.settings.upiId && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
+                      <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold">Copy</button>
+                    </div>
+                  )}
+                  {!data.settings.bankName && !data.settings.accountNo && !data.settings.upiId && (
+                    <div className="text-slate-400 italic">Add bank & UPI details in Settings.</div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 text-xs">
+                  <div className="flex justify-between px-3 py-1"><span className="text-slate-600 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
+                  {activeBill.gstPercent > 0 && <div className="flex justify-between px-3 py-1"><span className="text-slate-600 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
+                  {activeBill.discount > 0 && <div className="flex justify-between px-3 py-1 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
+                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3.5 py-2.5 rounded-lg text-sm font-black">
+                    <span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span>
+                  </div>
+                  <div className="flex justify-between px-3 pt-1 text-[11px] text-slate-600"><span>{t.paidNow}</span><span className="font-bold">{fmtINR(activeBill.paidAmount)}</span></div>
+                  {activeBill.balance > 0 && <div className="flex justify-between px-3 text-[11px] font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+                </div>
+              </div>
+
+              {/* Terms & Conditions + Signature */}
+              <div className="px-7 pt-2 pb-6 grid sm:grid-cols-2 gap-6 items-end">
+                <div className="text-[11px] text-slate-700 leading-relaxed">
+                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">TERMS & CONDITIONS</div>
+                  <ol className="list-decimal pl-4 space-y-1">
+                    <li>Goods once sold will not be returned or exchanged, except in case of a manufacturing defect or error from our side.</li>
+                    <li>Full payment must be made within <strong>3 days</strong> of delivery; otherwise, <strong>2% interest</strong> will be charged.</li>
+                    <li>After loading on the vehicle or during supply, any breakage or damage caused by the driver/transport is the driver's responsibility—the shop bears no liability.</li>
+                  </ol>
+                </div>
+                <div className="text-center sm:text-right">
+                  <div className="inline-block w-44 border-b border-slate-400 mb-1.5 h-8"></div>
+                  <div className="text-xs font-bold text-slate-800">Authorised Signature</div>
+                  <div className="text-[10px] font-black tracking-widest text-[#072852] uppercase mt-3">THANK YOU FOR YOUR BUSINESS</div>
+                </div>
+              </div>
+
+              <div className="h-6 flex justify-end">
+                <div className="w-2/3 inv-bottom-wave"></div>
               </div>
             </div>
           </div>
@@ -734,15 +1006,15 @@
       return (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold">{t.nav.bills} ({data.bills.length})</h1>
-            <div className="relative w-full sm:w-64"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full glass-input rounded-2xl pl-9 pr-3 py-2 text-sm" /><span className="absolute left-3 top-2.5 text-slate-400"><Icon name="search" size={16} /></span></div>
+            <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.bills} <span className="text-base font-semibold text-amber-300">({data.bills.length})</span></h1>
+            <div className="relative w-full sm:w-64"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-sm" /><span className="absolute left-3.5 top-2.5 text-white/50"><Icon name="search" size={16} /></span></div>
           </div>
-          {filtered.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noBillsYet}</div> : (
+          {filtered.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noBillsYet}</div> : (
             <div className="grid md:grid-cols-2 gap-3.5">
               {filtered.map((b) => (
-                <button key={b.id} onClick={() => setSelectedBillId(b.id)} className="text-left glass-panel rounded-3xl p-4 hover:border-amber-400/50 transition flex items-center justify-between">
-                  <div><div className="font-bold text-base">{b.customerName}</div><div className="text-xs text-slate-400 mt-0.5">{b.billNo} • {b.date} • {b.items.length} items</div></div>
-                  <div className="text-right"><div className="font-bold text-amber-300 text-base">{fmtINR(b.grandTotal)}</div><span className={`inline-block mt-1 px-2 py-0.5 rounded-lg text-[10px] font-bold ${b.balance <= 0 ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</span></div>
+                <button key={b.id} onClick={() => setSelectedBillId(b.id)} className="text-left ios-glass-sheet rounded-[26px] p-4 hover:border-amber-300/60 flex items-center justify-between">
+                  <div><div className="font-bold text-base text-white">{b.customerName}</div><div className="text-xs text-white/55 mt-0.5">{b.billNo} • {b.date} • {b.items.length} items</div></div>
+                  <div className="text-right"><div className="font-extrabold text-amber-300 text-base">{fmtINR(b.grandTotal)}</div><span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.balance <= 0 ? "bg-emerald-500/25 text-emerald-300" : "bg-rose-500/25 text-rose-300"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</span></div>
                 </button>
               ))}
             </div>
@@ -773,44 +1045,44 @@
 
       return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t.nav.khata}</h1><button onClick={() => setShowAdd(!showAdd)} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="plus" size={16} /> {t.addCustomer}</button></div>
+          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.khata}</h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addCustomer}</button></div>
           {showAdd && (
-            <form onSubmit={addCustomer} className="glass-panel rounded-3xl p-4 grid md:grid-cols-4 gap-3 items-end">
-              <div><label className="text-xs text-slate-400 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} className="w-full glass-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <button type="submit" className="btn-gold py-2.5 rounded-2xl text-sm">{t.save}</button>
+            <form onSubmit={addCustomer} className="ios-glass-sheet rounded-[28px] p-4 grid md:grid-cols-4 gap-3 items-end">
+              <div><label className="text-xs text-white/65 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <button type="submit" className="ios-btn-gold py-2.5 rounded-2xl text-sm">{t.save}</button>
             </form>
           )}
-          {data.customers.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noKhataYet}</div> : (
+          {data.customers.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noKhataYet}</div> : (
             <div className="grid md:grid-cols-2 gap-3.5">
               {data.customers.map((c) => (
-                <div key={c.id} className="glass-panel rounded-3xl p-4 space-y-3">
+                <div key={c.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
                   <div className="flex items-start justify-between">
-                    <div><div className="font-bold text-base">{c.name}</div><div className="text-xs text-slate-400">{c.phone || "No phone"}</div></div>
-                    <div className="text-right"><div className="text-[11px] text-slate-400">{t.balanceDue}</div><div className={`text-lg font-bold ${c.balance > 0 ? "text-amber-300" : "text-emerald-400"}`}>{fmtINR(c.balance)}</div></div>
+                    <div><div className="font-bold text-base">{c.name}</div><div className="text-xs text-white/55">{c.phone || "No phone"}</div></div>
+                    <div className="text-right"><div className="text-[11px] text-white/55">{t.balanceDue}</div><div className={`text-lg font-extrabold ${c.balance > 0 ? "text-amber-300" : "text-emerald-400"}`}>{fmtINR(c.balance)}</div></div>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {c.balance > 0 && (
                       <>
-                        <button onClick={() => setPayTarget(c)} className="btn-gold px-3 py-1.5 rounded-xl text-xs">{t.receivePayment}</button>
-                        <button onClick={() => openWhatsApp(c.phone, reminderMsg(c))} className="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs flex items-center gap-1"><Icon name="whatsapp" size={14} /> {t.sendReminder}</button>
-                        <button onClick={() => copyText(reminderMsg(c))} className="btn-glass px-2.5 py-1.5 rounded-xl text-xs"><Icon name="copy" size={14} /></button>
+                        <button onClick={() => setPayTarget(c)} className="ios-btn-gold px-3.5 py-1.5 rounded-full text-xs">{t.receivePayment}</button>
+                        <button onClick={() => openWhatsApp(c.phone, reminderMsg(c))} className="px-3.5 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1"><Icon name="whatsapp" size={14} /> {t.sendReminder}</button>
+                        <button onClick={() => copyText(reminderMsg(c))} className="ios-btn-glass px-2.5 py-1.5 rounded-full text-xs"><Icon name="copy" size={14} /></button>
                       </>
                     )}
-                    <button onClick={() => setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }))} className="ml-auto px-2.5 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 text-xs"><Icon name="trash" size={14} /></button>
+                    <button onClick={() => setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }))} className="ml-auto px-2.5 py-1.5 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={14} /></button>
                   </div>
                 </div>
               ))}
             </div>
           )}
           {payTarget && (
-            <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-              <form onSubmit={recordPayment} className="glass-panel rounded-3xl p-5 w-full max-w-sm space-y-4">
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+              <form onSubmit={recordPayment} className="ios-glass-sheet rounded-[32px] p-5 w-full max-w-sm space-y-4">
                 <div className="flex justify-between items-center"><h3 className="font-bold">{t.receivePayment} — {payTarget.name}</h3><button type="button" onClick={() => setPayTarget(null)}><Icon name="close" size={18} /></button></div>
-                <div className="text-xs text-amber-300">{t.balanceDue}: {fmtINR(payTarget.balance)}</div>
-                <input required type="number" min="1" max={payTarget.balance} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <div className="flex gap-2"><button type="button" onClick={() => setPayTarget(null)} className="flex-1 btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+                <div className="text-xs text-amber-300 font-semibold">{t.balanceDue}: {fmtINR(payTarget.balance)}</div>
+                <input required type="number" min="1" max={payTarget.balance} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <div className="flex gap-2"><button type="button" onClick={() => setPayTarget(null)} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
               </form>
             </div>
           )}
@@ -820,59 +1092,61 @@
 
     function StockView({ t, data, setData, notify }) {
       const [showAdd, setShowAdd] = useState(false);
-      const [form, setForm] = useState({ name: "", category: "Plywood", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" });
+      const [form, setForm] = useState({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" });
 
       const addStock = (e) => {
         e.preventDefault(); if (!form.name.trim()) return;
         setData((d) => ({ ...d, stock: [{ id: uid(), ...form, buyRate: Number(form.buyRate || 0), sellRate: Number(form.sellRate || 0), qty: Number(form.qty || 0), minAlert: Number(form.minAlert || 5) }, ...d.stock] }));
-        setForm({ name: "", category: "Plywood", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" }); setShowAdd(false); notify("Stock Added ✓");
+        setForm({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" }); setShowAdd(false); notify("Stock Added ✓");
       };
       const adjustQty = (id, delta) => setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty) + delta) } : s)) }));
 
       return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">{t.nav.stock} ({data.stock.length})</h1><button onClick={() => setShowAdd(!showAdd)} className="btn-gold px-4 py-2.5 rounded-2xl text-xs flex items-center gap-1.5"><Icon name="plus" size={16} /> {t.addStock}</button></div>
+          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.stock} <span className="text-base font-semibold text-amber-300">({data.stock.length})</span></h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addStock}</button></div>
           {showAdd && (
-            <form onSubmit={addStock} className="glass-panel rounded-3xl p-4 space-y-3">
-              <div className="grid md:grid-cols-3 gap-3">
-                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="glass-input rounded-2xl px-3 py-2 text-sm" />
-                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="glass-input rounded-2xl px-3 py-2 text-sm">
+            <form onSubmit={addStock} className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+              <div className="grid md:grid-cols-4 gap-3">
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
+                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm">
                   <option>Plywood</option>
                   <option>MDF</option>
                   <option>Masking Tape</option>
+                  <option>Fevicol</option>
                   <option>Blockboard</option>
                   <option>Laminate</option>
                   <option>Flush Door</option>
                   <option>Hardware</option>
                 </select>
-                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="glass-input rounded-2xl px-3 py-2 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
+                <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder="HSN (e.g. 4412)" className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
               </div>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <input type="number" step="0.5" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={t.buyRate} className="glass-input rounded-2xl px-3 py-2 text-sm" />
-                <input required type="number" step="0.5" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={t.rate} className="glass-input rounded-2xl px-3 py-2 text-sm" />
-                <input required type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={t.qtyInStock} className="glass-input rounded-2xl px-3 py-2 text-sm" />
-                <input type="number" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="glass-input rounded-2xl px-3 py-2 text-sm" />
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
+                <input type="number" step="0.5" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={t.buyRate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" step="0.5" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={t.rate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={t.qtyInStock} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input type="number" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
               </div>
               <div>
-                <div className="text-xs text-slate-400 mb-2">{t.swatch}</div>
+                <div className="text-xs text-white/65 mb-2">{t.swatch}</div>
                 <div className="flex flex-wrap gap-2">
                   {SWATCHES.map((sw) => (
-                    <button type="button" key={sw.id} onClick={() => setForm({ ...form, swatch: sw.id })} className={`px-2.5 py-1.5 rounded-xl flex items-center gap-2 text-xs border ${form.swatch === sw.id ? "border-amber-400 bg-white/10" : "border-white/10"}`}><span className={`w-4 h-4 rounded-md ${sw.cls}`}></span>{sw.label}</button>
+                    <button type="button" key={sw.id} onClick={() => setForm({ ...form, swatch: sw.id })} className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-xs border ${form.swatch === sw.id ? "border-amber-400 bg-white/15 font-bold" : "border-white/15"}`}><span className={`w-3.5 h-3.5 rounded-full ${sw.cls}`}></span>{sw.label}</button>
                   ))}
                 </div>
               </div>
-              <button type="submit" className="btn-gold px-6 py-2.5 rounded-2xl text-sm">{t.save}</button>
+              <button type="submit" className="ios-btn-gold px-6 py-2.5 rounded-full text-sm">{t.save}</button>
             </form>
           )}
-          {data.stock.length === 0 ? <div className="glass-panel rounded-3xl p-10 text-center text-sm text-slate-400">{t.noStockYet}</div> : (
+          {data.stock.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noStockYet}</div> : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               {data.stock.map((it) => (
-                <div key={it.id} className="glass-panel rounded-3xl p-4 space-y-3">
-                  <div className="flex items-center gap-3"><div className={`w-12 h-12 rounded-2xl swatch-${it.swatch || "teak"} border border-white/25 shrink-0`}></div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{it.name}</div><div className="text-[11px] text-slate-400">{it.category} • {it.unit === "sheet" ? "Sq.Ft" : "Piece"}</div></div></div>
-                  <div className="flex justify-between text-xs bg-black/25 rounded-2xl p-2.5"><span>Buy: {fmtINR(it.buyRate)}</span><span className="text-amber-300 font-bold">Sell: {fmtINR(it.sellRate)}</span></div>
+                <div key={it.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
+                  <div className="flex items-center gap-3"><div className={`w-12 h-12 rounded-2xl swatch-${it.swatch || "teak"} border border-white/30 shrink-0 shadow-md`}></div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{it.name}</div><div className="text-[11px] text-white/60">{it.category} {it.hsn ? `• HSN: ${it.hsn}` : ""}</div></div></div>
+                  <div className="flex justify-between text-xs bg-black/30 rounded-2xl p-2.5 border border-white/10"><span>Buy: {fmtINR(it.buyRate)}</span><span className="text-amber-300 font-extrabold">Sell: {fmtINR(it.sellRate)}</span></div>
                   <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2"><button onClick={() => adjustQty(it.id, -1)} className="btn-glass w-8 h-8 rounded-xl font-bold">-</button><span className={`text-sm font-bold px-2 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span><button onClick={() => adjustQty(it.id, 1)} className="btn-glass w-8 h-8 rounded-xl font-bold">+</button></div>
-                    <button onClick={() => setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }))} className="p-2 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={14} /></button>
+                    <div className="flex items-center gap-2"><button onClick={() => adjustQty(it.id, -1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">-</button><span className={`text-sm font-extrabold px-2 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span><button onClick={() => adjustQty(it.id, 1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">+</button></div>
+                    <button onClick={() => setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }))} className="p-2 rounded-full bg-rose-500/25 text-rose-300"><Icon name="trash" size={14} /></button>
                   </div>
                 </div>
               ))}
@@ -895,12 +1169,9 @@
           const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
           if (!res.ok) throw new Error("HTTP " + res.status);
           const nextSettings = { ...s, lastSynced: new Date().toLocaleString() };
-          setS(nextSettings);
-          setData((d) => ({ ...d, settings: nextSettings }));
+          setS(nextSettings); setData((d) => ({ ...d, settings: nextSettings }));
           notify("Synced to Papa ✓");
-        } catch (err) {
-          notify("Sync Push failed: " + err.message);
-        }
+        } catch (err) { notify("Sync Push failed: " + err.message); }
       };
 
       const pullSync = async () => {
@@ -912,64 +1183,73 @@
           const remote = await res.json();
           if (remote && typeof remote === "object") {
             const nextSettings = { ...DEFAULT_STATE.settings, ...(remote.settings || {}), syncCode: s.syncCode, workerUrl: s.workerUrl, lastSynced: new Date().toLocaleString() };
-            setS(nextSettings);
-            setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings });
+            setS(nextSettings); setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings });
             notify("Pulled Latest Data ✓");
           }
-        } catch (err) {
-          notify("Sync Pull failed: " + err.message);
-        }
+        } catch (err) { notify("Sync Pull failed: " + err.message); }
       };
 
       return (
         <div className="space-y-5 max-w-2xl">
-          <h1 className="text-2xl font-bold">{t.nav.settings}</h1>
-          <form onSubmit={saveSettings} className="glass-panel rounded-3xl p-5 space-y-3.5">
-            <h2 className="font-semibold text-sm text-amber-300">{t.shopDetails}</h2>
+          <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.settings}</h1>
+          <form onSubmit={saveSettings} className="ios-glass-sheet rounded-[30px] p-5 space-y-4">
+            <h2 className="font-bold text-sm text-amber-300">{t.shopDetails}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><label className="text-xs text-slate-400 block mb-1">{t.shopName}</label><input value={s.shopName} onChange={(e) => setS({ ...s, shopName: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.shopName}</label><input value={s.shopName} onChange={(e) => setS({ ...s, shopName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
             </div>
-            <div><label className="text-xs text-slate-400 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div><label className="text-xs text-white/65 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+
+            <div className="pt-2 border-t border-white/15">
+              <h2 className="font-bold text-sm text-amber-300 mb-3">{t.bankDetails}</h2>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} placeholder="e.g. SBI / HDFC Bank" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} placeholder="Account Number" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} placeholder="e.g. SBIN0001234" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} placeholder="PhonePe / GPay Number" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} placeholder="e.g. rcplywood@upi" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-3 pt-1">
-              <button type="submit" className="btn-gold px-5 py-2.5 rounded-2xl text-xs">{t.saveSettings}</button>
-              <button type="button" onClick={toggleLang} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold">Language: {data.lang === "en" ? "English" : "हिंदी"}</button>
+              <button type="submit" className="ios-btn-gold px-5 py-2.5 rounded-full text-xs">{t.saveSettings}</button>
+              <button type="button" onClick={toggleLang} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">Language: {data.lang === "en" ? "English" : "हिंदी"}</button>
             </div>
           </form>
 
-          <div className="glass-panel rounded-3xl p-5 space-y-3.5">
-            <h2 className="font-semibold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+            <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><label className="text-xs text-slate-400 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} placeholder="e.g. RC-PLY-01" className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-slate-400 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} placeholder="e.g. Shiree01" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
             </div>
             <div className="flex flex-wrap gap-2.5 items-center">
-              <button type="button" onClick={pushSync} className="btn-gold px-4 py-2.5 rounded-2xl text-xs">{t.pushData}</button>
-              <button type="button" onClick={pullSync} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold">{t.pullData}</button>
+              <button type="button" onClick={pushSync} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs">{t.pushData}</button>
+              <button type="button" onClick={pullSync} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.pullData}</button>
               {s.lastSynced && <span className="text-[11px] text-emerald-300">Last: {s.lastSynced}</span>}
             </div>
           </div>
 
           {data.expenses.length > 0 && (
-            <div className="glass-panel rounded-3xl p-5 space-y-2.5">
-              <h2 className="font-semibold text-sm text-rose-300">{t.totalExpenses}</h2>
+            <div className="ios-glass-sheet rounded-[30px] p-5 space-y-2.5">
+              <h2 className="font-bold text-sm text-rose-300">{t.totalExpenses}</h2>
               {data.expenses.map((ex) => (
-                <div key={ex.id} className="glass-card rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                  <div><div className="font-semibold">{ex.title}</div><div className="text-slate-400">{ex.date}</div></div>
-                  <div className="flex items-center gap-3"><span className="font-bold text-rose-300">{fmtINR(ex.amount)}</span><button onClick={() => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) }))} className="text-rose-400"><Icon name="trash" size={14} /></button></div>
+                <div key={ex.id} className="ios-glass-tile rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <div><div className="font-bold">{ex.title}</div><div className="text-white/55">{ex.date}</div></div>
+                  <div className="flex items-center gap-3"><span className="font-extrabold text-rose-300">{fmtINR(ex.amount)}</span><button onClick={() => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) }))} className="text-rose-400"><Icon name="trash" size={14} /></button></div>
                 </div>
               ))}
             </div>
           )}
 
-          <div className="glass-panel rounded-3xl p-5 space-y-3">
-            <h2 className="font-semibold text-sm">{t.backupRestore}</h2>
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3">
+            <h2 className="font-bold text-sm">{t.backupRestore}</h2>
             <div className="flex flex-wrap gap-2.5">
-              <button onClick={exportData} className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
-              <label className="btn-glass px-4 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
-              <button onClick={() => { if (confirm("Reset all data?")) { setData(DEFAULT_STATE); notify("Reset Done"); } }} className="px-4 py-2.5 rounded-2xl bg-rose-500/20 text-rose-300 text-xs font-semibold">{t.clearAll}</button>
+              <button onClick={exportData} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
+              <label className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
+              <button onClick={() => { if (confirm("Reset all data?")) { setData(DEFAULT_STATE); notify("Reset Done"); } }} className="px-4 py-2.5 rounded-full bg-rose-500/25 text-rose-300 text-xs font-bold">{t.clearAll}</button>
             </div>
           </div>
         </div>
@@ -980,12 +1260,12 @@
       const [title, setTitle] = useState(""), [amount, setAmount] = useState("");
       const submit = (e) => { e.preventDefault(); if (!title.trim() || !amount) return; onSave({ id: uid(), date: todayStr(), title: title.trim(), amount: Number(amount) }); };
       return (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <form onSubmit={submit} className="glass-panel rounded-3xl p-5 w-full max-w-sm space-y-4">
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <form onSubmit={submit} className="ios-glass-sheet rounded-[32px] p-5 w-full max-w-sm space-y-4">
             <div className="flex justify-between items-center"><h3 className="font-bold">{t.addExpense}</h3><button type="button" onClick={onClose}><Icon name="close" size={18} /></button></div>
-            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.expenseTitle} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
-            <input required type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t.expenseAmt} className="w-full glass-input rounded-2xl px-3.5 py-2.5 text-sm" />
-            <div className="flex gap-2"><button type="button" onClick={onClose} className="flex-1 btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.expenseTitle} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <input required type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t.expenseAmt} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <div className="flex gap-2"><button type="button" onClick={onClose} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
           </form>
         </div>
       );
