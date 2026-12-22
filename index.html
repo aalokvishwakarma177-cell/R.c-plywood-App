@@ -28,7 +28,6 @@
       overflow-x: hidden;
     }
 
-    /* Upgraded Premium Royal Aurora Background */
     .ios26-wallpaper {
       position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
       background:
@@ -47,7 +46,6 @@
     .blob-violet { width: 340px; height: 340px; top: 38%; left: 38%; background: radial-gradient(circle, rgba(129, 140, 248, 0.24), rgba(234, 179, 8, 0.08) 65%, transparent 75%); animation-delay: -13s; }
     @keyframes liquidDrift { 0% { transform: translate3d(0, 0, 0) scale(1); } 100% { transform: translate3d(38px, -32px, 0) scale(1.14); } }
 
-    /* Multi-Layer Liquid Glass Surfaces */
     .ios-glass-sheet {
       position: relative;
       background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.045) 55%, rgba(255, 255, 255, 0.08) 100%);
@@ -71,7 +69,6 @@
       transition: all 0.38s var(--spring);
     }
 
-    /* True Sliding Liquid Glass Dock */
     .ios26-dock {
       position: relative;
       background: linear-gradient(180deg, rgba(255, 255, 255, 0.19) 0%, rgba(12, 22, 48, 0.66) 100%);
@@ -90,11 +87,7 @@
       pointer-events: none;
       transition: transform 0.34s var(--spring), width 0.34s var(--spring);
     }
-    .dock-slider-pill.dragging {
-      transition: none;
-      transform-origin: center;
-      filter: brightness(1.06);
-    }
+    .dock-slider-pill.dragging { transition: none; filter: brightness(1.06); }
     .ios26-pill-active {
       background: linear-gradient(145deg, rgba(250, 204, 21, 0.96) 0%, rgba(234, 179, 8, 0.88) 100%);
       color: #050b18;
@@ -138,14 +131,13 @@
     @keyframes viewSpringIn { 0% { opacity: 0; transform: translateY(10px) scale(0.988); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
     .ios-view-enter { animation: viewSpringIn 0.34s var(--spring) forwards; }
 
-    /* Premium Invoice Print Styling */
     .inv-top-wave {
       background: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%);
-      border-bottom-right-radius: 90px;
+      border-bottom-right-radius: 72px;
     }
     .inv-bottom-wave {
       background: linear-gradient(135deg, #072852 0%, #0b4f8a 100%);
-      border-top-left-radius: 120px;
+      border-top-left-radius: 96px;
     }
 
     @media print {
@@ -189,8 +181,7 @@
         upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
         sync: <><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></>,
         expense: <><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></>,
-        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
-        check: <><polyline points="20 6 9 17 4 12"/></>
+        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>
       };
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -214,7 +205,7 @@
         addItem: "Add Item", itemName: "Item Name (e.g. 19mm BWP Ply / MDF)", hsnCode: "HSN Code", unitType: "Unit", sheet: "Sheet (Sq.Ft)", piece: "Piece",
         lengthFt: "Length (ft)", widthFt: "Width (ft)", qty: "Qty", rate: "Rate (₹)", buyRate: "Buy Rate (₹)",
         subtotal: "Sub Total", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
-        paidNow: "Paid Now (₹)", balanceDue: "Balance Due", saveBill: "Save & Generate Bill", updateBill: "Update Bill",
+        paidNow: "Paid Now", balanceDue: "Balance Due", saveBill: "Save & Generate Bill", updateBill: "Update Bill",
         editBill: "Edit", duplicateBill: "Duplicate", downloadPdf: "PDF", printBill: "Print", sharePhotoWA: "Photo (WA)", shareWA: "Text (WA)", copyMsg: "Copy", copied: "Copied!", delete: "Delete",
         paid: "PAID", addCustomer: "Add Customer", receivePayment: "Receive",
         openingBal: "Opening Udhaar (₹)", sendReminder: "Reminder", addStock: "Add Stock", category: "Category",
@@ -241,7 +232,7 @@
         addItem: "आइटम जोड़ें", itemName: "सामान का नाम (जैसे 19mm प्लाई / MDF)", hsnCode: "HSN कोड", unitType: "यूनिट", sheet: "शीट (Sq.Ft)", piece: "पीस",
         lengthFt: "लंबाई (ft)", widthFt: "चौड़ाई (ft)", qty: "मात्रा", rate: "दर (₹)", buyRate: "खरीद दर (₹)",
         subtotal: "उप-योग", gst: "जीएसटी (%)", discount: "छूट (₹)", grandTotal: "कुल राशि",
-        paidNow: "जमा किया (₹)", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें", updateBill: "बिल अपडेट करें",
+        paidNow: "जमा किया", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें", updateBill: "बिल अपडेट करें",
         editBill: "एडिट", duplicateBill: "कॉपी बिल", downloadPdf: "PDF", printBill: "प्रिंट", sharePhotoWA: "फोटो (WA)", shareWA: "टेक्स्ट (WA)", copyMsg: "कॉपी", copied: "कॉपी हो गया!", delete: "हटाएं",
         paid: "जमा", addCustomer: "ग्राहक जोड़ें", receivePayment: "जमा लें",
         openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
@@ -283,7 +274,7 @@
         upiId: "",
         payPhone: "",
         defaultGst: 18,
-        syncCode: "",
+        syncCode: "Shiree01",
         workerUrl: "https://r-c-plywood-management.aalokvishwakarma177.workers.dev",
         lastSynced: ""
       },
@@ -305,14 +296,12 @@
       return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     }
 
-    /* True Sliding Liquid Glass Dock Component */
     function SlidingLiquidDock({ navItems, activeTab, onSelect }) {
       const dockRef = useRef(null);
       const [dragging, setDragging] = useState(false);
       const [dragIndex, setDragIndex] = useState(() => Math.max(0, navItems.findIndex((n) => n.id === activeTab)));
       const [pillX, setPillX] = useState(0);
       const [itemW, setItemW] = useState(0);
-
       const activeIdx = Math.max(0, navItems.findIndex((n) => n.id === activeTab));
 
       useEffect(() => {
@@ -343,16 +332,13 @@
         if (e.pointerType === "mouse" && e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
         const { x, idx } = getPosFromClientX(e.clientX);
-        setDragging(true);
-        setPillX(x);
-        setDragIndex(idx);
+        setDragging(true); setPillX(x); setDragIndex(idx);
       };
 
       const handlePointerMove = (e) => {
         if (!dragging) return;
         const { x, idx } = getPosFromClientX(e.clientX);
-        setPillX(x);
-        setDragIndex(idx);
+        setPillX(x); setDragIndex(idx);
       };
 
       const handlePointerUp = (e) => {
@@ -375,23 +361,14 @@
           className="md:hidden fixed bottom-3.5 left-3 right-3 z-40 ios26-dock rounded-[30px] px-[6px] py-[6px] flex items-center justify-between no-print cursor-grab active:cursor-grabbing"
         >
           {itemW > 0 && (
-            <div
-              className={`dock-slider-pill ${dragging ? "dragging" : ""}`}
-              style={{ width: `${itemW}px`, transform: `translate3d(${pillX - 6}px, 0, 0)` }}
-            />
+            <div className={`dock-slider-pill ${dragging ? "dragging" : ""}`} style={{ width: `${itemW}px`, transform: `translate3d(${pillX - 6}px, 0, 0)` }} />
           )}
-          {navItems.map((item, idx) => {
-            const isSelected = currentHighlight === idx;
-            return (
-              <div
-                key={item.id}
-                className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-[22px] transition-colors duration-200 ${isSelected ? "text-slate-950 font-extrabold" : "text-white/80 font-medium"}`}
-              >
-                <Icon name={item.icon} size={18} />
-                <span className="text-[10px] leading-none tracking-tight">{item.label}</span>
-              </div>
-            );
-          })}
+          {navItems.map((item, idx) => (
+            <div key={item.id} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-1 py-2.5 rounded-[22px] transition-colors duration-200 ${currentHighlight === idx ? "text-slate-950 font-extrabold" : "text-white/80 font-medium"}`}>
+              <Icon name={item.icon} size={18} />
+              <span className="text-[10px] leading-none tracking-tight">{item.label}</span>
+            </div>
+          ))}
         </nav>
       );
     }
@@ -414,9 +391,7 @@
       const [showExpModal, setShowExpModal] = useState(false);
       const clock = useClock();
 
-      useEffect(() => {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
-      }, [data]);
+      useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
 
       const t = T[data.lang || "en"];
       const notify = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2600); };
@@ -473,13 +448,30 @@
         window.open(url, "_blank", "noopener,noreferrer");
       };
 
+      const createA4Clone = (el) => {
+        const clone = el.cloneNode(true);
+        clone.style.position = "fixed";
+        clone.style.left = "-9999px";
+        clone.style.top = "0";
+        clone.style.width = "794px";
+        clone.style.maxWidth = "794px";
+        clone.style.borderRadius = "0px";
+        clone.style.boxShadow = "none";
+        clone.querySelectorAll(".no-print").forEach((n) => n.remove());
+        document.body.appendChild(clone);
+        return clone;
+      };
+
       const shareBillPhoto = async (bill) => {
         const el = document.getElementById("printable-bill");
         if (!el || !window.html2canvas) { notify("Bill preview not ready"); return; }
         try {
-          const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-          const fileName = `${bill.billNo || "RC-Bill"}.png`;
+          notify(data.lang === "hi" ? "HD फ़ोटो बन रही है..." : "Creating HD photo...");
+          const clone = createA4Clone(el);
+          const canvas = await window.html2canvas(clone, { scale: 3, backgroundColor: "#ffffff", useCORS: true, width: 794, windowWidth: 794, scrollY: 0 });
+          document.body.removeChild(clone);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1.0));
+          const fileName = `${bill.billNo || "RC-Bill"}-HD.png`;
           const file = new File([blob], fileName, { type: "image/png" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}` });
@@ -487,7 +479,7 @@
           }
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a"); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url);
-          notify(data.lang === "hi" ? "बिल फोटो डाउनलोड—WhatsApp में अटैच करें" : "Bill PNG saved—attach in WhatsApp");
+          notify(data.lang === "hi" ? "HD बिल फ़ोटो डाउनलोड" : "HD Bill PNG saved");
         } catch (err) {
           notify("Photo share cancelled");
         }
@@ -497,43 +489,36 @@
         const el = document.getElementById("printable-bill");
         if (!el || !window.html2canvas || !window.jspdf) { window.print(); return; }
         try {
-          const canvas = await window.html2canvas(el, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true });
-          const imgData = canvas.toDataURL("image/png", 1.0);
+          notify(data.lang === "hi" ? "1-पेज HD PDF बन रही है..." : "Creating 1-page HD PDF...");
+          const clone = createA4Clone(el);
+          const canvas = await window.html2canvas(clone, { scale: 2.5, backgroundColor: "#ffffff", useCORS: true, width: 794, windowWidth: 794, scrollY: 0 });
+          document.body.removeChild(clone);
+          const imgData = canvas.toDataURL("image/jpeg", 0.96);
           const { jsPDF } = window.jspdf;
           const pdf = new jsPDF("p", "mm", "a4");
-          const pdfWidth = pdf.internal.pageSize.getWidth();
-          const pdfHeight = pdf.internal.pageSize.getHeight();
-          const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 5;
+          const maxW = pageW - margin * 2;
+          const maxH = pageH - margin * 2;
 
-          let heightLeft = imgHeight;
-          let position = 0;
-
-          pdf.addImage(imgData, "PNG", 0, position, pdfWidth, imgHeight, undefined, "FAST");
-          heightLeft -= pdfHeight;
-
-          while (heightLeft > 0) {
-            position = heightLeft - imgHeight;
-            pdf.addPage();
-            pdf.addImage(imgData, "PNG", 0, position, pdfWidth, imgHeight, undefined, "FAST");
-            heightLeft -= pdfHeight;
+          let drawW = maxW;
+          let drawH = (canvas.height * drawW) / canvas.width;
+          if (drawH > maxH) {
+            drawH = maxH;
+            drawW = (canvas.width * drawH) / canvas.height;
           }
-
+          const offsetX = (pageW - drawW) / 2;
+          pdf.addImage(imgData, "JPEG", offsetX, margin, drawW, drawH, undefined, "FAST");
           pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
-          notify("PDF Downloaded ✓");
+          notify("1-Page HD PDF Downloaded ✓");
         } catch (err) {
           window.print();
         }
       };
 
       const startEditBill = (bill) => { setEditingBill(bill); setSelectedBillId(null); setTab("newBill"); };
-
-      const duplicateBill = (bill) => {
-        const copy = { ...bill, id: null, isDuplicate: true };
-        setEditingBill(copy);
-        setSelectedBillId(null);
-        setTab("newBill");
-        notify("Loaded as New Copy ✓");
-      };
+      const duplicateBill = (bill) => { setEditingBill({ ...bill, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); notify("Loaded as New Copy ✓"); };
 
       const navItems = [
         { id: "dashboard", label: t.nav.dashboard, icon: "dashboard" },
@@ -598,11 +583,7 @@
             </main>
           </div>
 
-          <SlidingLiquidDock
-            navItems={navItems}
-            activeTab={tab}
-            onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
-          />
+          <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }} />
 
           {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
         </div>
@@ -638,11 +619,6 @@
               <div style={{ width: `${cogsPct}%` }} className="bg-sky-400 h-full rounded-l-full"></div>
               <div style={{ width: `${expPct}%` }} className="bg-rose-400 h-full"></div>
               <div style={{ width: `${profitPct}%` }} className="bg-emerald-400 h-full rounded-r-full"></div>
-            </div>
-            <div className="flex flex-wrap gap-4 mt-3 text-xs text-white/80">
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400"></span>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400"></span>{t.totalExpenses}: {fmtINR(stats.totalExpenses)}</span>
-              <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>{t.netProfit}: {fmtINR(stats.netProfit)}</span>
             </div>
           </div>
 
@@ -723,22 +699,16 @@
         const validItems = items.filter((it) => it.name.trim() && Number(it.rate) > 0 && Number(it.qty) > 0);
         if (validItems.length === 0) { notify("Add at least 1 valid item"); return; }
 
-        let custName = customName.trim() || t.walkIn;
-        let custPhone = customPhone.trim();
-        let custAddr = customAddress.trim();
-        let finalCustId = customerId;
+        let custName = customName.trim() || t.walkIn, custPhone = customPhone.trim(), custAddr = customAddress.trim(), finalCustId = customerId;
 
         if (isEditingReal) {
           const updatedBill = {
-            ...editingBill,
-            customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
+            ...editingBill, customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
             items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
             subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
           };
           setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === editingBill.id ? updatedBill : b)) }));
-          notify(`${updatedBill.billNo} Updated ✓`);
-          onCreated(updatedBill.id);
-          return;
+          notify(`${updatedBill.billNo} Updated ✓`); onCreated(updatedBill.id); return;
         }
 
         const nextCustomers = [...data.customers];
@@ -764,8 +734,7 @@
           subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
         };
         setData((d) => ({ ...d, bills: [newBill, ...d.bills], customers: nextCustomers, stock: nextStock }));
-        notify(`${billNo} Saved ✓`);
-        onCreated(billId);
+        notify(`${billNo} Saved ✓`); onCreated(billId);
       };
 
       return (
@@ -778,11 +747,7 @@
           <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 lg:grid-cols-4 gap-3.5">
             <div>
               <label className="text-xs text-white/65 block mb-1.5 font-medium">{t.customer}</label>
-              <select value={customerId} onChange={(e) => {
-                setCustomerId(e.target.value);
-                const c = data.customers.find((x) => x.id === e.target.value);
-                if (c) { setCustomName(c.name); setCustomPhone(c.phone || ""); }
-              }} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm">
+              <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); const c = data.customers.find((x) => x.id === e.target.value); if (c) { setCustomName(c.name); setCustomPhone(c.phone || ""); } }} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm">
                 <option value="">+ {t.walkIn} / New</option>
                 {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
               </select>
@@ -837,7 +802,7 @@
             <div className="grid grid-cols-2 gap-3">
               <div><label className="text-xs text-white/65 block mb-1.5">{t.gst}</label><select value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm"><option value={0}>0% (No GST)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select></div>
               <div><label className="text-xs text-white/65 block mb-1.5">{t.discount}</label><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm" /></div>
-              <div className="col-span-2"><label className="text-xs text-white/65 block mb-1.5">{t.paidNow} (blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div className="col-span-2"><label className="text-xs text-white/65 block mb-1.5">{t.paidNow} (₹, blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
             </div>
             <div className="ios-glass-tile rounded-[24px] p-4 space-y-2 text-sm">
               <div className="flex justify-between text-white/75"><span>{t.subtotal}</span><span>{fmtINR(subtotal)}</span></div>
@@ -878,22 +843,20 @@
               </div>
             </div>
 
-            {/* Premium Curved Navy & White Invoice (Matches User Template) */}
             <div id="printable-bill" className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200">
-              {/* Top Wave Header */}
-              <div className="flex flex-wrap justify-between items-start gap-4">
-                <div className="inv-top-wave text-white px-7 py-6 min-w-[260px] max-w-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-sm">RC</div>
+              <div className="flex flex-wrap justify-between items-start gap-3">
+                <div className="inv-top-wave text-white px-6 py-4 min-w-[230px] max-w-sm">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs">RC</div>
                     <div>
-                      <h2 className="text-xl md:text-2xl font-black tracking-tight leading-none">{data.settings.shopName || "R.C. Plywood"}</h2>
-                      <div className="text-[10px] text-amber-300 font-semibold tracking-widest uppercase mt-1">Plywood • MDF • Hardware</div>
+                      <h2 className="text-xl font-black tracking-tight leading-none">{data.settings.shopName || "R.C. Plywood"}</h2>
+                      <div className="text-[9px] text-amber-300 font-semibold tracking-widest uppercase mt-1">Plywood • MDF • Hardware</div>
                     </div>
                   </div>
                 </div>
-                <div className="px-7 py-6 text-right flex-1 min-w-[220px]">
-                  <div className="text-3xl font-black tracking-wide text-[#072852]">INVOICE</div>
-                  <div className="text-xs text-slate-700 mt-2 space-y-0.5">
+                <div className="px-6 py-4 text-right flex-1 min-w-[200px]">
+                  <div className="text-2xl font-black tracking-wide text-[#072852]">INVOICE</div>
+                  <div className="text-[11px] text-slate-700 mt-1 leading-snug">
                     <div><span className="font-bold text-slate-900">{t.billNo}:</span> #{activeBill.billNo}</div>
                     <div><span className="font-bold text-slate-900">{t.date}:</span> {activeBill.date}</div>
                     <div><span className="font-bold text-slate-900">{t.dueDate}:</span> {dueDate}</div>
@@ -902,53 +865,49 @@
                 </div>
               </div>
 
-              {/* Shop Contact & BILL TO */}
-              <div className="px-7 py-4 grid sm:grid-cols-2 gap-4 text-xs border-b border-slate-200">
-                <div className="space-y-1 text-slate-700">
+              <div className="px-6 py-3 grid sm:grid-cols-2 gap-3 text-[11px] border-b border-slate-200">
+                <div className="space-y-0.5 text-slate-700 leading-snug">
                   {data.settings.phone && <div><span className="font-bold text-[#072852]">Phone:</span> {data.settings.phone}</div>}
-                  {data.settings.email && <div><span className="font-bold text-[#072852]">Email:</span> {data.settings.email}</div>}
                   {data.settings.address && <div><span className="font-bold text-[#072852]">Address:</span> {data.settings.address}</div>}
                 </div>
-                <div className="sm:text-right">
-                  <div className="text-[10px] font-black uppercase tracking-widest text-[#0b4f8a]">BILL TO:</div>
-                  <div className="text-sm font-black text-slate-900 mt-0.5">{activeBill.customerName}</div>
+                <div className="sm:text-right leading-snug">
+                  <div className="text-[9px] font-black uppercase tracking-widest text-[#0b4f8a]">BILL TO:</div>
+                  <div className="text-sm font-black text-slate-900">{activeBill.customerName}</div>
                   {activeBill.customerPhone && <div className="text-slate-700 font-medium">{activeBill.customerPhone}</div>}
                   {activeBill.customerAddress && <div className="text-slate-600">{activeBill.customerAddress}</div>}
                 </div>
               </div>
 
-              {/* Table */}
-              <div className="px-7 pt-5 pb-3">
-                <table className="w-full text-xs border-collapse">
+              <div className="px-6 pt-3 pb-2">
+                <table className="w-full text-[11px] border-collapse">
                   <thead>
                     <tr className="bg-[#0b4f8a] text-white text-left">
-                      <th className="py-2.5 px-2.5 font-bold">NO</th>
-                      <th className="py-2.5 px-2.5 font-bold">PRODUCT DESCRIPTION / HSN</th>
-                      <th className="py-2.5 px-2.5 text-right font-bold">SIZE / QTY</th>
-                      <th className="py-2.5 px-2.5 text-right font-bold">RATE</th>
-                      <th className="py-2.5 px-2.5 text-right font-bold">TOTAL</th>
+                      <th className="py-1.5 px-2 font-bold">NO</th>
+                      <th className="py-1.5 px-2 font-bold">PRODUCT / HSN</th>
+                      <th className="py-1.5 px-2 text-right font-bold">SIZE / QTY</th>
+                      <th className="py-1.5 px-2 text-right font-bold">RATE</th>
+                      <th className="py-1.5 px-2 text-right font-bold">TOTAL</th>
                     </tr>
                   </thead>
                   <tbody>
                     {activeBill.items.map((it, idx) => (
                       <tr key={idx} className={idx % 2 === 0 ? "bg-[#e9f2f9] text-slate-900" : "bg-[#d6e7f4] text-slate-900"}>
-                        <td className="py-2.5 px-2.5 font-bold text-[#072852]">{String(idx + 1).padStart(2, "0")}</td>
-                        <td className="py-2.5 px-2.5">
-                          <div className="font-bold">{it.name}</div>
-                          {it.hsn && <div className="text-[10px] text-slate-600 font-semibold">HSN: {it.hsn}</div>}
+                        <td className="py-1.5 px-2 font-bold text-[#072852]">{String(idx + 1).padStart(2, "0")}</td>
+                        <td className="py-1.5 px-2 leading-tight">
+                          <span className="font-bold">{it.name}</span>
+                          {it.hsn && <span className="text-[9px] text-slate-600 font-semibold ml-1.5">[HSN: {it.hsn}]</span>}
                         </td>
-                        <td className="py-2.5 px-2.5 text-right font-medium">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
-                        <td className="py-2.5 px-2.5 text-right font-medium">{fmtINR(it.rate)}</td>
-                        <td className="py-2.5 px-2.5 text-right font-extrabold">{fmtINR(it.amount)}</td>
+                        <td className="py-1.5 px-2 text-right font-medium">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
+                        <td className="py-1.5 px-2 text-right font-medium">{fmtINR(it.rate)}</td>
+                        <td className="py-1.5 px-2 text-right font-extrabold">{fmtINR(it.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              {/* Payment Info + Totals */}
-              <div className="px-7 py-4 grid sm:grid-cols-2 gap-6 items-start">
-                <div className="text-xs space-y-1">
+              <div className="px-6 py-3 grid sm:grid-cols-2 gap-4 items-start">
+                <div className="text-[11px] space-y-0.5 leading-snug">
                   <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">PAYMENT INFO</div>
                   {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
                   {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
@@ -957,46 +916,40 @@
                   {data.settings.upiId && (
                     <div className="flex items-center gap-2 pt-0.5">
                       <span><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
-                      <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[10px] font-bold">Copy</button>
+                      <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-bold">Copy</button>
                     </div>
-                  )}
-                  {!data.settings.bankName && !data.settings.accountNo && !data.settings.upiId && (
-                    <div className="text-slate-400 italic">Add bank & UPI details in Settings.</div>
                   )}
                 </div>
 
-                <div className="space-y-1.5 text-xs">
-                  <div className="flex justify-between px-3 py-1"><span className="text-slate-600 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
-                  {activeBill.gstPercent > 0 && <div className="flex justify-between px-3 py-1"><span className="text-slate-600 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
-                  {activeBill.discount > 0 && <div className="flex justify-between px-3 py-1 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
-                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3.5 py-2.5 rounded-lg text-sm font-black">
+                <div className="space-y-1 text-[11px]">
+                  <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
+                  {activeBill.gstPercent > 0 && <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
+                  {activeBill.discount > 0 && <div className="flex justify-between px-2.5 py-0.5 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
+                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3 py-1.5 rounded-lg text-xs font-black">
                     <span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span>
                   </div>
-                  <div className="flex justify-between px-3 pt-1 text-[11px] text-slate-600"><span>{t.paidNow}</span><span className="font-bold">{fmtINR(activeBill.paidAmount)}</span></div>
-                  {activeBill.balance > 0 && <div className="flex justify-between px-3 text-[11px] font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+                  <div className="flex justify-between px-2.5 pt-0.5 text-slate-600"><span>{t.paidNow}</span><span className="font-bold">{fmtINR(activeBill.paidAmount)}</span></div>
+                  {activeBill.balance > 0 && <div className="flex justify-between px-2.5 font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
                 </div>
               </div>
 
-              {/* Terms & Conditions + Signature */}
-              <div className="px-7 pt-2 pb-6 grid sm:grid-cols-2 gap-6 items-end">
-                <div className="text-[11px] text-slate-700 leading-relaxed">
-                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">TERMS & CONDITIONS</div>
-                  <ol className="list-decimal pl-4 space-y-1">
+              <div className="px-6 pt-1 pb-4 grid sm:grid-cols-2 gap-4 items-end" style={{ breakInside: "avoid" }}>
+                <div className="text-[10px] text-slate-700 leading-snug">
+                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-0.5">TERMS & CONDITIONS</div>
+                  <ol className="list-decimal pl-4 space-y-0.5">
                     <li>Goods once sold will not be returned or exchanged, except in case of a manufacturing defect or error from our side.</li>
                     <li>Full payment must be made within <strong>3 days</strong> of delivery; otherwise, <strong>2% interest</strong> will be charged.</li>
-                    <li>After loading on the vehicle or during supply, any breakage or damage caused by the driver/transport is the driver's responsibility—the shop bears no liability.</li>
+                    <li>After loading on the vehicle or during supply, any breakage or damage by the driver/transport is the driver's responsibility—the shop bears no liability.</li>
                   </ol>
                 </div>
                 <div className="text-center sm:text-right">
-                  <div className="inline-block w-44 border-b border-slate-400 mb-1.5 h-8"></div>
-                  <div className="text-xs font-bold text-slate-800">Authorised Signature</div>
-                  <div className="text-[10px] font-black tracking-widest text-[#072852] uppercase mt-3">THANK YOU FOR YOUR BUSINESS</div>
+                  <div className="inline-block w-40 border-b border-slate-400 mb-1 h-6"></div>
+                  <div className="text-[11px] font-bold text-slate-800">Authorised Signature</div>
+                  <div className="text-[9px] font-black tracking-widest text-[#072852] uppercase mt-1.5">THANK YOU FOR YOUR BUSINESS</div>
                 </div>
               </div>
 
-              <div className="h-6 flex justify-end">
-                <div className="w-2/3 inv-bottom-wave"></div>
-              </div>
+              <div className="h-4 flex justify-end"><div className="w-2/3 inv-bottom-wave"></div></div>
             </div>
           </div>
         );
@@ -1109,14 +1062,8 @@
               <div className="grid md:grid-cols-4 gap-3">
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
                 <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm">
-                  <option>Plywood</option>
-                  <option>MDF</option>
-                  <option>Masking Tape</option>
-                  <option>Fevicol</option>
-                  <option>Blockboard</option>
-                  <option>Laminate</option>
-                  <option>Flush Door</option>
-                  <option>Hardware</option>
+                  <option>Plywood</option><option>MDF</option><option>Masking Tape</option><option>Fevicol</option>
+                  <option>Blockboard</option><option>Laminate</option><option>Flush Door</option><option>Hardware</option>
                 </select>
                 <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder="HSN (e.g. 4412)" className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
               </div>
@@ -1169,8 +1116,7 @@
           const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
           if (!res.ok) throw new Error("HTTP " + res.status);
           const nextSettings = { ...s, lastSynced: new Date().toLocaleString() };
-          setS(nextSettings); setData((d) => ({ ...d, settings: nextSettings }));
-          notify("Synced to Papa ✓");
+          setS(nextSettings); setData((d) => ({ ...d, settings: nextSettings })); notify("Synced to Papa ✓");
         } catch (err) { notify("Sync Push failed: " + err.message); }
       };
 
@@ -1183,8 +1129,7 @@
           const remote = await res.json();
           if (remote && typeof remote === "object") {
             const nextSettings = { ...DEFAULT_STATE.settings, ...(remote.settings || {}), syncCode: s.syncCode, workerUrl: s.workerUrl, lastSynced: new Date().toLocaleString() };
-            setS(nextSettings); setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings });
-            notify("Pulled Latest Data ✓");
+            setS(nextSettings); setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings }); notify("Pulled Latest Data ✓");
           }
         } catch (err) { notify("Sync Pull failed: " + err.message); }
       };
@@ -1205,11 +1150,11 @@
             <div className="pt-2 border-t border-white/15">
               <h2 className="font-bold text-sm text-amber-300 mb-3">{t.bankDetails}</h2>
               <div className="grid sm:grid-cols-2 gap-3">
-                <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} placeholder="e.g. SBI / HDFC Bank" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} placeholder="Account Number" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} placeholder="e.g. SBIN0001234" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} placeholder="PhonePe / GPay Number" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} placeholder="e.g. rcplywood@upi" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               </div>
             </div>
 
@@ -1222,7 +1167,7 @@
           <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
             <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
-              <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} placeholder="e.g. Shiree01" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               <div><label className="text-xs text-white/65 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
             </div>
             <div className="flex flex-wrap gap-2.5 items-center">
