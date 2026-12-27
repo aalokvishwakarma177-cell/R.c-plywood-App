@@ -901,7 +901,7 @@
         }
         const dataUrl = `data:${fileDoc.mimeType};base64,${b64}`;
         fileDataCache.set(`${shopId}/${id}`, dataUrl);
-        return { ...fileDoc, updatedAt: undefined };
+        return { ...fileDoc, updatedAt: undefined, localDataUrl: dataUrl };
       } catch (err) {
         throw handleFirestoreError(err, "create", `shops/${shopId}/files/${id}`);
       }
@@ -1265,18 +1265,32 @@
       const m = String(dataUrl || "").match(/^data:([^;,]+)?(?:;base64)?,(.*)$/s);
       if (!m) throw new Error("Invalid image data");
       const mime = m[1] || "image/jpeg";
-      const bin = atob(m[2]);
+      const cleaned = m[2].replace(/\s+/g, "");
+      const bin = atob(cleaned);
       const arr = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
       return new Blob([arr], { type: mime });
     };
 
+    const loadImageFromSrc = (src) => new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error("Could not decode image"));
+      el.src = src;
+    });
+
     const loadImageSourceForOcr = async (source) => {
-      const blob = typeof source === "string"
-        ? (source.startsWith("data:") ? dataUrlToBlob(source) : await fetch(source).then((r) => r.blob()))
-        : source;
-      if (!blob || !blob.size) throw new Error("Image file is empty");
-      if (typeof createImageBitmap === "function") {
+      let blob = null;
+      if (typeof source === "string") {
+        if (source.startsWith("data:")) {
+          try { blob = dataUrlToBlob(source); } catch {}
+        } else {
+          try { blob = await fetch(source).then((r) => r.blob()); } catch {}
+        }
+      } else {
+        blob = source;
+      }
+      if (blob && blob.size && typeof createImageBitmap === "function") {
         try {
           const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
           return { img: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
@@ -1287,24 +1301,36 @@
           } catch {}
         }
       }
-      const url = URL.createObjectURL(blob);
-      try {
-        const img = await new Promise((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error("Could not decode image"));
-          el.src = url;
-        });
-        return {
-          img,
-          w: img.naturalWidth || img.width,
-          h: img.naturalHeight || img.height,
-          close: () => URL.revokeObjectURL(url)
-        };
-      } catch (err) {
-        URL.revokeObjectURL(url);
-        throw err;
+      if (blob && blob.size) {
+        const url = URL.createObjectURL(blob);
+        try {
+          const el = await loadImageFromSrc(url);
+          return {
+            img: el,
+            w: el.naturalWidth || el.width,
+            h: el.naturalHeight || el.height,
+            close: () => URL.revokeObjectURL(url)
+          };
+        } catch {
+          URL.revokeObjectURL(url);
+        }
       }
+      // Final fallback: direct data URL (works on Android WebViews where blob:/createImageBitmap fail)
+      if (typeof source === "string" && source.startsWith("data:")) {
+        const el = await loadImageFromSrc(source);
+        return { img: el, w: el.naturalWidth || el.width, h: el.naturalHeight || el.height, close: () => {} };
+      }
+      if (blob && typeof FileReader !== "undefined") {
+        const dUrl = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(String(r.result || ""));
+          r.onerror = () => rej(new Error("Could not read image file"));
+          r.readAsDataURL(blob);
+        });
+        const el = await loadImageFromSrc(dUrl);
+        return { img: el, w: el.naturalWidth || el.width, h: el.naturalHeight || el.height, close: () => {} };
+      }
+      throw new Error("Could not decode image (unsupported format — try JPG/PNG screenshot)");
     };
 
     const preprocessImageForOcr = async (source, { rotation = 0, mode = "auto", maxDim = 1800 } = {}) => {
@@ -1683,6 +1709,186 @@
         });
       }
       return { customerName, customerPhone, items: items.slice(0, 40) };
+    };
+
+    const GEMINI_KEY_STORAGE = "rc_plywood_gemini_key";
+    const GEMINI_MODEL_STORAGE = "rc_plywood_gemini_model";
+    const GEMINI_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash-lite"];
+
+    const getGeminiKey = () => {
+      try { return String(localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch { return ""; }
+    };
+    const setGeminiKey = (k) => {
+      try {
+        const clean = String(k || "").trim();
+        if (clean) localStorage.setItem(GEMINI_KEY_STORAGE, clean);
+        else localStorage.removeItem(GEMINI_KEY_STORAGE);
+      } catch {}
+    };
+    const getGeminiModel = () => {
+      try { return String(localStorage.getItem(GEMINI_MODEL_STORAGE) || "").trim(); } catch { return ""; }
+    };
+    const setGeminiModel = (m) => {
+      try {
+        const clean = String(m || "").trim();
+        if (clean) localStorage.setItem(GEMINI_MODEL_STORAGE, clean);
+        else localStorage.removeItem(GEMINI_MODEL_STORAGE);
+      } catch {}
+    };
+
+    const pickBestGeminiModel = (modelsList) => {
+      const usable = (modelsList || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+        .map((m) => String(m.name || "").replace(/^models\//, ""))
+        .filter((n) => /flash/i.test(n) && !/image|tts|audio|video|embedding|live/i.test(n));
+      for (const pref of GEMINI_DEFAULT_MODELS) {
+        if (usable.includes(pref)) return pref;
+      }
+      return usable[0] || GEMINI_DEFAULT_MODELS[0];
+    };
+
+    const testGeminiApiKey = async (apiKey) => {
+      const key = String(apiKey || "").trim();
+      if (!key) throw new Error("API key is empty");
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      if (!resp.ok) {
+        const errBody = await resp.text().catch(() => "");
+        let msg = `HTTP ${resp.status}`;
+        try { msg = JSON.parse(errBody)?.error?.message || msg; } catch {}
+        throw new Error(msg);
+      }
+      const json = await resp.json();
+      const model = pickBestGeminiModel(json?.models || []);
+      setGeminiModel(model);
+      return model;
+    };
+
+    const runGeminiBillOcr = async (source, { apiKey, rotation = 0, isHi = false, onStatus } = {}) => {
+      const key = String(apiKey || getGeminiKey() || "").trim();
+      if (!key) throw new Error("Gemini API key not configured");
+      const emit = (p, s) => onStatus && onStatus(p, s);
+      emit(12, isHi ? "फ़ोटो तैयार की जा रही है..." : "Preparing photo for AI...");
+      const prep = await preprocessImageForOcr(source, { rotation, mode: "original", maxDim: 1600 });
+      const dataUrl = prep.canvas.toDataURL("image/jpeg", 0.86);
+      const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+
+      const prompt = [
+        "You are an expert OCR reader for Indian plywood/hardware shop bills and handwritten yellow carbon-copy challans.",
+        "Read EVERY line item carefully from this bill image (printed OR handwritten, English or Hindi).",
+        "Important rules:",
+        "- Circled numbers next to item descriptions (like ① ② ③ ④ ⑤ ⑫) are QUANTITIES (qty).",
+        "- If the Rate column is blank and only the Amount column is filled, set unit='piece' and compute rate = round(amount / qty, 2) so qty * rate equals the exact written amount.",
+        "- If a rate is explicitly per square foot (e.g. qty * L * W * rate ≈ amount), set unit='sheet' with length=L, width=W, qty, and rate.",
+        "- Keep plywood sizes/specs like '18mm 8x4', '12mm 30\" x 28\"', '6mm 8x4', '18mm 7x4', '12mm 6x4', 'Halfwhite 5x4', 'Marine Fevicol', 'Tap Bandal', '8213 SF', '1 x 1/2' accurately inside item name.",
+        "- If a number is crossed out and rewritten (e.g. 30 crossed out, 7 written), use the corrected final number.",
+        "- Extract customerName (from M/s / Bill To / Name) and 10-digit customerPhone if visible.",
+        "- Return ONLY valid JSON with this exact shape (no markdown fences):",
+        '{"customerName":"","customerPhone":"","rawText":"line-by-line transcription","items":[{"name":"","hsn":"","unit":"piece","length":1,"width":1,"qty":1,"rate":0,"amount":0}]}'
+      ].join("\n");
+
+      const cachedModel = getGeminiModel();
+      const candidates = [cachedModel, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+      let lastErr = null;
+      let usedModel = "";
+      let parsedJson = null;
+
+      for (let idx = 0; idx < candidates.length; idx++) {
+        const model = candidates[idx];
+        emit(35 + idx * 12, isHi ? `AI से बिल पढ़ा जा रहा है (${model})...` : `Reading bill with AI (${model})...`);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 45000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({
+              contents: [{
+                parts: [
+                  { text: prompt },
+                  { inline_data: { mime_type: "image/jpeg", data: b64 } }
+                ]
+              }],
+              generationConfig: {
+                temperature: 0.1,
+                responseMimeType: "application/json"
+              }
+            })
+          });
+          clearTimeout(timer);
+          if (!resp.ok) {
+            const errTxt = await resp.text().catch(() => "");
+            let msg = `HTTP ${resp.status}`;
+            try { msg = JSON.parse(errTxt)?.error?.message || msg; } catch {}
+            lastErr = new Error(msg);
+            if (resp.status === 404 || resp.status === 400 && /model/i.test(msg)) continue;
+            if (resp.status === 503 || resp.status === 429) continue;
+            throw lastErr;
+          }
+          const json = await resp.json();
+          const txtOut = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim() || "";
+          const cleanJson = txtOut.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+          const startIdx = cleanJson.indexOf("{");
+          const endIdx = cleanJson.lastIndexOf("}");
+          if (startIdx < 0 || endIdx <= startIdx) throw new Error("AI returned unexpected format");
+          parsedJson = JSON.parse(cleanJson.slice(startIdx, endIdx + 1));
+          usedModel = model;
+          setGeminiModel(model);
+          break;
+        } catch (err) {
+          clearTimeout(timer);
+          lastErr = err?.name === "AbortError" ? new Error(isHi ? "AI टाइमआउट — दोबारा कोशिश करें" : "AI request timed out") : err;
+          if (!/404|503|429|model/i.test(String(lastErr?.message || ""))) break;
+        }
+      }
+
+      if (!parsedJson) {
+        throw lastErr || new Error("AI scan failed");
+      }
+
+      const items = (Array.isArray(parsedJson.items) ? parsedJson.items : []).map((it) => {
+        const qty = Number(it.qty) > 0 ? Number(it.qty) : 1;
+        const amt = Number(it.amount || 0);
+        const unit = it.unit === "sheet" ? "sheet" : "piece";
+        const length = unit === "sheet" && Number(it.length) > 0 ? Number(it.length) : 1;
+        const width = unit === "sheet" && Number(it.width) > 0 ? Number(it.width) : 1;
+        let rate = Number(it.rate || 0);
+        if ((!rate || rate <= 0) && amt > 0) {
+          rate = unit === "sheet"
+            ? Math.round((amt / (qty * length * width)) * 100) / 100
+            : Math.round((amt / qty) * 100) / 100;
+        }
+        const name = String(it.name || "").trim().slice(0, 80);
+        return {
+          id: uid(),
+          name,
+          hsn: String(it.hsn || guessHsn(name)).trim(),
+          unit,
+          length,
+          width,
+          qty,
+          rate: rate > 0 ? rate : ""
+        };
+      }).filter((it) => it.name);
+
+      const fallbackRaw = items.map((it) => `${it.name}  Qty: ${it.qty}  Rate: ${it.rate}`).join("\n");
+      emit(100, isHi ? "AI स्कैन पूरा हुआ ✓" : "AI scan complete ✓");
+      return {
+        text: String(parsedJson.rawText || fallbackRaw).trim(),
+        confidence: 95,
+        previewUrl: prep.previewUrl,
+        usedMode: `AI (${usedModel})`,
+        engine: "ai",
+        inverted: false,
+        width: prep.width,
+        height: prep.height,
+        aiParsed: {
+          customerName: String(parsedJson.customerName || "").trim(),
+          customerPhone: String(parsedJson.customerPhone || "").replace(/\D/g, "").slice(-10),
+          items
+        }
+      };
     };
 
     function App() {
@@ -2312,7 +2518,7 @@
 
               <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
                 {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
-                {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
@@ -2328,6 +2534,7 @@
                     onCloudSignIn={handleCloudSignIn}
                     onOpenInBillEditor={(draft) => { setEditingBill({ ...draft, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); }}
                     onBillCreated={(billId) => { setEditingBill(null); setSelectedBillId(billId); setTab("bills"); }}
+                    onOpenSettings={() => setTab("settings")}
                     notify={notify}
                   />
                 )}
@@ -2431,7 +2638,7 @@
       );
     }
 
-    function NewBillView({ t, data, setData, notify, editingBill, onCancelEdit, onCreated }) {
+    function NewBillView({ t, data, setData, notify, editingBill, onCancelEdit, onCreated, onOpenSettings }) {
       const isEditingReal = editingBill && editingBill.id && !editingBill.isDuplicate;
       const [customerId, setCustomerId] = useState(editingBill?.customerId || "");
       const [customName, setCustomName] = useState(editingBill?.customerName || "");
@@ -2459,25 +2666,27 @@
         const lang = opts.lang || ocrMeta.lang || "eng";
         const rotation = opts.rotation !== undefined ? opts.rotation : ocrMeta.rotation;
         const mode = opts.mode || ocrMeta.mode || "auto";
+        const engine = opts.engine || "auto";
         const isHi = data.lang === "hi";
+        const hasAi = Boolean(getGeminiKey());
+        const useAi = engine === "ai" || (engine === "auto" && hasAi);
         setOcrBusy(true);
         setOcrProgress(4);
-        setOcrStatus(isHi ? "फ़ोटो तैयार हो रही है..." : "Preparing photo...");
+        setOcrStatus(useAi ? (isHi ? "AI से बिल पढ़ा जा रहा है..." : "Reading bill with AI...") : (isHi ? "फ़ोटो तैयार हो रही है..." : "Preparing photo..."));
         setOcrError("");
         setShowOcrModal(true);
         setOcrMeta((prev) => ({ ...prev, source, lang, rotation, mode }));
         try {
-          const result = await runBillOcr(source, {
-            lang, rotation, mode, isHi,
-            onStatus: (p, st) => { setOcrProgress(p); setOcrStatus(st); }
-          });
+          const result = useAi
+            ? await runGeminiBillOcr(source, { rotation, isHi, onStatus: (p, st) => { setOcrProgress(p); setOcrStatus(st); } })
+            : await runBillOcr(source, { lang, rotation, mode, isHi, onStatus: (p, st) => { setOcrProgress(p); setOcrStatus(st); } });
           setOcrText(result.text);
           setOcrMeta((prev) => ({
             ...prev, source, lang, rotation, mode,
             previewUrl: result.previewUrl || prev.previewUrl,
             confidence: result.confidence, usedMode: result.usedMode
           }));
-          const parsed = parseOcrBill(result.text);
+          const parsed = result.aiParsed || parseOcrBill(result.text);
           setOcrRows(parsed.items);
           if (parsed.customerName && !customName.trim()) setCustomName(parsed.customerName);
           if (parsed.customerPhone && !customPhone.trim()) setCustomPhone(parsed.customerPhone);
@@ -2660,6 +2869,16 @@
                             </div>
                             <button type="button" onClick={() => runNewBillOcr(ocrMeta.source)} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-200 inline-flex items-center gap-1"><Icon name="sync" size={10} /> {data.lang === "hi" ? "फिर स्कैन" : "Re-Scan"}</button>
                           </div>
+                        </div>
+                      )}
+                      {!getGeminiKey() && (
+                        <div className="rounded-xl bg-indigo-500/20 border border-indigo-400/40 p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-100">
+                          <span>{data.lang === "hi" ? "✍️ हाथ से लिखे बिल के लिए Settings में Free AI चालू करें।" : "✍️ Enable Free Gemini AI in Settings for handwritten bills."}</span>
+                          {onOpenSettings && (
+                            <button type="button" onClick={() => { setShowOcrModal(false); onOpenSettings(); }} className="shrink-0 ios-btn-gold px-3 py-1 rounded-full text-[10px]">
+                              {data.lang === "hi" ? "AI चालू करें" : "Setup Free AI"}
+                            </button>
+                          )}
                         </div>
                       )}
                       {ocrError && (
@@ -3044,7 +3263,29 @@
     function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData }) {
       const [s, setS] = useState(data.settings);
       const [partnerInput, setPartnerInput] = useState("");
+      const [aiKey, setAiKey] = useState(() => getGeminiKey());
+      const [aiShow, setAiShow] = useState(false);
+      const [aiTesting, setAiTesting] = useState(false);
+      const [aiMsg, setAiMsg] = useState(() => getGeminiKey() ? `✓ Saved (${getGeminiModel() || "auto-detect"})` : "");
       useEffect(() => { setS(data.settings); }, [data.settings]);
+      const isHiS = data.lang === "hi";
+      const saveAndTestAiKey = async () => {
+        const clean = aiKey.trim();
+        if (!clean) { setGeminiKey(""); setGeminiModel(""); setAiMsg(""); notify(isHiS ? "AI कुंजी हटाई गई" : "AI key removed"); return; }
+        setAiTesting(true);
+        setAiMsg(isHiS ? "जाँच हो रही है..." : "Testing key...");
+        try {
+          const model = await testGeminiApiKey(clean);
+          setGeminiKey(clean);
+          setAiMsg(isHiS ? `✓ चालू है! मॉडल: ${model}` : `✓ Ready! Model: ${model}`);
+          notify(isHiS ? "हाथ से लिखे बिल का AI स्कैनर चालू ✓" : "AI Handwritten Bill Scanner Ready ✓");
+        } catch (err) {
+          setAiMsg("✕ " + (err?.message || "Invalid key"));
+          notify(isHiS ? "API कुंजी सही नहीं है" : "Invalid API key");
+        } finally {
+          setAiTesting(false);
+        }
+      };
       const standaloneUrl = window.__RC_CLOUD__ ? window.__RC_CLOUD__.getStandaloneUrl() : window.location.href;
       const isPartnerMode = Boolean(cloudUser && activeShopId && activeShopId !== cloudUser.uid);
       const submitLinkPartner = async (e) => {
@@ -3226,6 +3467,42 @@
             </div>
           </form>
 
+          <div className="ios-glass-sheet border border-amber-400/35 rounded-[30px] p-5 space-y-3">
+            <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="camera" size={16} /> {isHiS ? "हाथ से लिखे बिल का AI स्कैनर (Free)" : "AI Handwritten Bill Scanner (Free)"}</h2>
+            <p className="text-[11px] text-white/70 leading-relaxed">
+              {isHiS
+                ? "पीली कच्ची पर्ची और हाथ से लिखे बिल (गोल संख्या ②, बिना रेट वाले Amount) को सही-सही पढ़ने के लिए Google AI Studio की फ्री API कुंजी लगाएँ (कोई कार्ड नहीं)। यह कुंजी सिर्फ़ आपके इसी फ़ोन में सेव रहती है।"
+                : "To accurately read handwritten yellow challans (circled qty ②, amount-only rows), paste your free Google AI Studio API key (no card). Stored ONLY on this device."}
+            </p>
+            <div className="text-[10px] text-sky-300/90 space-y-0.5">
+              <div>1. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="underline font-bold">aistudio.google.com/apikey</a> {isHiS ? "खोलें (Google से लॉगिन करें)" : "→ Sign in with Google"}</div>
+              <div>2. {isHiS ? "\"Create API key\" दबाकर कॉपी करें" : "Tap \"Create API key\" & copy it"}</div>
+              <div>3. {isHiS ? "नीचे पेस्ट करके \"सेव + जाँचें\" दबाएँ" : "Paste below & tap \"Save & Test\""}</div>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type={aiShow ? "text" : "password"}
+                value={aiKey}
+                onChange={(e) => setAiKey(e.target.value)}
+                placeholder="AIza..."
+                autoComplete="off"
+                className="flex-1 min-w-0 ios-input rounded-2xl px-3.5 py-2.5 text-xs font-mono"
+              />
+              <button type="button" onClick={() => setAiShow((v) => !v)} className="ios-btn-glass px-3 rounded-2xl text-[11px] font-bold">{aiShow ? (isHiS ? "छुपाएँ" : "Hide") : (isHiS ? "देखें" : "Show")}</button>
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <button type="button" disabled={aiTesting} onClick={saveAndTestAiKey} className="ios-btn-gold px-4 py-2 rounded-full text-xs">
+                {aiTesting ? (isHiS ? "जाँच रहा है..." : "Testing...") : (isHiS ? "सेव + जाँचें" : "Save & Test")}
+              </button>
+              {getGeminiKey() && (
+                <button type="button" onClick={() => { setAiKey(""); setGeminiKey(""); setGeminiModel(""); setAiMsg(""); notify(isHiS ? "AI कुंजी हटाई गई" : "AI key removed"); }} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-rose-300">
+                  {isHiS ? "हटाएँ" : "Clear"}
+                </button>
+              )}
+              {aiMsg && <span className={`text-[11px] font-bold ${aiMsg.startsWith("✓") ? "text-emerald-300" : aiMsg.startsWith("✕") ? "text-rose-300" : "text-amber-200"}`}>{aiMsg}</span>}
+            </div>
+          </div>
+
           <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
             <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
@@ -3263,7 +3540,7 @@
       );
     }
 
-    function FilesView({ t, lang, data, setData, files, cloudUser, activeShopId, onCloudSignIn, onOpenInBillEditor, onBillCreated, notify }) {
+    function FilesView({ t, lang, data, setData, files, cloudUser, activeShopId, onCloudSignIn, onOpenInBillEditor, onBillCreated, onOpenSettings, notify }) {
       const isHi = lang === "hi";
       const [q, setQ] = useState("");
       const [catFilter, setCatFilter] = useState("all");
@@ -3310,18 +3587,24 @@
         const lang = opts.lang || "eng";
         const rotation = opts.rotation || 0;
         const mode = opts.mode || "auto";
+        const engine = opts.engine || "auto";
+        const hasAi = Boolean(getGeminiKey());
+        const useAi = engine === "ai" || (engine === "auto" && hasAi);
         setBillModal((prev) => ({
           busy: true,
           progress: 4,
-          status: isHi ? "फ़ोटो साफ़ की जा रही है..." : "Preparing photo...",
+          status: useAi
+            ? (isHi ? "AI से बिल पढ़ा जा रहा है..." : "Reading bill with AI...")
+            : (isHi ? "फ़ोटो साफ़ की जा रही है..." : "Preparing photo..."),
           errorMsg: "",
           source: sourceBlobOrDataUrl,
           previewUrl: opts.keepPrev && prev?.previewUrl ? prev.previewUrl : "",
           lang,
           rotation,
           mode,
+          engine: useAi ? "ai" : "ocr",
           confidence: 0,
-          usedMode: mode,
+          usedMode: useAi ? "AI" : mode,
           rawText: opts.keepPrev && prev?.rawText ? prev.rawText : "",
           customerName: opts.keepPrev && prev?.customerName ? prev.customerName : "",
           customerPhone: opts.keepPrev && prev?.customerPhone ? prev.customerPhone : "",
@@ -3331,14 +3614,19 @@
           items: opts.keepPrev && prev?.items?.length ? prev.items : []
         }));
         try {
-          const result = await runBillOcr(sourceBlobOrDataUrl, {
-            lang, rotation, mode, isHi,
-            onStatus: (p, st) => setBillModal((prev) => prev ? { ...prev, progress: p, status: st } : prev)
-          });
-          const parsed = parseOcrBill(result.text);
+          const result = useAi
+            ? await runGeminiBillOcr(sourceBlobOrDataUrl, {
+                rotation, isHi,
+                onStatus: (p, st) => setBillModal((prev) => prev ? { ...prev, progress: p, status: st } : prev)
+              })
+            : await runBillOcr(sourceBlobOrDataUrl, {
+                lang, rotation, mode, isHi,
+                onStatus: (p, st) => setBillModal((prev) => prev ? { ...prev, progress: p, status: st } : prev)
+              });
+          const parsed = result.aiParsed || parseOcrBill(result.text);
           const rows = parsed.items.length > 0
             ? parsed.items
-            : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }];
+            : [{ id: uid(), name: "", hsn: "", unit: "piece", length: 1, width: 1, qty: 1, rate: "" }];
           setBillModal((prev) => prev ? {
             ...prev,
             busy: false,
@@ -3361,7 +3649,7 @@
             progress: 0,
             status: "",
             errorMsg: msg,
-            items: prev.items.length ? prev.items : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
+            items: prev.items.length ? prev.items : [{ id: uid(), name: "", hsn: "", unit: "piece", length: 1, width: 1, qty: 1, rate: "" }]
           } : prev);
           notify(isHi ? "स्कैन नहीं हो पाया — कारण देखें या मैन्युअल लिखें" : "Scan failed — see error or edit manually");
         }
@@ -3482,7 +3770,7 @@
         setUpPct(5);
         setErrMsg("");
         try {
-          await window.__RC_CLOUD__.uploadShopFile(
+          const uploaded = await window.__RC_CLOUD__.uploadShopFile(
             activeShopId,
             cloudUser,
             fileToProcess,
@@ -3494,7 +3782,7 @@
           setUpNote("");
           notify(isHi ? "फ़ाइल क्लाउड में सेव ✓" : "File saved to Cloud ✓");
           if (andMakeBill && String(fileToProcess.type || "").startsWith("image/")) {
-            await scanIntoDigitalBill(fileToProcess);
+            await scanIntoDigitalBill(uploaded?.localDataUrl || fileToProcess);
           }
         } catch (err) {
           setErrMsg(err?.message || String(err));
@@ -3837,11 +4125,26 @@
                           </div>
                         )}
 
+                        {!getGeminiKey() && (
+                          <div className="rounded-xl bg-indigo-500/20 border border-indigo-400/40 p-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-indigo-100">
+                            <span>
+                              {isHi
+                                ? "✍️ हाथ से लिखे बिल (जैसे पीली कच्ची पर्ची व गोल संख्या ②) के लिए Settings में Free AI चालू करें।"
+                                : "✍️ For handwritten yellow bills (circled qty ②), enable Free Gemini AI in Settings."}
+                            </span>
+                            {onOpenSettings && (
+                              <button type="button" onClick={() => { setBillModal(null); onOpenSettings(); }} className="shrink-0 ios-btn-gold px-3 py-1 rounded-full text-[10px]">
+                                {isHi ? "AI चालू करें" : "Setup Free AI"}
+                              </button>
+                            )}
+                          </div>
+                        )}
+
                         {billModal.errorMsg && (
                           <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-2.5 text-[11px] text-rose-200 flex items-center justify-between gap-2">
                             <span><b>{isHi ? "स्कैन एरर:" : "Scan Error:"}</b> {billModal.errorMsg}</span>
                             {billModal.source && (
-                              <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: billModal.mode, keepPrev: true })} className="shrink-0 ios-btn-glass px-2.5 py-1 rounded-full text-[10px] font-bold text-white">{isHi ? "दोबारा" : "Retry"}</button>
+                              <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: billModal.mode, engine: billModal.engine, keepPrev: true })} className="shrink-0 ios-btn-glass px-2.5 py-1 rounded-full text-[10px] font-bold text-white">{isHi ? "दोबारा" : "Retry"}</button>
                             )}
                           </div>
                         )}
@@ -3849,8 +4152,8 @@
                         {!billModal.errorMsg && !String(billModal.rawText || "").trim() && (
                           <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 p-2.5 text-[11px] text-amber-100">
                             {isHi
-                              ? "इस फ़ोटो से साफ़ टेक्स्ट नहीं निकल पाया। अगर फ़ोटो तिरछी, कम रोशनी, धुंधली या हाथ से लिखी (कच्ची पर्ची) है, तो ऊपर ↻ 90°, B&W, या हिंदी+Eng दबाकर फिर स्कैन करें — वरना ऊपर फ़ोटो देखकर नीचे आइटम आसानी से भर लें।"
-                              : "No readable text found in this photo. If the photo is sideways, dark, blurry, or handwritten, try ↻ 90°, B&W, or हिंदी+Eng above and tap Re-Scan — or read the photo above and fill the items below."}
+                              ? "इस फ़ोटो से साफ़ टेक्स्ट नहीं निकल पाया। अगर फ़ोटो हाथ से लिखी (कच्ची पर्ची) है तो Free AI चालू करें, वरना ऊपर फ़ोटो देखकर नीचे आइटम आसानी से भर लें।"
+                              : "No readable text found. If the photo is handwritten, enable Free AI in Settings — or read the photo above and fill the items below."}
                           </div>
                         )}
 
