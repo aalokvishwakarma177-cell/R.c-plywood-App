@@ -1,0 +1,232 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// - Collection shop_settings (ID: userId) -> fields: ownerId (string, immutable, == userId), lang ('en'|'hi'),
+//   shopName, ownerName, phone, email, address, gstin, bankName, accountNo, ifscCode, upiId, payPhone,
+//   defaultGst (number 0..100), syncCode, workerUrl, lastSynced, updatedAt (timestamp).
+// - Collection bills (ID: billId) -> fields: ownerId (string, immutable), id (string, immutable, == billId),
+//   billNo, date, dueDate, customerId, customerName, customerPhone, customerAddress, items (list <= 100),
+//   subtotal, totalCost, gstPercent (0..100), gstAmount, discount, grandTotal, paidAmount, balance (numbers >= 0),
+//   updatedAt (timestamp).
+// - Collection customers (ID: customerId) -> fields: ownerId (string, immutable), id (string, immutable, == customerId),
+//   name, phone, balance (number >= 0), ledger (list <= 500), updatedAt (timestamp).
+// - Collection stock (ID: stockId) -> fields: ownerId (string, immutable), id (string, immutable, == stockId),
+//   name, category, hsn, unit ('sheet'|'piece'), buyRate, sellRate, qty, minAlert (numbers >= 0),
+//   swatch, updatedAt (timestamp).
+// - Collection expenses (ID: expenseId) -> fields: ownerId (string, immutable), id (string, immutable, == expenseId),
+//   date, title, amount (number >= 0), updatedAt (timestamp).
+//
+// Access Matrix:
+// - shop_settings/{userId}: get/delete: owner (uid == userId); list: denied; create/update: owner + schema check.
+// - bills/{billId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
+// - customers/{customerId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
+// - stock/{stockId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
+// - expenses/{expenseId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
+// - All other paths: denied.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonNegNumber(val) {
+      return val is number && val >= 0;
+    }
+
+    function isValidEmailOrEmpty(email) {
+      return email is string && (email == '' || (email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$")));
+    }
+
+    function isValidUrlOrEmpty(url) {
+      return url is string && (url == '' || (url.size() <= 500 && url.matches("^https://.*")));
+    }
+
+    function isValidShopSettings(data) {
+      let allowed = [
+        'ownerId', 'lang', 'shopName', 'ownerName', 'phone', 'email', 'address', 'gstin',
+        'bankName', 'accountNo', 'ifscCode', 'upiId', 'payPhone', 'defaultGst',
+        'syncCode', 'workerUrl', 'lastSynced', 'updatedAt'
+      ];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && data.lang in ['en', 'hi']
+        && isBoundedString(data.shopName, 120)
+        && isBoundedString(data.ownerName, 120)
+        && isBoundedString(data.phone, 30)
+        && isValidEmailOrEmpty(data.email)
+        && isBoundedString(data.address, 400)
+        && isBoundedString(data.gstin, 30)
+        && isBoundedString(data.bankName, 120)
+        && isBoundedString(data.accountNo, 40)
+        && isBoundedString(data.ifscCode, 20)
+        && isBoundedString(data.upiId, 100)
+        && isBoundedString(data.payPhone, 30)
+        && data.defaultGst is number && data.defaultGst >= 0 && data.defaultGst <= 100
+        && isBoundedString(data.syncCode, 80)
+        && isValidUrlOrEmpty(data.workerUrl)
+        && isBoundedString(data.lastSynced, 80)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidBill(data, billId) {
+      let allowed = [
+        'ownerId', 'id', 'billNo', 'date', 'dueDate', 'customerId', 'customerName',
+        'customerPhone', 'customerAddress', 'items', 'subtotal', 'totalCost',
+        'gstPercent', 'gstAmount', 'discount', 'grandTotal', 'paidAmount', 'balance', 'updatedAt'
+      ];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.id, 80) && data.id == billId
+        && isBoundedString(data.billNo, 40) && data.billNo.size() >= 1
+        && isBoundedString(data.date, 20)
+        && isBoundedString(data.dueDate, 20)
+        && isBoundedString(data.customerId, 80)
+        && isBoundedString(data.customerName, 160) && data.customerName.size() >= 1
+        && isBoundedString(data.customerPhone, 30)
+        && isBoundedString(data.customerAddress, 400)
+        && data.items is list && data.items.size() <= 100
+        && isNonNegNumber(data.subtotal)
+        && isNonNegNumber(data.totalCost)
+        && data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 100
+        && isNonNegNumber(data.gstAmount)
+        && isNonNegNumber(data.discount)
+        && isNonNegNumber(data.grandTotal)
+        && isNonNegNumber(data.paidAmount)
+        && isNonNegNumber(data.balance)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCustomer(data, customerId) {
+      let allowed = ['ownerId', 'id', 'name', 'phone', 'balance', 'ledger', 'updatedAt'];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.id, 80) && data.id == customerId
+        && isBoundedString(data.name, 160) && data.name.size() >= 1
+        && isBoundedString(data.phone, 30)
+        && isNonNegNumber(data.balance)
+        && data.ledger is list && data.ledger.size() <= 500
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidStockItem(data, stockId) {
+      let allowed = [
+        'ownerId', 'id', 'name', 'category', 'hsn', 'unit',
+        'buyRate', 'sellRate', 'qty', 'minAlert', 'swatch', 'updatedAt'
+      ];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.id, 80) && data.id == stockId
+        && isBoundedString(data.name, 160) && data.name.size() >= 1
+        && isBoundedString(data.category, 60)
+        && isBoundedString(data.hsn, 20)
+        && data.unit in ['sheet', 'piece']
+        && isNonNegNumber(data.buyRate)
+        && isNonNegNumber(data.sellRate)
+        && isNonNegNumber(data.qty)
+        && isNonNegNumber(data.minAlert)
+        && isBoundedString(data.swatch, 40)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidExpense(data, expenseId) {
+      let allowed = ['ownerId', 'id', 'date', 'title', 'amount', 'updatedAt'];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.id, 80) && data.id == expenseId
+        && isBoundedString(data.date, 20)
+        && isBoundedString(data.title, 200) && data.title.size() >= 1
+        && isNonNegNumber(data.amount)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    match /shop_settings/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.ownerId == userId
+        && isValidShopSettings(request.resource.data);
+      allow update: if isOwner(userId)
+        && resource.data.ownerId == userId
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidShopSettings(request.resource.data);
+    }
+
+    match /bills/{billId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidBill(request.resource.data, billId);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidBill(request.resource.data, billId);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /customers/{customerId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCustomer(request.resource.data, customerId);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidCustomer(request.resource.data, customerId);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /stock/{stockId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStockItem(request.resource.data, stockId);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidStockItem(request.resource.data, stockId);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /expenses/{expenseId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidExpense(request.resource.data, expenseId);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'id'])
+        && isValidExpense(request.resource.data, expenseId);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

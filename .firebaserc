@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "lithe-dialect-fskhn",
+    "production": "lithe-dialect-fskhn"
+  }
+}

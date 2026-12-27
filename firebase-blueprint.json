@@ -1,0 +1,180 @@
+{
+  "entities": {
+    "ShopSettings": {
+      "title": "Shop Settings",
+      "description": "Per-user shop profile, payment details, preferences, and sync settings for R.C. Plywood.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "lang": { "type": "string", "enum": ["en", "hi"] },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "ownerName": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 320 },
+        "address": { "type": "string", "maxLength": 400 },
+        "gstin": { "type": "string", "maxLength": 30 },
+        "bankName": { "type": "string", "maxLength": 120 },
+        "accountNo": { "type": "string", "maxLength": 40 },
+        "ifscCode": { "type": "string", "maxLength": 20 },
+        "upiId": { "type": "string", "maxLength": 100 },
+        "payPhone": { "type": "string", "maxLength": 30 },
+        "defaultGst": { "type": "number" },
+        "syncCode": { "type": "string", "maxLength": 80 },
+        "workerUrl": { "type": "string", "maxLength": 500 },
+        "lastSynced": { "type": "string", "maxLength": 80 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "lang",
+        "shopName",
+        "ownerName",
+        "phone",
+        "email",
+        "address",
+        "gstin",
+        "bankName",
+        "accountNo",
+        "ifscCode",
+        "upiId",
+        "payPhone",
+        "defaultGst",
+        "syncCode",
+        "workerUrl",
+        "lastSynced",
+        "updatedAt"
+      ]
+    },
+    "Bill": {
+      "title": "Bill",
+      "description": "Sales invoice belonging to a single shop owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "billNo": { "type": "string", "maxLength": 40 },
+        "date": { "type": "string", "maxLength": 20 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "customerId": { "type": "string", "maxLength": 80 },
+        "customerName": { "type": "string", "maxLength": 160 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "customerAddress": { "type": "string", "maxLength": 400 },
+        "items": { "type": "list" },
+        "subtotal": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "gstAmount": { "type": "number" },
+        "discount": { "type": "number" },
+        "grandTotal": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "balance": { "type": "number" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "billNo",
+        "date",
+        "dueDate",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "customerAddress",
+        "items",
+        "subtotal",
+        "totalCost",
+        "gstPercent",
+        "gstAmount",
+        "discount",
+        "grandTotal",
+        "paidAmount",
+        "balance",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Khata customer record and payment ledger.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "balance": { "type": "number" },
+        "ledger": { "type": "list" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["ownerId", "id", "name", "phone", "balance", "ledger", "updatedAt"]
+    },
+    "StockItem": {
+      "title": "Stock Item",
+      "description": "Plywood, MDF, hardware, or adhesive inventory item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "hsn": { "type": "string", "maxLength": 20 },
+        "unit": { "type": "string", "enum": ["sheet", "piece"] },
+        "buyRate": { "type": "number" },
+        "sellRate": { "type": "number" },
+        "qty": { "type": "number" },
+        "minAlert": { "type": "number" },
+        "swatch": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "name",
+        "category",
+        "hsn",
+        "unit",
+        "buyRate",
+        "sellRate",
+        "qty",
+        "minAlert",
+        "swatch",
+        "updatedAt"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Shop daily expense record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "date": { "type": "string", "maxLength": 20 },
+        "title": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["ownerId", "id", "date", "title", "amount", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/shop_settings/{userId}": {
+      "schema": "ShopSettings",
+      "description": "Private shop configuration document owned by userId."
+    },
+    "/bills/{billId}": {
+      "schema": "Bill",
+      "description": "Private sales invoices filtered by ownerId."
+    },
+    "/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Private customer khata records filtered by ownerId."
+    },
+    "/stock/{stockId}": {
+      "schema": "StockItem",
+      "description": "Private stock inventory items filtered by ownerId."
+    },
+    "/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Private daily shop expenses filtered by ownerId."
+    }
+  }
+}

@@ -157,6 +157,408 @@
 <body>
   <div id="root"></div>
 
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      doc,
+      collection,
+      query,
+      where,
+      onSnapshot,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBSnC02_7NtjDDo_3bALBZ69G2KD6QLCY0",
+      appId: "1:135847830608:web:cf02a7a7853b7e01311d55",
+      authDomain: "lithe-dialect-fskhn.firebaseapp.com",
+      messagingSenderId: "135847830608",
+      projectId: "lithe-dialect-fskhn",
+      projectNumber: "135847830608",
+      storageBucket: "lithe-dialect-fskhn.firebasestorage.app",
+      version: "2",
+      firestoreDatabaseId: "rc-plywood-db"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    const db = getFirestore(app, FIREBASE_CONFIG.firestoreDatabaseId);
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+
+    const clampStr = (v, maxLen) => String(v == null ? "" : v).slice(0, maxLen);
+    const nonNegNum = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    const safeEmail = (v) => {
+      const s = clampStr(v, 320).trim();
+      if (!s) return "";
+      return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s) ? s : "";
+    };
+    const safeUrl = (v) => {
+      const s = clampStr(v, 500).trim();
+      if (!s) return "";
+      return /^https:\/\//.test(s) ? s : "";
+    };
+
+    function handleFirestoreError(error, operationType, path) {
+      const u = auth.currentUser;
+      const errInfo = {
+        error: error instanceof Error ? error.message : String(error),
+        operationType,
+        path,
+        authInfo: {
+          userId: u ? u.uid : null,
+          email: u ? u.email : null,
+          emailVerified: u ? u.emailVerified : null,
+          isAnonymous: u ? u.isAnonymous : null,
+          tenantId: u ? u.tenantId : null,
+          providerInfo: u && u.providerData
+            ? u.providerData.map((p) => ({ providerId: p.providerId, email: p.email }))
+            : []
+        }
+      };
+      console.error("Firestore Error: ", JSON.stringify(errInfo));
+      return new Error(JSON.stringify(errInfo));
+    }
+
+    function sanitizeSettings(uid, data) {
+      const s = (data && data.settings) || {};
+      const lang = data && data.lang === "hi" ? "hi" : "en";
+      const gst = nonNegNum(s.defaultGst == null ? 18 : s.defaultGst);
+      return {
+        ownerId: uid,
+        lang,
+        shopName: clampStr(s.shopName || "R.C. Plywood", 120),
+        ownerName: clampStr(s.ownerName || "", 120),
+        phone: clampStr(s.phone || "", 30),
+        email: safeEmail(s.email || ""),
+        address: clampStr(s.address || "", 400),
+        gstin: clampStr(s.gstin || "", 30),
+        bankName: clampStr(s.bankName || "", 120),
+        accountNo: clampStr(s.accountNo || "", 40),
+        ifscCode: clampStr(s.ifscCode || "", 20),
+        upiId: clampStr(s.upiId || "", 100),
+        payPhone: clampStr(s.payPhone || "", 30),
+        defaultGst: Math.min(100, gst),
+        syncCode: clampStr(s.syncCode || "", 80),
+        workerUrl: safeUrl(s.workerUrl || ""),
+        lastSynced: clampStr(s.lastSynced || "", 80),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeBill(uid, b) {
+      const id = clampStr(b.id || "", 80);
+      const gst = Math.min(100, nonNegNum(b.gstPercent));
+      const billNo = clampStr(b.billNo || "RC-001", 40) || "RC-001";
+      const customerName = clampStr(b.customerName || "Walk-in Customer", 160) || "Walk-in Customer";
+      const items = Array.isArray(b.items) ? b.items.slice(0, 100) : [];
+      return {
+        ownerId: uid,
+        id,
+        billNo,
+        date: clampStr(b.date || "", 20),
+        dueDate: clampStr(b.dueDate || "", 20),
+        customerId: clampStr(b.customerId || "", 80),
+        customerName,
+        customerPhone: clampStr(b.customerPhone || "", 30),
+        customerAddress: clampStr(b.customerAddress || "", 400),
+        items,
+        subtotal: nonNegNum(b.subtotal),
+        totalCost: nonNegNum(b.totalCost),
+        gstPercent: gst,
+        gstAmount: nonNegNum(b.gstAmount),
+        discount: nonNegNum(b.discount),
+        grandTotal: nonNegNum(b.grandTotal),
+        paidAmount: nonNegNum(b.paidAmount),
+        balance: nonNegNum(b.balance),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeCustomer(uid, c) {
+      const id = clampStr(c.id || "", 80);
+      const name = clampStr(c.name || "Customer", 160) || "Customer";
+      const ledger = Array.isArray(c.ledger) ? c.ledger.slice(0, 500) : [];
+      return {
+        ownerId: uid,
+        id,
+        name,
+        phone: clampStr(c.phone || "", 30),
+        balance: nonNegNum(c.balance),
+        ledger,
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeStock(uid, st) {
+      const id = clampStr(st.id || "", 80);
+      const name = clampStr(st.name || "Item", 160) || "Item";
+      const unit = st.unit === "piece" ? "piece" : "sheet";
+      return {
+        ownerId: uid,
+        id,
+        name,
+        category: clampStr(st.category || "Plywood", 60),
+        hsn: clampStr(st.hsn || "", 20),
+        unit,
+        buyRate: nonNegNum(st.buyRate),
+        sellRate: nonNegNum(st.sellRate),
+        qty: nonNegNum(st.qty),
+        minAlert: nonNegNum(st.minAlert),
+        swatch: clampStr(st.swatch || "teak", 40),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeExpense(uid, ex) {
+      const id = clampStr(ex.id || "", 80);
+      const title = clampStr(ex.title || "Expense", 200) || "Expense";
+      return {
+        ownerId: uid,
+        id,
+        date: clampStr(ex.date || "", 20),
+        title,
+        amount: nonNegNum(ex.amount),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    async function commitOps(ops) {
+      const CHUNK = 400;
+      for (let i = 0; i < ops.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        const slice = ops.slice(i, i + CHUNK);
+        for (const op of slice) {
+          if (op.type === "set") batch.set(op.ref, op.data);
+          else if (op.type === "delete") batch.delete(op.ref);
+        }
+        await batch.commit();
+      }
+    }
+
+    const stableJson = (obj) => {
+      try {
+        return JSON.stringify(obj, (k, v) => (k === "updatedAt" ? undefined : v));
+      } catch {
+        return "";
+      }
+    };
+
+    function getStandaloneUrl() {
+      try {
+        const u = new URL(window.location.href);
+        if (u.hostname === "127.0.0.1") u.hostname = "localhost";
+        return u.toString();
+      } catch {
+        return window.location.href;
+      }
+    }
+
+    async function signInWithGoogle() {
+      try {
+        const standaloneUrl = new URL(window.location.href);
+        if (standaloneUrl.hostname === "127.0.0.1") {
+          standaloneUrl.hostname = "localhost";
+          window.location.replace(standaloneUrl.toString());
+          return null;
+        }
+      } catch {}
+      const res = await signInWithPopup(auth, provider);
+      return res.user;
+    }
+
+    const safeDocId = (rawId) => clampStr(rawId || "", 80);
+
+    const remoteState = {
+      settings: false,
+      bills: new Set(),
+      customers: new Set(),
+      stock: new Set(),
+      expenses: new Set()
+    };
+
+    function resetRemoteState() {
+      remoteState.settings = false;
+      remoteState.bills.clear();
+      remoteState.customers.clear();
+      remoteState.stock.clear();
+      remoteState.expenses.clear();
+    }
+
+    function subscribeUserData(uid, handlers) {
+      resetRemoteState();
+      const unsubs = [];
+      const errCb = (op, path) => (err) => {
+        const wrapped = handleFirestoreError(err, op, path);
+        handlers.onError && handlers.onError(wrapped);
+      };
+
+      unsubs.push(
+        onSnapshot(
+          doc(db, "shop_settings", uid),
+          (snap) => {
+            remoteState.settings = snap.exists();
+            if (snap.exists()) {
+              const raw = snap.data();
+              const { ownerId, updatedAt, lang, ...restSettings } = raw;
+              handlers.onSettings && handlers.onSettings({ lang: lang === "hi" ? "hi" : "en", settings: restSettings, exists: true });
+            } else {
+              handlers.onSettings && handlers.onSettings({ exists: false });
+            }
+          },
+          errCb("get", `shop_settings/${uid}`)
+        )
+      );
+
+      const bindList = (colName, cb) => {
+        const q = query(collection(db, colName), where("ownerId", "==", uid));
+        unsubs.push(
+          onSnapshot(
+            q,
+            (snap) => {
+              const nextIds = new Set();
+              const rows = snap.docs.map((d) => {
+                const { ownerId, updatedAt, ...rest } = d.data();
+                const id = rest.id || d.id;
+                nextIds.add(String(d.id));
+                return { ...rest, id };
+              });
+              remoteState[colName] = nextIds;
+              cb(rows);
+            },
+            errCb("list", colName)
+          )
+        );
+      };
+
+      bindList("bills", (rows) => handlers.onBills && handlers.onBills(rows));
+      bindList("customers", (rows) => handlers.onCustomers && handlers.onCustomers(rows));
+      bindList("stock", (rows) => handlers.onStock && handlers.onStock(rows));
+      bindList("expenses", (rows) => handlers.onExpenses && handlers.onExpenses(rows));
+
+      return () => {
+        resetRemoteState();
+        unsubs.forEach((u) => {
+          try { u(); } catch {}
+        });
+      };
+    }
+
+    async function syncDiff(uid, prevData, nextData) {
+      if (!uid || !nextData) return 0;
+      const ops = [];
+      const prevSettingsSig = stableJson({ lang: prevData?.lang, settings: prevData?.settings });
+      const nextSettingsSig = stableJson({ lang: nextData?.lang, settings: nextData?.settings });
+      if (prevSettingsSig !== nextSettingsSig) {
+        ops.push({ type: "set", ref: doc(db, "shop_settings", uid), data: sanitizeSettings(uid, nextData) });
+      }
+
+      const diffCol = (colName, prevArr, nextArr, sanitizeFn) => {
+        const pMap = new Map((prevArr || []).filter((x) => x && x.id).map((x) => [safeDocId(x.id), x]));
+        const nMap = new Map((nextArr || []).filter((x) => x && x.id).map((x) => [safeDocId(x.id), x]));
+        for (const [id, item] of nMap.entries()) {
+          if (!id) continue;
+          const old = pMap.get(id);
+          if (!old || stableJson(old) !== stableJson(item)) {
+            ops.push({ type: "set", ref: doc(db, colName, id), data: sanitizeFn(uid, { ...item, id }) });
+          }
+        }
+        for (const id of pMap.keys()) {
+          if (id && !nMap.has(id) && remoteState[colName].has(id)) {
+            ops.push({ type: "delete", ref: doc(db, colName, id) });
+          }
+        }
+      };
+
+      diffCol("bills", prevData?.bills, nextData?.bills, sanitizeBill);
+      diffCol("customers", prevData?.customers, nextData?.customers, sanitizeCustomer);
+      diffCol("stock", prevData?.stock, nextData?.stock, sanitizeStock);
+      diffCol("expenses", prevData?.expenses, nextData?.expenses, sanitizeExpense);
+
+      if (ops.length === 0) return 0;
+      try {
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        throw handleFirestoreError(err, "write", "rc-plywood-db");
+      }
+    }
+
+    async function uploadAllLocal(uid, localData) {
+      if (!uid || !localData) return 0;
+      const ops = [
+        { type: "set", ref: doc(db, "shop_settings", uid), data: sanitizeSettings(uid, localData) }
+      ];
+      for (const b of (localData.bills || []).filter((x) => x && x.id)) {
+        const id = safeDocId(b.id);
+        if (id) ops.push({ type: "set", ref: doc(db, "bills", id), data: sanitizeBill(uid, { ...b, id }) });
+      }
+      for (const c of (localData.customers || []).filter((x) => x && x.id)) {
+        const id = safeDocId(c.id);
+        if (id) ops.push({ type: "set", ref: doc(db, "customers", id), data: sanitizeCustomer(uid, { ...c, id }) });
+      }
+      for (const st of (localData.stock || []).filter((x) => x && x.id)) {
+        const id = safeDocId(st.id);
+        if (id) ops.push({ type: "set", ref: doc(db, "stock", id), data: sanitizeStock(uid, { ...st, id }) });
+      }
+      for (const ex of (localData.expenses || []).filter((x) => x && x.id)) {
+        const id = safeDocId(ex.id);
+        if (id) ops.push({ type: "set", ref: doc(db, "expenses", id), data: sanitizeExpense(uid, { ...ex, id }) });
+      }
+      try {
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        throw handleFirestoreError(err, "write", "rc-plywood-db");
+      }
+    }
+
+    async function clearAllCloud(uid) {
+      if (!uid) return;
+      const ops = [];
+      if (remoteState.settings) {
+        ops.push({ type: "delete", ref: doc(db, "shop_settings", uid) });
+      }
+      for (const colName of ["bills", "customers", "stock", "expenses"]) {
+        for (const id of remoteState[colName]) {
+          ops.push({ type: "delete", ref: doc(db, colName, id) });
+        }
+      }
+      if (ops.length === 0) return;
+      try {
+        await commitOps(ops);
+      } catch (err) {
+        throw handleFirestoreError(err, "delete", "rc-plywood-db");
+      }
+    }
+
+    window.__RC_CLOUD__ = {
+      config: FIREBASE_CONFIG,
+      auth,
+      db,
+      onAuthChange: (cb) => onAuthStateChanged(auth, cb),
+      signInWithGoogle,
+      signOutCloud: () => signOut(auth),
+      subscribeUserData,
+      syncDiff,
+      uploadAllLocal,
+      clearAllCloud,
+      getStandaloneUrl
+    };
+    window.dispatchEvent(new Event("rc-cloud-ready"));
+  </script>
+
   <script type="text/babel">
     const { useState, useEffect, useMemo, useRef } = React;
 
@@ -181,7 +583,9 @@
         upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
         sync: <><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></>,
         expense: <><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></>,
-        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>
+        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+        cloud: <><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></>,
+        cloudCheck: <><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9 15 2 2 4-4"/></>
       };
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -212,6 +616,10 @@
         swatch: "Wood Finish", qtyInStock: "Stock Qty", minAlert: "Low Alert At", shopDetails: "Shop Details",
         bankDetails: "Bank & Online Payment Info", bankName: "Bank Name", accountNo: "Account Number", ifscCode: "IFSC Code", upiId: "UPI ID (e.g. name@upi)", payPhone: "Payment Phone Number",
         shopName: "Shop Name", ownerName: "Owner Name", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
+        cloudTitle: "Google Cloud Storage (Free)", cloudDesc: "Keep your bills, khata, stock & expenses safely synced across devices with Google Cloud Firestore (no billing required). Local storage stays as an instant offline backup.",
+        cloudConnect: "Sign in with Google", cloudSignOut: "Sign Out", cloudConnected: "Cloud Synced", cloudSyncing: "Syncing...", cloudOffline: "Local Only", cloudError: "Cloud Error",
+        cloudUploadLocal: "Upload Local Data to Cloud", cloudEmptyBanner: "Your Google Cloud storage is empty, but you have local data on this device. Upload it to back up everything safely.",
+        cloudBrowserFallback: "Open in Browser to Sign In",
         syncTitle: "Papa App Cloud Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
         pushData: "Push to Papa", pullData: "Pull from Papa",
         backupRestore: "Backup & Restore", exportJson: "Export JSON", importJson: "Import JSON", clearAll: "Reset All Data",
@@ -239,6 +647,10 @@
         swatch: "लकड़ी का रंग", qtyInStock: "मौजूदा स्टॉक", minAlert: "कम स्टॉक अलर्ट", shopDetails: "दुकान की जानकारी",
         bankDetails: "बैंक और ऑनलाइन पेमेंट जानकारी", bankName: "बैंक का नाम", accountNo: "खाता नंबर (Account No.)", ifscCode: "IFSC कोड", upiId: "UPI ID (जैसे name@upi)", payPhone: "पेमेंट फ़ोन नंबर",
         shopName: "दुकान का नाम", ownerName: "मालिक का नाम", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
+        cloudTitle: "Google Cloud स्टोरेज (बिल्कुल फ्री)", cloudDesc: "अपने सभी बिल्स, खाता, स्टॉक और खर्च को Google Cloud Firestore में फ्री सुरक्षित रखें (कोई बिलिंग नहीं)। लोकल स्टोरेज भी ऑफ़लाइन बैकअप के रूप में काम करता रहेगा।",
+        cloudConnect: "Google से साइन इन करें", cloudSignOut: "साइन आउट", cloudConnected: "क्लाउड से जुड़ा ✓", cloudSyncing: "सिंक हो रहा है...", cloudOffline: "सिर्फ़ लोकल", cloudError: "क्लाउड त्रुटि",
+        cloudUploadLocal: "लोकल डेटा क्लाउड पर भेजें", cloudEmptyBanner: "आपके Google Cloud में अभी कोई डेटा नहीं है, लेकिन इस डिवाइस के लोकल स्टोरेज में डेटा मौजूद है। सुरक्षित बैकअप के लिए अभी अपलोड करें।",
+        cloudBrowserFallback: "ब्राउज़र में खोलकर साइन इन करें",
         syncTitle: "आपका और पापा का ऐप सिंक", syncCode: "लिंक / सिंक कोड", workerUrl: "Cloudflare Worker URL",
         pushData: "डेटा भेजें (Push)", pullData: "डेटा लाएं (Pull)",
         backupRestore: "बैकअप और रीस्टोर", exportJson: "बैकअप डाउनलोड", importJson: "बैकअप रीस्टोर", clearAll: "सारा डेटा रीसेट करें",
@@ -374,7 +786,7 @@
     }
 
     function App() {
-      const [data, setData] = useState(() => {
+      const [data, setDataState] = useState(() => {
         try {
           const saved = localStorage.getItem(STORAGE_KEY);
           if (saved) {
@@ -384,6 +796,21 @@
         } catch (e) {}
         return DEFAULT_STATE;
       });
+      const dataRef = useRef(data);
+      useEffect(() => { dataRef.current = data; }, [data]);
+
+      const [cloudReady, setCloudReady] = useState(() => Boolean(window.__RC_CLOUD__));
+      const [cloudUser, setCloudUser] = useState(null);
+      const cloudUserRef = useRef(null);
+      useEffect(() => { cloudUserRef.current = cloudUser; }, [cloudUser]);
+
+      const [cloudStatus, setCloudStatus] = useState("offline");
+      const [cloudError, setCloudError] = useState("");
+      const [showBrowserSignIn, setShowBrowserSignIn] = useState(() => {
+        try { return window.self !== window.top; } catch { return true; }
+      });
+      const [cloudEmptyWithLocal, setCloudEmptyWithLocal] = useState(false);
+
       const [tab, setTab] = useState("dashboard");
       const [selectedBillId, setSelectedBillId] = useState(null);
       const [editingBill, setEditingBill] = useState(null);
@@ -391,10 +818,182 @@
       const [showExpModal, setShowExpModal] = useState(false);
       const clock = useClock();
 
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
-
       const t = T[data.lang || "en"];
       const notify = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2600); };
+
+      useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
+
+      useEffect(() => {
+        if (window.__RC_CLOUD__) { setCloudReady(true); return; }
+        const onReady = () => setCloudReady(true);
+        window.addEventListener("rc-cloud-ready", onReady);
+        return () => window.removeEventListener("rc-cloud-ready", onReady);
+      }, []);
+
+      const hasLocalItems = (d) =>
+        (d?.bills?.length || 0) > 0 || (d?.customers?.length || 0) > 0 ||
+        (d?.stock?.length || 0) > 0 || (d?.expenses?.length || 0) > 0;
+
+      useEffect(() => {
+        if (!cloudReady || !window.__RC_CLOUD__) return;
+        let unsubSnap = null;
+        const unsubAuth = window.__RC_CLOUD__.onAuthChange((user) => {
+          if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+          setCloudUser(user || null);
+          setCloudError("");
+          setCloudEmptyWithLocal(false);
+          if (!user) {
+            setCloudStatus("offline");
+            return;
+          }
+          setCloudStatus("syncing");
+          const tracker = {
+            settings: false, bills: false, customers: false, stock: false, expenses: false,
+            anyRemote: false
+          };
+          const checkEmpty = () => {
+            if (tracker.settings && tracker.bills && tracker.customers && tracker.stock && tracker.expenses) {
+              if (!tracker.anyRemote && hasLocalItems(dataRef.current)) {
+                setCloudEmptyWithLocal(true);
+              } else {
+                setCloudEmptyWithLocal(false);
+              }
+              setCloudStatus("synced");
+            }
+          };
+          const sortByDateDesc = (rows) => [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.billNo || b.id || "").localeCompare(String(a.billNo || a.id || "")));
+          unsubSnap = window.__RC_CLOUD__.subscribeUserData(user.uid, {
+            onSettings: (res) => {
+              tracker.settings = true;
+              if (res.exists) {
+                tracker.anyRemote = true;
+                setCloudEmptyWithLocal(false);
+                setDataState((d) => ({
+                  ...d,
+                  lang: res.lang || d.lang,
+                  settings: { ...DEFAULT_STATE.settings, ...(res.settings || {}) }
+                }));
+              }
+              checkEmpty();
+            },
+            onBills: (rows) => {
+              tracker.bills = true;
+              if (rows.length > 0 || tracker.anyRemote) {
+                if (rows.length > 0) tracker.anyRemote = true;
+                setDataState((d) => ({ ...d, bills: sortByDateDesc(rows) }));
+              }
+              checkEmpty();
+            },
+            onCustomers: (rows) => {
+              tracker.customers = true;
+              if (rows.length > 0 || tracker.anyRemote) {
+                if (rows.length > 0) tracker.anyRemote = true;
+                setDataState((d) => ({ ...d, customers: rows }));
+              }
+              checkEmpty();
+            },
+            onStock: (rows) => {
+              tracker.stock = true;
+              if (rows.length > 0 || tracker.anyRemote) {
+                if (rows.length > 0) tracker.anyRemote = true;
+                setDataState((d) => ({ ...d, stock: rows }));
+              }
+              checkEmpty();
+            },
+            onExpenses: (rows) => {
+              tracker.expenses = true;
+              if (rows.length > 0 || tracker.anyRemote) {
+                if (rows.length > 0) tracker.anyRemote = true;
+                setDataState((d) => ({ ...d, expenses: sortByDateDesc(rows) }));
+              }
+              checkEmpty();
+            },
+            onError: (err) => {
+              setCloudStatus("error");
+              setCloudError(err?.message || String(err));
+            }
+          });
+        });
+        return () => {
+          unsubAuth && unsubAuth();
+          if (unsubSnap) unsubSnap();
+        };
+      }, [cloudReady]);
+
+      const setData = (updater) => {
+        const prev = dataRef.current;
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        dataRef.current = next;
+        setDataState(next);
+        const u = cloudUserRef.current;
+        if (u && window.__RC_CLOUD__) {
+          setCloudStatus("syncing");
+          window.__RC_CLOUD__.syncDiff(u.uid, prev, next)
+            .then(() => { setCloudStatus("synced"); setCloudError(""); setCloudEmptyWithLocal(false); })
+            .catch((err) => { setCloudStatus("error"); setCloudError(err?.message || String(err)); });
+        }
+      };
+
+      const handleCloudSignIn = async () => {
+        if (!window.__RC_CLOUD__) { notify("Cloud SDK loading..."); return; }
+        setCloudError("");
+        try {
+          await window.__RC_CLOUD__.signInWithGoogle();
+          setShowBrowserSignIn(false);
+          notify(dataRef.current.lang === "hi" ? "Google Cloud से जुड़ गए ✓" : "Connected to Google Cloud ✓");
+        } catch (err) {
+          const code = err?.code || "";
+          if (
+            code === "auth/popup-blocked" ||
+            code === "auth/popup-closed-by-user" ||
+            code === "auth/cancelled-popup-request" ||
+            code === "auth/unauthorized-domain"
+          ) {
+            setShowBrowserSignIn(true);
+          }
+          setCloudStatus("error");
+          setCloudError(err?.message || String(err));
+          notify(dataRef.current.lang === "hi" ? "साइन इन नहीं हो पाया" : "Sign-in failed");
+        }
+      };
+
+      const handleCloudSignOut = async () => {
+        if (!window.__RC_CLOUD__) return;
+        try {
+          await window.__RC_CLOUD__.signOutCloud();
+          notify(dataRef.current.lang === "hi" ? "साइन आउट हो गया" : "Signed out");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleUploadLocalToCloud = async () => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__) return;
+        setCloudStatus("syncing");
+        setCloudError("");
+        try {
+          const count = await window.__RC_CLOUD__.uploadAllLocal(u.uid, dataRef.current);
+          setCloudEmptyWithLocal(false);
+          setCloudStatus("synced");
+          notify(dataRef.current.lang === "hi" ? `${count} रिकॉर्ड क्लाउड पर सेव ✓` : `Uploaded ${count} items to Cloud ✓`);
+        } catch (err) {
+          setCloudStatus("error");
+          setCloudError(err?.message || String(err));
+          notify(dataRef.current.lang === "hi" ? "अपलोड विफल" : "Upload failed");
+        }
+      };
+
+      const handleResetAllData = async () => {
+        const u = cloudUserRef.current;
+        const snapshot = dataRef.current;
+        dataRef.current = DEFAULT_STATE;
+        setDataState(DEFAULT_STATE);
+        if (u && window.__RC_CLOUD__) {
+          try { await window.__RC_CLOUD__.clearAllCloud(u.uid, snapshot); } catch {}
+        }
+        notify("Reset Done");
+      };
 
       const stats = useMemo(() => {
         const totalSales = data.bills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
@@ -569,8 +1168,38 @@
                   <span className={`w-2 h-2 rounded-full ${toast ? "bg-emerald-400 animate-ping" : "bg-amber-400"}`}></span>
                   <span className="truncate max-w-[200px] sm:max-w-xs text-white/95">{toast ? toast : (data.settings.shopName || "R.C. Plywood")}</span>
                 </div>
-                <button onClick={toggleLang} className="ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => (cloudUser ? setTab("settings") : handleCloudSignIn())}
+                    title={cloudUser ? cloudUser.email || t.cloudConnected : t.cloudConnect}
+                    className={`ios-btn-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${
+                      cloudStatus === "synced"
+                        ? "text-emerald-300 border-emerald-400/40"
+                        : cloudStatus === "syncing"
+                        ? "text-sky-300 border-sky-400/40"
+                        : cloudStatus === "error"
+                        ? "text-rose-300 border-rose-400/40"
+                        : "text-amber-300"
+                    }`}
+                  >
+                    <Icon name={cloudStatus === "synced" ? "cloudCheck" : "cloud"} size={13} />
+                    <span className="hidden sm:inline">
+                      {cloudStatus === "synced" ? t.cloudConnected : cloudStatus === "syncing" ? t.cloudSyncing : cloudUser ? t.cloudError : t.cloudOffline}
+                    </span>
+                  </button>
+                  <button onClick={toggleLang} className="ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
+                </div>
               </div>
+
+              {cloudEmptyWithLocal && (
+                <div className="mb-4 ios-glass-sheet border border-amber-400/45 rounded-[24px] p-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+                  <div className="text-xs text-amber-100 flex items-center gap-2 flex-1 min-w-[200px]">
+                    <Icon name="cloud" size={16} className="text-amber-300 shrink-0" />
+                    <span>{t.cloudEmptyBanner}</span>
+                  </div>
+                  <button onClick={handleUploadLocalToCloud} className="ios-btn-gold px-4 py-2 rounded-full text-xs shrink-0">{t.cloudUploadLocal}</button>
+                </div>
+              )}
 
               <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
                 {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
@@ -578,7 +1207,23 @@
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
-                {tab === "settings" && <SettingsView t={t} data={data} setData={setData} toggleLang={toggleLang} notify={notify} />}
+                {tab === "settings" && (
+                  <SettingsView
+                    t={t}
+                    data={data}
+                    setData={setData}
+                    toggleLang={toggleLang}
+                    notify={notify}
+                    cloudUser={cloudUser}
+                    cloudStatus={cloudStatus}
+                    cloudError={cloudError}
+                    showBrowserSignIn={showBrowserSignIn}
+                    onCloudSignIn={handleCloudSignIn}
+                    onCloudSignOut={handleCloudSignOut}
+                    onUploadLocalToCloud={handleUploadLocalToCloud}
+                    onResetAllData={handleResetAllData}
+                  />
+                )}
               </div>
             </main>
           </div>
@@ -1103,8 +1748,10 @@
       );
     }
 
-    function SettingsView({ t, data, setData, toggleLang, notify }) {
+    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onResetAllData }) {
       const [s, setS] = useState(data.settings);
+      useEffect(() => { setS(data.settings); }, [data.settings]);
+      const standaloneUrl = window.__RC_CLOUD__ ? window.__RC_CLOUD__.getStandaloneUrl() : window.location.href;
       const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
       const exportData = () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `rc-plywood-backup-${todayStr()}.json`; a.click(); };
       const importData = (e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { setData({ ...DEFAULT_STATE, ...JSON.parse(reader.result) }); notify("Restored ✓"); } catch { notify("Invalid JSON file"); } }; reader.readAsText(file); };
@@ -1137,6 +1784,49 @@
       return (
         <div className="space-y-5 max-w-2xl">
           <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.settings}</h1>
+
+          <div className="ios-glass-sheet border border-emerald-400/30 rounded-[30px] p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-sm text-emerald-300 flex items-center gap-2"><Icon name={cloudUser ? "cloudCheck" : "cloud"} size={17} /> {t.cloudTitle}</h2>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                cloudStatus === "synced" ? "bg-emerald-500/20 text-emerald-300" :
+                cloudStatus === "syncing" ? "bg-sky-500/20 text-sky-300" :
+                cloudStatus === "error" ? "bg-rose-500/20 text-rose-300" :
+                "bg-white/10 text-white/70"
+              }`}>
+                {cloudStatus === "synced" ? t.cloudConnected : cloudStatus === "syncing" ? t.cloudSyncing : cloudStatus === "error" ? t.cloudError : t.cloudOffline}
+              </span>
+            </div>
+            <p className="text-xs text-white/70 leading-relaxed">{t.cloudDesc}</p>
+            {cloudUser ? (
+              <div className="space-y-3">
+                <div className="ios-glass-tile rounded-2xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-white">{cloudUser.displayName || "Google Account"}</div>
+                    <div className="text-white/60">{cloudUser.email}</div>
+                  </div>
+                  <div className="text-[10px] text-emerald-300 font-semibold">Firestore: rc-plywood-db</div>
+                </div>
+                <div className="flex flex-wrap gap-2.5">
+                  <button type="button" onClick={onUploadLocalToCloud} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="upload" size={14} /> {t.cloudUploadLocal}</button>
+                  <button type="button" onClick={onCloudSignOut} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.cloudSignOut}</button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={onCloudSignIn} className="ios-btn-gold px-5 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="cloud" size={15} /> {t.cloudConnect}</button>
+                {showBrowserSignIn && (
+                  <a href={standaloneUrl} target="_blank" rel="noopener noreferrer" className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold text-sky-300">{t.cloudBrowserFallback}</a>
+                )}
+              </div>
+            )}
+            {cloudError && (
+              <div role="alert" className="rounded-2xl bg-rose-500/15 border border-rose-400/35 p-3 text-[11px] text-rose-200 break-words">
+                {cloudError}
+              </div>
+            )}
+          </div>
+
           <form onSubmit={saveSettings} className="ios-glass-sheet rounded-[30px] p-5 space-y-4">
             <h2 className="font-bold text-sm text-amber-300">{t.shopDetails}</h2>
             <div className="grid sm:grid-cols-2 gap-3">
@@ -1194,7 +1884,7 @@
             <div className="flex flex-wrap gap-2.5">
               <button onClick={exportData} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
               <label className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
-              <button onClick={() => { if (confirm("Reset all data?")) { setData(DEFAULT_STATE); notify("Reset Done"); } }} className="px-4 py-2.5 rounded-full bg-rose-500/25 text-rose-300 text-xs font-bold">{t.clearAll}</button>
+              <button onClick={() => { if (confirm("Reset all data?")) { onResetAllData(); } }} className="px-4 py-2.5 rounded-full bg-rose-500/25 text-rose-300 text-xs font-bold">{t.clearAll}</button>
             </div>
           </div>
         </div>
