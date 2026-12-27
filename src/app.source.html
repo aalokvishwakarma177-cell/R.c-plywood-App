@@ -2657,6 +2657,15 @@
 
           <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }} />
 
+          <AiHelperAgent
+            lang={data.lang || "en"}
+            data={data}
+            files={files}
+            stats={stats}
+            onNavigate={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
+            notify={notify}
+          />
+
           {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
         </div>
       );
@@ -4375,6 +4384,433 @@
             <div className="flex gap-2"><button type="button" onClick={onClose} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
           </form>
         </div>
+      );
+    }
+
+    const buildCompactShopSnapshot = (data, files, stats) => {
+      const today = todayStr();
+      const bills = Array.isArray(data?.bills) ? data.bills : [];
+      const customers = Array.isArray(data?.customers) ? data.customers : [];
+      const stock = Array.isArray(data?.stock) ? data.stock : [];
+      const expenses = Array.isArray(data?.expenses) ? data.expenses : [];
+      const todayBills = bills.filter((b) => b.date === today);
+      const todaySales = todayBills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+      const todayPaid = todayBills.reduce((s, b) => s + Number(b.paidAmount || 0), 0);
+      const debtors = customers
+        .filter((c) => Number(c.balance || 0) > 0)
+        .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
+        .slice(0, 10)
+        .map((c) => ({ name: c.name, phone: c.phone || "", balance: Number(c.balance || 0) }));
+      const totalCustDue = customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
+      const lowStock = stock
+        .filter((it) => Number(it.qty || 0) <= Number(it.minQty ?? 5))
+        .slice(0, 10)
+        .map((it) => ({ name: it.name, qty: Number(it.qty || 0), unit: it.unit || "sheet" }));
+      const recentBills = bills.slice(0, 10).map((b) => ({
+        billNo: b.billNo, date: b.date, customer: b.customerName, total: Number(b.grandTotal || 0), balance: Number(b.balance || 0)
+      }));
+      return {
+        shopName: data?.settings?.shopName || "R.C. Plywood",
+        today,
+        totalBills: bills.length,
+        todayBillCount: todayBills.length,
+        todaySales,
+        todayPaid,
+        totalSales: Number(stats?.totalSales || 0),
+        totalExpenses: expenses.reduce((s, e) => s + Number(e.amount || 0), 0),
+        estimatedProfit: Number(stats?.netProfit || stats?.grossProfit || 0),
+        totalPendingDue: totalCustDue,
+        topDebtors: debtors,
+        lowStockItems: lowStock,
+        recentBills,
+        savedFilesCount: Array.isArray(files) ? files.length : 0
+      };
+    };
+
+    const runLocalShopAssistant = (query, data, files, stats, isHi) => {
+      const q = String(query || "").trim();
+      const ql = q.toLowerCase();
+      const snap = buildCompactShopSnapshot(data, files, stats);
+      const bills = Array.isArray(data?.bills) ? data.bills : [];
+      const customers = Array.isArray(data?.customers) ? data.customers : [];
+      const stock = Array.isArray(data?.stock) ? data.stock : [];
+
+      // 1. Plywood sq.ft calculator: e.g. "8x4 10 85" or "8x4 x 5 @ 90"
+      const calcMatch = ql.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:x|×|\*|@|sheets?|pcs?|qty)?\s*(\d+(?:\.\d+)?))?(?:\s*(?:x|×|\*|@|rate|rs|₹)?\s*(\d+(?:\.\d+)?))?/);
+      if (calcMatch && /calc|sqft|sq\.?ft|total|rate|हिसाब|गुणा|x|×/.test(ql)) {
+        const L = Number(calcMatch[1]), W = Number(calcMatch[2]);
+        const sqft = L * W;
+        const n3 = calcMatch[3] ? Number(calcMatch[3]) : 1;
+        const n4 = calcMatch[4] ? Number(calcMatch[4]) : 0;
+        if (n4 > 0) {
+          const sub = sqft * n3 * n4;
+          const gst = Math.round(sub * 0.18);
+          return {
+            text: isHi
+              ? `📐 कैल्कुलेटर (${L}×${W} = ${sqft} वर्ग फुट/शीट)\n• ${n3} शीट × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + 18% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`
+              : `📐 Calculator (${L}×${W} = ${sqft} sq.ft/sheet)\n• ${n3} sheets × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + 18% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`,
+            action: { label: isHi ? "नया बिल खोलें" : "Open New Bill", tab: "newBill" }
+          };
+        }
+        return {
+          text: isHi
+            ? `📐 ${L}×${W} = ${sqft} वर्ग फुट (${n3} शीट = ${sqft * n3} वर्ग फुट)\nरेट सहित जोड़ने के लिए लिखें: "${L}x${W} ${n3} 85"`
+            : `📐 ${L}×${W} = ${sqft} sq.ft (${n3} sheets = ${sqft * n3} sq.ft)\nTo add rate, type: "${L}x${W} ${n3} 85"`
+        };
+      }
+
+      // 2. Payment reminder draft
+      if (/reminder|yaad|message|msg|whatsapp|वसूल|रिमाइंडर|मैसेज|याद/.test(ql)) {
+        const hitCust = customers.find((c) => c.name && ql.includes(c.name.toLowerCase()));
+        const target = hitCust || (snap.topDebtors[0] ? { name: snap.topDebtors[0].name, balance: snap.topDebtors[0].balance } : null);
+        if (target && Number(target.balance || 0) > 0) {
+          const shop = snap.shopName || "R.C. Plywood";
+          return {
+            text: isHi
+              ? `नमस्ते ${target.name} जी,\n${shop} की तरफ से विनम्र याद दिलाना है कि आपका बकाया बिल राशि ${fmtINR(target.balance)} अभी लंबित है। कृपया सुविधा अनुसार भुगतान कर दें। धन्यवाद! 🙏`
+              : `Namaste ${target.name} ji,\nGentle reminder from ${shop}: your pending balance of ${fmtINR(target.balance)} is due. Kindly clear the payment at your convenience. Thank you! 🙏`,
+            action: { label: isHi ? "खाता खोलें" : "Open Khata", tab: "khata" }
+          };
+        }
+      }
+
+      // 3. Today's sales
+      if (/today|aaj|आज|bikri|बिक्री|sale/.test(ql)) {
+        return {
+          text: isHi
+            ? `📊 आज (${snap.today}) का हिसाब:\n• आज के बिल: ${snap.todayBillCount}\n• आज की बिक्री: ${fmtINR(snap.todaySales)}\n• नकद/जमा मिला: ${fmtINR(snap.todayPaid)}\n• आज का बाकी: ${fmtINR(Math.max(0, snap.todaySales - snap.todayPaid))}`
+            : `📊 Today (${snap.today}) Summary:\n• Bills: ${snap.todayBillCount}\n• Sales: ${fmtINR(snap.todaySales)}\n• Collected: ${fmtINR(snap.todayPaid)}\n• Balance Due: ${fmtINR(Math.max(0, snap.todaySales - snap.todayPaid))}`,
+          action: { label: isHi ? "बिल्स देखें" : "View Bills", tab: "bills" }
+        };
+      }
+
+      // 4. Pending udhar / debtors
+      if (/udhar|due|pending|balance|baki|बाकी|उधार|बकाया|किसका/.test(ql)) {
+        if (snap.topDebtors.length === 0) {
+          return {
+            text: isHi ? "🎉 अभी किसी ग्राहक का कोई बकाया (उधार) बाकी नहीं है!" : "🎉 No pending customer balances right now!",
+            action: { label: isHi ? "खाता देखें" : "View Khata", tab: "khata" }
+          };
+        }
+        const lines = snap.topDebtors.slice(0, 6).map((c, i) => `${i + 1}. ${c.name}: ${fmtINR(c.balance)}`).join("\n");
+        return {
+          text: isHi
+            ? `💰 कुल बाजार बकाया: ${fmtINR(snap.totalPendingDue)}\n\n${lines}`
+            : `💰 Total Pending Due: ${fmtINR(snap.totalPendingDue)}\n\n${lines}`,
+          action: { label: isHi ? "खाता खोलें" : "Open Khata", tab: "khata" }
+        };
+      }
+
+      // 5. Low stock
+      if (/stock|स्टॉक|kam|कम|maal|माल|sheet/.test(ql)) {
+        if (stock.length === 0) {
+          return {
+            text: isHi ? "अभी स्टॉक में कोई आइटम जोड़ा नहीं गया है। 'स्टॉक' टैब से आइटम जोड़ सकते हैं।" : "No stock items added yet. Add items from the Stock tab.",
+            action: { label: isHi ? "स्टॉक खोलें" : "Open Stock", tab: "stock" }
+          };
+        }
+        if (snap.lowStockItems.length === 0) {
+          return {
+            text: isHi ? `✓ सभी ${stock.length} स्टॉक आइटम पर्याप्त मात्रा में हैं।` : `✓ All ${stock.length} stock items look well stocked!`,
+            action: { label: isHi ? "स्टॉक देखें" : "View Stock", tab: "stock" }
+          };
+        }
+        const lines = snap.lowStockItems.slice(0, 6).map((it) => `• ${it.name}: ${it.qty} ${it.unit}`).join("\n");
+        return {
+          text: isHi ? `📦 कम स्टॉक आइटम:\n${lines}` : `📦 Low Stock Items:\n${lines}`,
+          action: { label: isHi ? "स्टॉक खोलें" : "Open Stock", tab: "stock" }
+        };
+      }
+
+      // 6. Profit / expenses / overall summary
+      if (/profit|munafa|मुनाफा|मुनाफ़ा|expense|kharcha|खर्च|hisaab|हिसाब|summary|report/.test(ql)) {
+        return {
+          text: isHi
+            ? `📈 दुकान का कुल हिसाब:\n• कुल बिल: ${snap.totalBills}\n• कुल बिक्री: ${fmtINR(snap.totalSales)}\n• कुल खर्चा: ${fmtINR(snap.totalExpenses)}\n• अनुमानित मुनाफ़ा: ${fmtINR(snap.estimatedProfit)}\n• कुल बकाया: ${fmtINR(snap.totalPendingDue)}\n• सेव फ़ाइलें: ${snap.savedFilesCount}`
+            : `📈 Shop Summary:\n• Total Bills: ${snap.totalBills}\n• Total Sales: ${fmtINR(snap.totalSales)}\n• Expenses: ${fmtINR(snap.totalExpenses)}\n• Est. Profit: ${fmtINR(snap.estimatedProfit)}\n• Pending Due: ${fmtINR(snap.totalPendingDue)}\n• Saved Files: ${snap.savedFilesCount}`
+        };
+      }
+
+      // 7. Scan / AI help
+      if (/scan|photo|ocr|स्कैन|फ़ोटो|पर्ची|handwrit|api|key/.test(ql)) {
+        return {
+          text: isHi
+            ? "📸 पर्ची से डिजिटल बिल बनाने के तरीके:\n1. 'फ़ाइलें' टैब में कैमरा/गैलरी से फ़ोटो चुनें → 'सेव + डिजिटल बिल बनाएं' दबाएँ।\n2. हाथ से लिखी पीली पर्ची के लिए 'सेटिंग्स' → 'AI Handwritten Bill Scanner (Free)' में अपनी free Google AI Studio key सेव करें।"
+            : "📸 How to convert bill photos:\n1. Open Files → pick Camera/Gallery photo → tap 'Save + Make Digital Bill'.\n2. For handwritten yellow challans, add your free Google AI Studio key in Settings → 'AI Handwritten Bill Scanner (Free)'.",
+          action: { label: isHi ? "सेटिंग्स खोलें" : "Open Settings", tab: "settings" }
+        };
+      }
+
+      // 8. Joint Google ID / PDF / help
+      if (/papa|gmail|link|joint|दो|गूगल|pdf|share|print|मदद|help|kaise|कैसे/.test(ql)) {
+        return {
+          text: isHi
+            ? "🤖 मैं आपकी इन कामों में मदद कर सकता हूँ:\n• 'आज की बिक्री' / 'किसका बाकी' / 'कम स्टॉक'\n• '8x4 10 85' (स्क्वेयर फुट + GST कैल्कुलेटर)\n• 'reminder' (WhatsApp पेमेंट मैसेज तैयार)\n• 2 Gmail लिंक: Settings → Joint Account (Partner Gmail)\n• 1-पेज GST PDF: Bills → बिल खोलें → PDF / WhatsApp"
+            : "🤖 I can help you with:\n• 'today sales', 'pending due', 'low stock', 'summary'\n• '8x4 10 85' (sq.ft + GST calculator)\n• 'reminder' (ready-to-copy WhatsApp payment message)\n• Link 2nd Gmail: Settings → Joint Account\n• 1-page GST PDF: Bills → open bill → PDF / WhatsApp",
+          action: { label: isHi ? "सेटिंग्स खोलें" : "Open Settings", tab: "settings" }
+        };
+      }
+
+      // 9. Search customer or bill number directly
+      const matchedBill = bills.find((b) =>
+        (b.billNo && ql.includes(b.billNo.toLowerCase())) ||
+        (b.customerName && ql.length >= 3 && b.customerName.toLowerCase().includes(ql))
+      );
+      if (matchedBill) {
+        return {
+          text: isHi
+            ? `🧾 बिल मिला: ${matchedBill.billNo}\n• ग्राहक: ${matchedBill.customerName}\n• तारीख: ${matchedBill.date}\n• कुल: ${fmtINR(matchedBill.grandTotal)} | जमा: ${fmtINR(matchedBill.paidAmount)} | बाकी: ${fmtINR(matchedBill.balance)}`
+            : `🧾 Found Bill: ${matchedBill.billNo}\n• Customer: ${matchedBill.customerName}\n• Date: ${matchedBill.date}\n• Total: ${fmtINR(matchedBill.grandTotal)} | Paid: ${fmtINR(matchedBill.paidAmount)} | Due: ${fmtINR(matchedBill.balance)}`,
+          action: { label: isHi ? "बिल्स देखें" : "View Bills", tab: "bills" }
+        };
+      }
+
+      return {
+        text: isHi
+          ? "मैंने समझा! अभी मैं ऑफ़लाइन मोड में हूँ — आप पूछ सकते हैं:\n• आज की बिक्री\n• किसका बाकी है\n• कम स्टॉक\n• 8x4 10 85\n• reminder\n(या किसी भी सवाल के लिए Settings में Free Gemini AI कुंजी चालू करें।)"
+          : "I'm in fast Offline Mode right now — try asking:\n• today sales\n• pending due\n• low stock\n• 8x4 10 85\n• reminder\n(Or add a Free Gemini AI key in Settings for full smart chat!)",
+        action: { label: isHi ? "AI चालू करें (Settings)" : "Enable AI (Settings)", tab: "settings" }
+      };
+    };
+
+    const runGeminiChatAssistant = async (history, userText, data, files, stats, isHi) => {
+      const key = getGeminiKey();
+      if (!key) return null;
+      const snap = buildCompactShopSnapshot(data, files, stats);
+      const sysPrompt = [
+        "You are 'R.C. Assistant', a concise, friendly, practical AI helper embedded inside the R.C. Plywood billing app in India.",
+        "Reply in the SAME language the user writes (Hindi, Hinglish, or English). Keep replies short (max 5-7 lines), clear, and actionable.",
+        "Use ₹ for currency. You have the shop's live summary JSON below — answer accurately using these exact numbers.",
+        "If asked to draft a WhatsApp message, give clean ready-to-copy text.",
+        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Settings has Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF & WhatsApp share.",
+        "Live shop data JSON: " + JSON.stringify(snap)
+      ].join("\n");
+
+      const recent = (history || []).slice(-6).map((m) => ({
+        role: m.role === "user" ? "user" : "model",
+        parts: [{ text: String(m.text || "").slice(0, 600) }]
+      }));
+      const contents = [
+        ...recent,
+        { role: "user", parts: [{ text: `${sysPrompt}\n\nUser: ${userText}` }] }
+      ];
+
+      const cached = getGeminiModel();
+      const queue = [cached, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const tried = new Set();
+      let lastErr = null;
+      let listed = false;
+
+      while (queue.length > 0 && tried.size < 4) {
+        const model = queue.shift();
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 30000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            body: JSON.stringify({ contents, generationConfig: { maxOutputTokens: 700 } })
+          });
+          clearTimeout(timer);
+          if (!resp.ok) {
+            const err = new Error(await parseGeminiError(resp));
+            err.status = resp.status;
+            throw err;
+          }
+          const json = await resp.json();
+          const reply = extractGeminiText(json);
+          if (!reply) throw new Error("Empty AI reply");
+          setGeminiModel(model);
+          return { text: reply, model };
+        } catch (err) {
+          clearTimeout(timer);
+          lastErr = err;
+          const st = err?.status || 0;
+          if (st === 401 || st === 403) break;
+          if (!listed && (st === 404 || st === 400 || st === 429 || st === 503)) {
+            listed = true;
+            try {
+              const dyn = await listGeminiFlashModels(key);
+              for (const d of dyn) if (!tried.has(d) && !queue.includes(d)) queue.push(d);
+            } catch {}
+          }
+        }
+      }
+      throw lastErr || new Error("AI unavailable");
+    };
+
+    function AiHelperAgent({ lang, data, files, stats, onNavigate, notify }) {
+      const isHi = lang === "hi";
+      const [open, setOpen] = useState(false);
+      const [busy, setBusy] = useState(false);
+      const [input, setInput] = useState("");
+      const hasAiKey = Boolean(getGeminiKey());
+      const welcomeText = isHi
+        ? "नमस्ते! मैं आपका **R.C. AI सहायक** हूँ। आज की बिक्री, बकाया/उधार, कम स्टॉक, 8x4 कैल्कुलेटर या पेमेंट मैसेज के बारे में कुछ भी पूछें।"
+        : "Hi! I'm your **R.C. AI Helper**. Ask me about today's sales, pending dues, low stock, 8x4 calculations, or WhatsApp reminders.";
+      const [messages, setMessages] = useState([{ id: "w0", role: "assistant", text: welcomeText }]);
+      const endRef = useRef(null);
+
+      useEffect(() => {
+        if (open) endRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, [messages, open, busy]);
+
+      const quickChips = isHi
+        ? [
+            { label: "आज की बिक्री", q: "आज की बिक्री कितनी है?" },
+            { label: "किसका बाकी", q: "किसका कितना बाकी है?" },
+            { label: "कम स्टॉक", q: "कम स्टॉक कौन सा है?" },
+            { label: "रिमाइंडर", q: "WhatsApp पेमेंट रिमाइंडर लिखो" },
+            { label: "स्कैन मदद", q: "पर्ची कैसे स्कैन करें?" }
+          ]
+        : [
+            { label: "Today Sales", q: "today sales" },
+            { label: "Pending Due", q: "pending due" },
+            { label: "Low Stock", q: "low stock" },
+            { label: "Reminder", q: "Write a WhatsApp payment reminder" },
+            { label: "Scan Help", q: "how to scan bill photo" }
+          ];
+
+      const sendMessage = async (rawText) => {
+        const text = String(rawText ?? input).trim();
+        if (!text || busy) return;
+        setInput("");
+        const userMsg = { id: uid(), role: "user", text };
+        const nextHistory = [...messages, userMsg];
+        setMessages(nextHistory);
+
+        if (getGeminiKey()) {
+          setBusy(true);
+          try {
+            const ai = await runGeminiChatAssistant(messages, text, data, files, stats, isHi);
+            if (ai?.text) {
+              const localHint = runLocalShopAssistant(text, data, files, stats, isHi);
+              setMessages((prev) => [...prev, { id: uid(), role: "assistant", text: ai.text, badge: "AI", action: localHint?.action }]);
+              setBusy(false);
+              return;
+            }
+          } catch {
+            // Gracefully fall back to instant local helper
+            const fallback = runLocalShopAssistant(text, data, files, stats, isHi);
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: uid(),
+                role: "assistant",
+                text: fallback.text + (isHi ? "\n\n_(AI अभी व्यस्त था, इसलिए ऑफ़लाइन डेटा से जवाब दिया)_" : "\n\n_(AI busy — answered from live offline data)_"),
+                action: fallback.action
+              }
+            ]);
+            setBusy(false);
+            return;
+          }
+          setBusy(false);
+        }
+
+        const local = runLocalShopAssistant(text, data, files, stats, isHi);
+        setMessages((prev) => [...prev, { id: uid(), role: "assistant", text: local.text, action: local.action }]);
+      };
+
+      const copyReply = async (txt) => {
+        try {
+          await navigator.clipboard.writeText(txt);
+          notify(isHi ? "कॉपी हो गया ✓" : "Copied ✓");
+        } catch {
+          notify(isHi ? "कॉपी नहीं हो पाया" : "Copy failed");
+        }
+      };
+
+      return (
+        <>
+          <button
+            type="button"
+            aria-label={isHi ? "AI सहायक खोलें" : "Open AI Helper"}
+            onClick={() => setOpen((v) => !v)}
+            className="print:hidden fixed right-3.5 bottom-[78px] md:bottom-6 md:right-6 z-40 w-12 h-12 rounded-full ios-btn-gold flex flex-col items-center justify-center shadow-2xl border border-white/60"
+            style={{ bottom: undefined }}
+            ref={(el) => {
+              if (!el) return;
+              if (window.innerWidth < 768) {
+                el.style.bottom = "calc(78px + env(safe-area-inset-bottom, 0px))";
+              } else {
+                el.style.bottom = "24px";
+              }
+            }}
+          >
+            {open ? <Icon name="close" size={18} /> : <span className="text-[13px] font-black tracking-tight leading-none">AI</span>}
+          </button>
+
+          {open && (
+            <div
+              className="print:hidden fixed left-3 right-3 sm:left-auto sm:right-5 sm:w-[365px] z-50 ios-glass-sheet border border-amber-400/45 rounded-[26px] flex flex-col overflow-hidden shadow-2xl"
+              style={{
+                bottom: window.innerWidth < 768 ? "calc(136px + env(safe-area-inset-bottom, 0px))" : "84px",
+                maxHeight: "64vh",
+                background: "linear-gradient(165deg, rgba(14, 24, 54, 0.96) 0%, rgba(4, 9, 24, 0.98) 100%)"
+              }}
+            >
+              <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
+                    <span>🤖 {isHi ? "R.C. AI सहायक" : "R.C. AI Helper"}</span>
+                    <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${hasAiKey ? "bg-emerald-500/25 text-emerald-300" : "bg-white/15 text-white/75"}`}>
+                      {hasAiKey ? "Gemini AI" : "Offline"}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button type="button" onClick={() => setMessages([{ id: uid(), role: "assistant", text: welcomeText }])} className="px-2 py-1 rounded-full bg-white/10 text-[10px] text-white/80 font-bold">{isHi ? "साफ़" : "Clear"}</button>
+                  <button type="button" onClick={() => setOpen(false)} className="p-1 rounded-full bg-white/10 text-white"><Icon name="close" size={14} /></button>
+                </div>
+              </div>
+
+              <div className="px-2.5 py-2 border-b border-white/10 flex gap-1.5 overflow-x-auto">
+                {quickChips.map((chip) => (
+                  <button key={chip.label} type="button" onClick={() => sendMessage(chip.q)} className="shrink-0 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-[10px] font-bold text-amber-200 hover:bg-amber-400/25">
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[170px]">
+                {messages.map((m) => (
+                  <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                    <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-amber-400 text-[#050b18] font-semibold" : "bg-white/10 text-white/95 border border-white/10"}`}>
+                      {m.text.replace(/\*\*/g, "")}
+                    </div>
+                    {m.role === "assistant" && (
+                      <div className="flex flex-wrap gap-1.5 mt-1 pl-1">
+                        <button type="button" onClick={() => copyReply(m.text.replace(/\*\*/g, ""))} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
+                        {m.action && (
+                          <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {busy && (
+                  <div className="text-[11px] text-amber-300/90 animate-pulse pl-1">{isHi ? "सोच रहा हूँ..." : "Thinking..."}</div>
+                )}
+                <div ref={endRef} />
+              </div>
+
+              <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="p-2.5 border-t border-white/10 flex gap-1.5 items-center bg-black/30">
+                <input
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  placeholder={isHi ? "कुछ भी पूछें... (जैसे आज की बिक्री)" : "Ask anything... (e.g. today sales)"}
+                  className="flex-1 min-w-0 ios-input rounded-full px-3.5 py-2 text-xs"
+                />
+                <button type="submit" disabled={busy || !input.trim()} className="ios-btn-gold px-3.5 py-2 rounded-full text-xs shrink-0 disabled:opacity-45">
+                  {isHi ? "भेजें" : "Send"}
+                </button>
+              </form>
+            </div>
+          )}
+        </>
       );
     }
 
