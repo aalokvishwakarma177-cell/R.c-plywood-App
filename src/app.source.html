@@ -1016,7 +1016,10 @@
     async function uploadShopFile(shopId, user, file, meta, onProgress) {
       const id = safeDocId(meta.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)));
       onProgress && onProgress(10);
-      const prepared = await compressImageIfNeeded(file);
+      const isQrPng = String(meta.note || "").startsWith("PAYMENT_QR:") && String(file.type || "") === "image/png" && file.size <= 600000;
+      const prepared = isQrPng
+        ? { blob: file, mimeType: "image/png", name: file.name || "payment-qr.png" }
+        : await compressImageIfNeeded(file);
       if (prepared.blob.size > 4800000) {
         throw new Error("File is too large for free cloud storage (max ~4.5 MB after compression).");
       }
@@ -2146,6 +2149,536 @@
       };
     };
 
+    // --- Smart AI QR Code Auto-Crop, Enhance & Interactive Adjuster ---
+    const qrClamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    const makeRotatedQrCanvas = (img, rotationDeg = 0) => {
+      const iw = img.naturalWidth || img.width || 1;
+      const ih = img.naturalHeight || img.height || 1;
+      const rot = ((rotationDeg % 360) + 360) % 360;
+      const swap = rot === 90 || rot === 270;
+      const c = document.createElement("canvas");
+      c.width = swap ? ih : iw;
+      c.height = swap ? iw : ih;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate((rot * Math.PI) / 180);
+      ctx.drawImage(img, -iw / 2, -ih / 2, iw, ih);
+      return c;
+    };
+
+    const detectQrCropBox = (rotCanvas) => {
+      const rw = rotCanvas.width, rh = rotCanvas.height;
+      const maxD = 480;
+      const scale = Math.min(1, maxD / Math.max(rw, rh));
+      const sw = Math.max(40, Math.round(rw * scale));
+      const sh = Math.max(40, Math.round(rh * scale));
+      const tmp = document.createElement("canvas");
+      tmp.width = sw; tmp.height = sh;
+      const tctx = tmp.getContext("2d");
+      tctx.fillStyle = "#ffffff";
+      tctx.fillRect(0, 0, sw, sh);
+      tctx.drawImage(rotCanvas, 0, 0, sw, sh);
+      const { data } = tctx.getImageData(0, 0, sw, sh);
+
+      // Compute luminance & saturation + neutral-pixel histogram for Otsu threshold
+      const n = sw * sh;
+      const lum = new Uint8Array(n);
+      const sat = new Uint8Array(n);
+      const hist = new Uint32Array(256);
+      let neutralCount = 0;
+      for (let i = 0; i < n; i++) {
+        const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
+        const l = (r * 77 + g * 150 + b * 29) >> 8;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        const s = mx - mn;
+        lum[i] = l;
+        sat[i] = s;
+        if (s < 70) { hist[l]++; neutralCount++; }
+      }
+      let thresh = 132;
+      if (neutralCount > 100) {
+        let sum = 0;
+        for (let t = 0; t < 256; t++) sum += t * hist[t];
+        let sumB = 0, wB = 0, maxVar = -1, bestFirst = 132, bestLast = 132;
+        for (let t = 0; t < 256; t++) {
+          wB += hist[t];
+          if (!wB) continue;
+          const wF = neutralCount - wB;
+          if (!wF) break;
+          sumB += t * hist[t];
+          const mB = sumB / wB;
+          const mF = (sum - sumB) / wF;
+          const v = wB * wF * (mB - mF) * (mB - mF);
+          if (v > maxVar + 1e-6) { maxVar = v; bestFirst = t; bestLast = t; }
+          else if (Math.abs(v - maxVar) <= 1e-6) { bestLast = t; }
+        }
+        thresh = qrClamp(Math.round((bestFirst + bestLast) / 2), 75, 185);
+      }
+
+      // Block grid: find high-frequency neutral black/white transition cells (QR modules!)
+      const cell = Math.max(8, Math.round(Math.min(sw, sh) / 26));
+      const gw = Math.ceil(sw / cell);
+      const gh = Math.ceil(sh / cell);
+      const active = new Uint8Array(gw * gh);
+
+      for (let gy = 0; gy < gh; gy++) {
+        const y0 = gy * cell, y1 = Math.min(sh, y0 + cell);
+        for (let gx = 0; gx < gw; gx++) {
+          const x0 = gx * cell, x1 = Math.min(sw, x0 + cell);
+          let hTrans = 0, vTrans = 0, darkN = 0, satSum = 0, pxCount = 0;
+          for (let y = y0; y < y1; y++) {
+            const rowOff = y * sw;
+            for (let x = x0; x < x1; x++) {
+              const idx = rowOff + x;
+              const isD = lum[idx] < thresh && sat[idx] < 72;
+              if (isD) darkN++;
+              satSum += sat[idx];
+              pxCount++;
+              if (x > x0) {
+                const prev = idx - 1;
+                const pD = lum[prev] < thresh && sat[prev] < 72;
+                if (isD !== pD && sat[idx] < 80 && sat[prev] < 80) hTrans++;
+              }
+              if (y > y0) {
+                const up = idx - sw;
+                const uD = lum[up] < thresh && sat[up] < 72;
+                if (isD !== uD && sat[idx] < 80 && sat[up] < 80) vTrans++;
+              }
+            }
+          }
+          if (!pxCount) continue;
+          const darkRatio = darkN / pxCount;
+          const avgSat = satSum / pxCount;
+          const bwC = y1 - y0, bxC = x1 - x0;
+          const minT = Math.max(3, Math.round(Math.min(bxC, bwC) * 0.45));
+          if (avgSat < 62 && darkRatio >= 0.12 && darkRatio <= 0.88 && hTrans >= minT && vTrans >= minT) {
+            active[gy * gw + gx] = 1;
+          }
+        }
+      }
+
+      // Close 1-cell gaps (e.g., center PhonePe / GPay / Paytm logo circle)
+      const closed = new Uint8Array(active);
+      for (let gy = 1; gy < gh - 1; gy++) {
+        for (let gx = 1; gx < gw - 1; gx++) {
+          if (active[gy * gw + gx]) continue;
+          let nbr = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if ((dx || dy) && active[(gy + dy) * gw + (gx + dx)]) nbr++;
+            }
+          }
+          if (nbr >= 5) closed[gy * gw + gx] = 1;
+        }
+      }
+
+      // Largest connected component via BFS
+      const vis = new Uint8Array(gw * gh);
+      let best = null;
+      for (let i = 0; i < gw * gh; i++) {
+        if (!closed[i] || vis[i]) continue;
+        const queue = [i];
+        vis[i] = 1;
+        let minX = gw, maxX = -1, minY = gh, maxY = -1, count = 0;
+        for (let q = 0; q < queue.length; q++) {
+          const cur = queue[q];
+          const gx = cur % gw, gy = (cur - gx) / gw;
+          count++;
+          if (gx < minX) minX = gx;
+          if (gx > maxX) maxX = gx;
+          if (gy < minY) minY = gy;
+          if (gy > maxY) maxY = gy;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              const nx = gx + dx, ny = gy + dy;
+              if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
+              const ni = ny * gw + nx;
+              if (closed[ni] && !vis[ni]) { vis[ni] = 1; queue.push(ni); }
+            }
+          }
+        }
+        const bw = maxX - minX + 1, bh = maxY - minY + 1;
+        const aspect = Math.max(bw, bh) / Math.max(1, Math.min(bw, bh));
+        const score = count * (aspect < 1.75 ? 1.5 : aspect < 2.3 ? 0.9 : 0.45);
+        if (!best || score > best.score) best = { minX, maxX, minY, maxY, count, score };
+      }
+
+      if (!best || best.count < 6) {
+        // Safe centered square fallback
+        const side = Math.min(rw, rh);
+        return { zoom: 1, offX: 0, offY: 0, found: false, method: "center", side };
+      }
+
+      const x0 = (best.minX * cell) / scale;
+      const y0 = (best.minY * cell) / scale;
+      const x1 = Math.min(rw, ((best.maxX + 1) * cell) / scale);
+      const y1 = Math.min(rh, ((best.maxY + 1) * cell) / scale);
+      const bw = x1 - x0, bh = y1 - y0;
+      const side = Math.max(bw, bh) * 1.18; // +9% quiet zone border each side
+      const cx = (x0 + x1) / 2;
+      const cy = (y0 + y1) / 2;
+      return {
+        zoom: qrClamp(Math.max(rw, rh) / Math.max(40, side), 1, 6),
+        offX: qrClamp((cx - rw / 2) / rw, -0.5, 0.5),
+        offY: qrClamp((cy - rh / 2) / rh, -0.5, 0.5),
+        found: true,
+        method: "smart",
+        side
+      };
+    };
+
+    const detectQrWithGemini = async (rotCanvas) => {
+      const key = getGeminiKey();
+      if (!key) return null;
+      const rw = rotCanvas.width, rh = rotCanvas.height;
+      const maxD = 640;
+      const sc = Math.min(1, maxD / Math.max(rw, rh));
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.max(64, Math.round(rw * sc));
+      tmp.height = Math.max(64, Math.round(rh * sc));
+      const ctx = tmp.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, tmp.width, tmp.height);
+      ctx.drawImage(rotCanvas, 0, 0, tmp.width, tmp.height);
+      const b64 = tmp.toDataURL("image/jpeg", 0.85).split(",")[1];
+      if (!b64) return null;
+
+      const cached = getGeminiModel();
+      const models = [cached, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const prompt = 'Locate ONLY the square black-and-white QR code matrix itself (exclude app headers, logos, borders, merchant name, UPI ID text). Return strict JSON only: {"box_2d":[ymin,xmin,ymax,xmax]} using normalized 0 to 1000 coordinates.';
+      let listed = false;
+      const tried = new Set();
+      while (models.length > 0 && tried.size < 3) {
+        const m = models.shift();
+        if (!m || tried.has(m)) continue;
+        tried.add(m);
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: b64 } }, { text: prompt }] }]
+              })
+            }
+          );
+          if (!resp.ok) {
+            if (!listed && [404, 400, 429, 503].includes(resp.status)) {
+              listed = true;
+              try {
+                const dyn = await listGeminiFlashModels(key);
+                for (const d of dyn) if (!tried.has(d) && !models.includes(d)) models.push(d);
+              } catch {}
+            }
+            continue;
+          }
+          const json = await resp.json();
+          const txt = extractGeminiText(json);
+          const match = String(txt || "").match(/\{[\s\S]*\}/);
+          if (!match) continue;
+          const parsed = JSON.parse(match[0]);
+          const box = parsed && Array.isArray(parsed.box_2d) ? parsed.box_2d : null;
+          if (!box || box.length !== 4) continue;
+          const [ymin, xmin, ymax, xmax] = box.map((n) => Number(n));
+          if ([ymin, xmin, ymax, xmax].some((n) => !Number.isFinite(n))) continue;
+          const x0 = (qrClamp(xmin, 0, 1000) / 1000) * rw;
+          const y0 = (qrClamp(ymin, 0, 1000) / 1000) * rh;
+          const x1 = (qrClamp(xmax, 0, 1000) / 1000) * rw;
+          const y1 = (qrClamp(ymax, 0, 1000) / 1000) * rh;
+          const bw = x1 - x0, bh = y1 - y0;
+          if (bw < rw * 0.1 || bh < rh * 0.08) continue;
+          const side = Math.max(bw, bh) * 1.16;
+          const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+          setGeminiModel(m);
+          return {
+            zoom: qrClamp(Math.max(rw, rh) / Math.max(40, side), 1, 6),
+            offX: qrClamp((cx - rw / 2) / rw, -0.5, 0.5),
+            offY: qrClamp((cy - rh / 2) / rh, -0.5, 0.5),
+            found: true,
+            method: `ai:${m}`
+          };
+        } catch {}
+      }
+      return null;
+    };
+
+    const renderAdjustedQrCanvas = (rotCanvas, targetCanvas, opts) => {
+      const { zoom = 1, offX = 0, offY = 0, contrast = 1.15, bwMode = false } = opts || {};
+      const S = targetCanvas.width;
+      const ctx = targetCanvas.getContext("2d");
+      const rw = rotCanvas.width, rh = rotCanvas.height;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, S, S);
+      ctx.imageSmoothingEnabled = !bwMode;
+      ctx.save();
+      const scale = Math.min(S / rw, S / rh) * zoom;
+      ctx.translate(S / 2, S / 2);
+      ctx.scale(scale, scale);
+      ctx.translate(-(rw / 2 + offX * rw), -(rh / 2 + offY * rh));
+      ctx.drawImage(rotCanvas, 0, 0);
+      ctx.restore();
+
+      if (bwMode || Math.abs(contrast - 1) > 0.03) {
+        const imgData = ctx.getImageData(0, 0, S, S);
+        const d = imgData.data;
+        if (bwMode) {
+          // Adaptive Otsu grayscale -> razor-sharp pure black & white QR
+          const hist = new Uint32Array(256);
+          const total = S * S;
+          for (let i = 0; i < d.length; i += 4) {
+            const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+            hist[l]++;
+          }
+          let sum = 0;
+          for (let t = 0; t < 256; t++) sum += t * hist[t];
+          let sumB = 0, wB = 0, maxVar = -1, bestFirst = 135, bestLast = 135;
+          for (let t = 0; t < 256; t++) {
+            wB += hist[t];
+            if (!wB) continue;
+            const wF = total - wB;
+            if (!wF) break;
+            sumB += t * hist[t];
+            const mB = sumB / wB, mF = (sum - sumB) / wF;
+            const v = wB * wF * (mB - mF) * (mB - mF);
+            if (v > maxVar + 1e-6) { maxVar = v; bestFirst = t; bestLast = t; }
+            else if (Math.abs(v - maxVar) <= 1e-6) { bestLast = t; }
+          }
+          const thr = Math.round((bestFirst + bestLast) / 2);
+          // Shift threshold gently by contrast slider (1.0=default, >1 pushes shadows whiter or darker crisp)
+          const adjThr = qrClamp(thr + (contrast - 1.15) * 45, 75, 200);
+          for (let i = 0; i < d.length; i += 4) {
+            const l = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
+            const v = l < adjThr ? 0 : 255;
+            d[i] = v; d[i + 1] = v; d[i + 2] = v; d[i + 3] = 255;
+          }
+        } else {
+          const factor = contrast;
+          for (let i = 0; i < d.length; i += 4) {
+            d[i] = qrClamp(Math.round((d[i] - 128) * factor + 132), 0, 255);
+            d[i + 1] = qrClamp(Math.round((d[i + 1] - 128) * factor + 132), 0, 255);
+            d[i + 2] = qrClamp(Math.round((d[i + 2] - 128) * factor + 132), 0, 255);
+          }
+        }
+        ctx.putImageData(imgData, 0, 0);
+      }
+    };
+
+    function QrAdjustModal({ lang, source, onCancel, onSave }) {
+      const isHi = lang === "hi";
+      const previewRef = useRef(null);
+      const dragRef = useRef(null);
+      const [rotCanvas, setRotCanvas] = useState(null);
+      const [rotation, setRotation] = useState(0);
+      const [zoom, setZoom] = useState(1);
+      const [offX, setOffX] = useState(0);
+      const [offY, setOffY] = useState(0);
+      const [contrast, setContrast] = useState(1.25);
+      const [bwMode, setBwMode] = useState(false);
+      const [aiBusy, setAiBusy] = useState(false);
+      const [saving, setSaving] = useState(false);
+      const [statusMsg, setStatusMsg] = useState("");
+      const [imgObj, setImgObj] = useState(null);
+
+      // Load image cleanly (supports File or dataUrl string)
+      useEffect(() => {
+        if (!source) return;
+        let cancelled = false;
+        let objUrl = "";
+        const img = new Image();
+        img.onload = () => {
+          if (cancelled) return;
+          setImgObj(img);
+          setRotation(0);
+          const rc = makeRotatedQrCanvas(img, 0);
+          setRotCanvas(rc);
+          const det = detectQrCropBox(rc);
+          setZoom(Number(det.zoom.toFixed(2)));
+          setOffX(det.offX);
+          setOffY(det.offY);
+          setContrast(1.25);
+          setStatusMsg(
+            det.found
+              ? (isHi ? "✨ AI ने QR अपने-आप ढूंढकर सेंटर कर दिया!" : "✨ AI auto-detected & centered your QR!")
+              : (isHi ? "उंगली से खींचकर और Zoom से QR सेट करें" : "Drag & use Zoom to fit your QR cleanly")
+          );
+        };
+        img.onerror = () => {
+          if (!cancelled) setStatusMsg(isHi ? "फ़ोटो लोड नहीं हो पाई" : "Could not load image");
+        };
+        if (typeof source === "string") {
+          img.src = source;
+        } else {
+          objUrl = URL.createObjectURL(source);
+          img.src = objUrl;
+        }
+        return () => {
+          cancelled = true;
+          if (objUrl) URL.revokeObjectURL(objUrl);
+        };
+      }, [source]);
+
+      // Rebuild rotated canvas on rotation change
+      useEffect(() => {
+        if (!imgObj) return;
+        const rc = makeRotatedQrCanvas(imgObj, rotation);
+        setRotCanvas(rc);
+      }, [imgObj, rotation]);
+
+      // Live render to crisp 420×420 preview canvas
+      useEffect(() => {
+        if (!rotCanvas || !previewRef.current) return;
+        renderAdjustedQrCanvas(rotCanvas, previewRef.current, { zoom, offX, offY, contrast, bwMode });
+      }, [rotCanvas, zoom, offX, offY, contrast, bwMode]);
+
+      const runAiAutoAdjust = async () => {
+        if (!rotCanvas) return;
+        setAiBusy(true);
+        setStatusMsg(isHi ? "✨ AI QR कोड को ढूंढ और साफ़ कर रहा है..." : "✨ AI is finding & sharpening your QR...");
+        try {
+          let det = null;
+          if (getGeminiKey()) {
+            det = await detectQrWithGemini(rotCanvas);
+          }
+          if (!det) det = detectQrCropBox(rotCanvas);
+          setZoom(Number(det.zoom.toFixed(2)));
+          setOffX(det.offX);
+          setOffY(det.offY);
+          setContrast(1.3);
+          setBwMode(true);
+          setStatusMsg(
+            det.method && det.method.startsWith("ai:")
+              ? (isHi ? "✓ Gemini AI से QR क्रॉप + साफ़ B&W हो गया!" : "✓ Gemini AI cropped & sharpened QR!")
+              : det.found
+              ? (isHi ? "✓ Smart AI ने QR सेंटर + साफ़ B&W कर दिया!" : "✓ Smart AI centered & sharpened QR!")
+              : (isHi ? "सफ़ेद B&W चालू — Zoom/Drag से QR बीच में करें" : "Crisp B&W ON — use Zoom/Drag to center QR")
+          );
+        } finally {
+          setAiBusy(false);
+        }
+      };
+
+      const onPointerDown = (e) => {
+        if (!rotCanvas || !previewRef.current) return;
+        e.currentTarget.setPointerCapture && e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = { x: e.clientX, y: e.clientY, startX: offX, startY: offY };
+      };
+      const onPointerMove = (e) => {
+        if (!dragRef.current || !rotCanvas || !previewRef.current) return;
+        const rect = previewRef.current.getBoundingClientRect();
+        const boxPx = Math.max(100, rect.width);
+        const rw = rotCanvas.width, rh = rotCanvas.height;
+        const scaleAtBox = Math.min(boxPx / rw, boxPx / rh) * zoom;
+        const dx = e.clientX - dragRef.current.x;
+        const dy = e.clientY - dragRef.current.y;
+        setOffX(qrClamp(dragRef.current.startX - dx / (rw * scaleAtBox), -0.5, 0.5));
+        setOffY(qrClamp(dragRef.current.startY - dy / (rh * scaleAtBox), -0.5, 0.5));
+      };
+      const onPointerUp = () => { dragRef.current = null; };
+
+      const handleSave = async () => {
+        if (!rotCanvas) return;
+        setSaving(true);
+        try {
+          const out = document.createElement("canvas");
+          out.width = 800;
+          out.height = 800;
+          renderAdjustedQrCanvas(rotCanvas, out, { zoom, offX, offY, contrast, bwMode });
+          const blob = await new Promise((resolve) => out.toBlob(resolve, "image/png"));
+          if (!blob) throw new Error("Export failed");
+          const pngFile = new File([blob], "payment-qr.png", { type: "image/png" });
+          const dataUrl = out.toDataURL("image/png");
+          await onSave(pngFile, dataUrl);
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      if (!source) return null;
+      return (
+        <div onClick={onCancel} className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-3">
+          <div onClick={(e) => e.stopPropagation()} className="ios-glass-sheet border border-amber-300/40 rounded-[30px] p-4 sm:p-5 w-full max-w-sm max-h-[94dvh] overflow-y-auto space-y-3.5 shadow-2xl">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-extrabold text-amber-300 flex items-center gap-1.5">
+                  <Icon name="qr" size={16} /> {isHi ? "AI QR एडजस्ट और साफ़ करें" : "AI QR Adjust & Sharpen"}
+                </h3>
+                <div className="text-[10px] text-white/60 mt-0.5">{isHi ? "बिल पर एकदम साफ़ और स्कैन होने लायक QR बनेगा" : "Output: razor-sharp 800×800 PNG for Bills & PDF"}</div>
+              </div>
+              <button type="button" onClick={onCancel} className="p-1.5 rounded-full bg-white/10 text-white/80"><Icon name="close" size={16} /></button>
+            </div>
+
+            {statusMsg && (
+              <div className="rounded-xl bg-amber-400/10 border border-amber-300/25 px-3 py-1.5 text-[10.5px] font-semibold text-amber-100 text-center">
+                {statusMsg}
+              </div>
+            )}
+
+            <div className="flex justify-center">
+              <div className="relative w-full max-w-[260px] aspect-square rounded-2xl bg-white p-2 border-2 border-amber-300/60 shadow-xl overflow-hidden select-none">
+                <canvas
+                  ref={previewRef}
+                  width={420}
+                  height={420}
+                  onPointerDown={onPointerDown}
+                  onPointerMove={onPointerMove}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={onPointerUp}
+                  style={{ touchAction: "none", cursor: "grab" }}
+                  className="w-full h-full object-contain rounded-lg block"
+                />
+                <div className="pointer-events-none absolute inset-3 border border-dashed border-sky-500/35 rounded-lg" />
+                <div className="pointer-events-none absolute bottom-1.5 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-900/75 text-amber-200">
+                  {isHi ? "खींचें (Drag)" : "Drag to move"}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              <button type="button" disabled={aiBusy} onClick={runAiAutoAdjust} className="col-span-2 ios-btn-gold py-2 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1 disabled:opacity-60">
+                {aiBusy ? (isHi ? "AI जाँच रहा..." : "Working...") : (isHi ? "✨ AI Auto-Crop" : "✨ AI Auto-Crop")}
+              </button>
+              <button type="button" onClick={() => setBwMode((v) => !v)} className={`py-2 rounded-xl text-[10.5px] font-bold border transition ${bwMode ? "bg-white text-slate-950 border-white" : "ios-btn-glass text-white/90 border-white/15"}`}>
+                {isHi ? "साफ़ B&W" : "Crisp B&W"}
+              </button>
+              <button type="button" onClick={() => setRotation((r) => (r + 90) % 360)} className="ios-btn-glass py-2 rounded-xl text-[10.5px] font-bold text-sky-200">
+                ↻ 90°
+              </button>
+            </div>
+
+            <div className="space-y-2.5 bg-white/5 border border-white/10 rounded-2xl p-3">
+              <div>
+                <div className="flex justify-between text-[10.5px] text-white/75 font-semibold mb-1">
+                  <span>{isHi ? "ज़ूम (Zoom)" : "Zoom"}</span>
+                  <span className="text-amber-300 tnum">{zoom.toFixed(2)}×</span>
+                </div>
+                <input type="range" min="1" max="6" step="0.05" value={zoom} onChange={(e) => setZoom(Number(e.target.value))} className="w-full accent-amber-400" />
+              </div>
+              <div>
+                <div className="flex justify-between text-[10.5px] text-white/75 font-semibold mb-1">
+                  <span>{bwMode ? (isHi ? "काला-सफ़ेद शार्पनेस" : "B&W Threshold") : (isHi ? "कंट्रास्ट (साफ़पन)" : "Contrast")}</span>
+                  <span className="text-amber-300 tnum">{Math.round(contrast * 100)}%</span>
+                </div>
+                <input type="range" min="0.8" max="2.1" step="0.05" value={contrast} onChange={(e) => setContrast(Number(e.target.value))} className="w-full accent-amber-400" />
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setZoom(1); setOffX(0); setOffY(0); setRotation(0); setContrast(1.1); setBwMode(false); }} className="ios-btn-glass px-3.5 py-2.5 rounded-2xl text-[11px] font-bold text-white/75">
+                {isHi ? "रीसेट" : "Reset"}
+              </button>
+              <button type="button" disabled={saving || !rotCanvas} onClick={handleSave} className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs font-extrabold disabled:opacity-50">
+                {saving ? (isHi ? "सेव हो रहा है..." : "Saving...") : (isHi ? "✓ साफ़ QR सेव करें" : "✓ Save Crisp QR")}
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     const PAYMENT_QR_NOTE = "PAYMENT_QR:main";
     const LOCAL_PAYMENT_QR_KEY = "rc_plywood_payment_qr_local";
     const readLocalPaymentQr = () => {
@@ -2197,6 +2730,7 @@
         [files]
       );
       const paymentQrUrl = paymentQrCloud || paymentQrLocal || "";
+      const [qrAdjustSource, setQrAdjustSource] = useState(null);
 
       useEffect(() => {
         if (!cloudUser || !activeShopId || !paymentQrMeta?.id || !window.__RC_CLOUD__) {
@@ -2217,21 +2751,23 @@
         return () => { cancelled = true; };
       }, [cloudUser, activeShopId, paymentQrMeta?.id]);
 
-      const handleUploadPaymentQr = async (file) => {
+      const handleUploadPaymentQr = async (file, readyDataUrl) => {
         if (!file) return;
         const isHi = dataRef.current?.lang === "hi";
-        // 1. Save crisp instant local preview & offline backup
+        // 1. Save crisp instant local preview & offline backup (use lossless PNG directly if provided by QrAdjustModal)
         try {
-          let localUrl = "";
-          if (typeof makeSmallThumbDataUrl === "function") {
-            localUrl = await makeSmallThumbDataUrl(file, 720, 0.92);
-          } else {
-            localUrl = await new Promise((resolve, reject) => {
-              const r = new FileReader();
-              r.onload = () => resolve(String(r.result || ""));
-              r.onerror = reject;
-              r.readAsDataURL(file);
-            });
+          let localUrl = readyDataUrl || "";
+          if (!localUrl) {
+            if (typeof makeSmallThumbDataUrl === "function") {
+              localUrl = await makeSmallThumbDataUrl(file, 800, 0.94);
+            } else {
+              localUrl = await new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = () => resolve(String(r.result || ""));
+                r.onerror = reject;
+                r.readAsDataURL(file);
+              });
+            }
           }
           if (localUrl) {
             writeLocalPaymentQr(localUrl);
@@ -2668,7 +3204,7 @@
             cell.style.lineHeight = "1.2";
           });
           clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
-            const sz = itemCount >= 19 ? "62px" : "72px";
+            const sz = itemCount >= 19 ? "66px" : "76px";
             qrEl.style.width = sz;
             qrEl.style.height = sz;
           });
@@ -2895,7 +3431,7 @@
               <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
                 {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
                 {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
-                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} notify={notify} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
@@ -2941,6 +3477,7 @@
                     paymentQrMeta={paymentQrMeta}
                     onUploadPaymentQr={handleUploadPaymentQr}
                     onRemovePaymentQr={handleRemovePaymentQr}
+                    onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)}
                   />
                 )}
               </div>
@@ -2956,8 +3493,28 @@
             stats={stats}
             openWhatsApp={openWhatsApp}
             onNavigate={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
+            onOpenQrAdjust={() => {
+              if (paymentQrUrl) setQrAdjustSource(paymentQrUrl);
+              else { setTab("settings"); notify(data.lang === "hi" ? "Settings में QR फ़ोटो चुनें — AI अपने-आप एडजस्ट करेगा!" : "Pick a QR photo in Settings — AI will auto-adjust it!"); }
+            }}
             notify={notify}
           />
+
+          {qrAdjustSource && (
+            <QrAdjustModal
+              lang={data.lang || "en"}
+              source={qrAdjustSource}
+              onCancel={() => setQrAdjustSource(null)}
+              onSave={async (pngFile, dataUrl) => {
+                try {
+                  await handleUploadPaymentQr(pngFile, dataUrl);
+                  setQrAdjustSource(null);
+                } catch (err) {
+                  notify(data.lang === "hi" ? `QR सेव नहीं हुआ: ${err?.message || ""}` : `QR save failed: ${err?.message || ""}`);
+                }
+              }}
+            />
+          )}
 
           {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
         </div>
@@ -3433,7 +3990,7 @@
       );
     }
 
-    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, copyText, paymentQrUrl, onOpenPaymentSettings, notify }) {
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, copyText, paymentQrUrl, onOpenPaymentSettings, onOpenQrAdjust, notify }) {
       const [q, setQ] = useState("");
       const activeBill = data.bills.find((b) => b.id === selectedBillId);
       const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
@@ -3528,15 +4085,20 @@
                 <div className="flex items-start gap-3">
                   {paymentQrUrl && (
                     <div className="shrink-0 text-center">
-                      <div data-qr-box="1" className="w-[84px] h-[84px] bg-white border border-slate-300 rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-sm">
+                      <div data-qr-box="1" className="w-[96px] h-[96px] bg-white border border-slate-300 rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-sm">
                         <img src={paymentQrUrl} alt="Payment QR" className="w-full h-full object-contain" />
                       </div>
                       <div className="text-[8px] font-black uppercase tracking-wider text-[#0b4f8a] mt-0.5">{t.scanAndPay}</div>
                     </div>
                   )}
                   <div className="text-[11px] space-y-0.5 leading-snug min-w-0">
-                    <div className="flex items-center gap-2 mb-1">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
                       <span className="font-black text-[#0b4f8a] uppercase tracking-wider">PAYMENT INFO</span>
+                      {paymentQrUrl && onOpenQrAdjust ? (
+                        <button type="button" onClick={() => onOpenQrAdjust(paymentQrUrl)} className="no-print px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-[#072852] border border-amber-400/70 text-[9px] font-bold">
+                          {data.lang === "hi" ? "✨ AI एडजस्ट" : "✨ AI Adjust"}
+                        </button>
+                      ) : null}
                       {onOpenPaymentSettings && (
                         <button type="button" onClick={onOpenPaymentSettings} className="no-print px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#0b4f8a] border border-slate-300 text-[9px] font-bold">
                           {paymentQrUrl ? t.changeQr : `+ ${t.uploadQr}`}
@@ -4078,7 +4640,7 @@
       );
     }
 
-    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData, paymentQrUrl, paymentQrMeta, onUploadPaymentQr, onRemovePaymentQr }) {
+    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData, paymentQrUrl, paymentQrMeta, onUploadPaymentQr, onRemovePaymentQr, onOpenQrAdjust }) {
       const [s, setS] = useState(data.settings);
       const [partnerInput, setPartnerInput] = useState("");
       const [qrUploading, setQrUploading] = useState(false);
@@ -4092,7 +4654,12 @@
       const handleQrFileChange = async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
-        if (!file || !onUploadPaymentQr) return;
+        if (!file) return;
+        if (onOpenQrAdjust) {
+          onOpenQrAdjust(file);
+          return;
+        }
+        if (!onUploadPaymentQr) return;
         setQrUploading(true);
         try {
           await onUploadPaymentQr(file);
@@ -4334,7 +4901,16 @@
                   )}
 
                   <div className="flex-1 min-w-[160px] flex flex-wrap gap-2">
-                    <label className={`ios-btn-gold px-3.5 py-2 rounded-full text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${qrUploading ? "opacity-60 pointer-events-none" : ""}`}>
+                    {paymentQrUrl && onOpenQrAdjust && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenQrAdjust(paymentQrUrl)}
+                        className="ios-btn-gold px-3.5 py-2 rounded-full text-[11px] font-extrabold inline-flex items-center gap-1"
+                      >
+                        {isHiS ? "✨ AI एडजस्ट" : "✨ AI Adjust"}
+                      </button>
+                    )}
+                    <label className={`${paymentQrUrl ? "ios-btn-glass text-amber-100 font-bold" : "ios-btn-gold"} px-3.5 py-2 rounded-full text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${qrUploading ? "opacity-60 pointer-events-none" : ""}`}>
                       <Icon name="image" size={13} />
                       {qrUploading ? (isHiS ? "अपलोड..." : "Uploading...") : (paymentQrUrl ? t.changeQr : t.uploadQr)}
                       <input type="file" accept="image/*" onChange={handleQrFileChange} className="hidden" />
@@ -4378,7 +4954,14 @@
                     <img src={paymentQrUrl} alt="Payment QR Fullscreen" className="w-full aspect-square object-contain mx-auto" />
                   </div>
                   {s.upiId && <div className="text-xs font-bold text-white/90 break-all">UPI: {s.upiId}</div>}
-                  <div className="text-[11px] text-amber-200/80 font-semibold">{t.scanAndPay}</div>
+                  <div className="flex items-center justify-center gap-2">
+                    <div className="text-[11px] text-amber-200/80 font-semibold">{t.scanAndPay}</div>
+                    {onOpenQrAdjust && (
+                      <button type="button" onClick={() => { setQrZoom(false); onOpenQrAdjust(paymentQrUrl); }} className="ios-btn-gold px-3 py-1 rounded-full text-[10px] font-extrabold">
+                        {isHiS ? "✨ AI एडजस्ट" : "✨ AI Adjust"}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -5391,6 +5974,16 @@
         };
       }
 
+      // 6b. Payment QR Code Adjust / Crop / Clean
+      if (/\bqr\b|क्यूआर|स्कैनर|qr\s*(code|adjust|crop|saaf|fix|kharab|image|photo)/i.test(ql)) {
+        return {
+          text: isHi
+            ? "📲 पेमेंट QR कोड को साफ़ और सही स्क्वेयर में सेट करने के लिए:\n• नीचे '✨ QR एडजस्ट करें' दबाएँ\n• फिर '✨ AI Auto-Crop' या Zoom/Drag से QR सेट करें और 'साफ़ B&W' ऑन करके Save करें — बिल और PDF पर एकदम क्रिस्प दिखेगा!"
+            : "📲 To make your Payment QR sharp, square & scannable on Bills/PDF:\n• Tap '✨ Adjust QR Code' below\n• Hit '✨ AI Auto-Crop' (or drag/zoom + turn on 'Crisp B&W') and tap 'Save Crisp QR'!",
+          action: { label: isHi ? "✨ QR एडजस्ट करें" : "✨ Adjust QR Code", qrAdjust: true }
+        };
+      }
+
       // 7. Scan / AI help
       if (/scan|photo|ocr|स्कैन|फ़ोटो|पर्ची|handwrit|api|key/.test(ql)) {
         return {
@@ -5443,7 +6036,8 @@
         "Use ₹ for currency. You have the shop's live summary JSON below — answer accurately using these exact numbers.",
         "If asked to draft a WhatsApp message, give clean ready-to-copy text.",
         "If asked to draft or send a WhatsApp reminder/message to a customer or phone number, ALSO append on the very last line: [WA_ACTION:{\"name\":\"CustomerName\",\"phone\":\"10digitOrEmpty\",\"message\":\"exact message to send\"}].",
-        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Stock tab stores ply/item photos + rates + full editing; Settings has Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF & WhatsApp share.",
+        "If asked to adjust, crop, sharpen, or fix the Payment QR code image, ALSO append [QR_ACTION] on the very last line.",
+        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Stock tab stores ply/item photos + rates + full editing; Settings has Payment QR Code with AI Auto-Crop/Sharpen, shop Email, Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF, Email & WhatsApp share.",
         "Live shop data JSON: " + JSON.stringify(snap)
       ].join("\n");
 
@@ -5485,8 +6079,13 @@
           const rawReply = extractGeminiText(json);
           if (!rawReply) throw new Error("Empty AI reply");
           let whatsapp = null;
+          let qrAction = null;
           let cleanReply = rawReply;
-          const waMatch = rawReply.match(/\[WA_ACTION:(\{[\s\S]*?\})\]/);
+          if (/\[QR_ACTION\]/i.test(cleanReply)) {
+            qrAction = { label: isHi ? "✨ QR एडजस्ट करें" : "✨ Adjust QR Code", qrAdjust: true };
+            cleanReply = cleanReply.replace(/\[QR_ACTION\]/gi, "").trim();
+          }
+          const waMatch = cleanReply.match(/\[WA_ACTION:(\{[\s\S]*?\})\]/);
           if (waMatch) {
             try {
               const parsedWa = JSON.parse(waMatch[1]);
@@ -5498,10 +6097,10 @@
                 };
               }
             } catch {}
-            cleanReply = rawReply.replace(waMatch[0], "").trim();
+            cleanReply = cleanReply.replace(waMatch[0], "").trim();
           }
           setGeminiModel(model);
-          return { text: cleanReply || rawReply, whatsapp, model };
+          return { text: cleanReply || rawReply, whatsapp, action: qrAction, model };
         } catch (err) {
           clearTimeout(timer);
           lastErr = err;
@@ -5519,7 +6118,7 @@
       throw lastErr || new Error("AI unavailable");
     };
 
-    function AiHelperAgent({ lang, data, files, stats, openWhatsApp, onNavigate, notify }) {
+    function AiHelperAgent({ lang, data, files, stats, openWhatsApp, onNavigate, onOpenQrAdjust, notify }) {
       const isHi = lang === "hi";
       const [open, setOpen] = useState(false);
       const [busy, setBusy] = useState(false);
@@ -5636,7 +6235,7 @@
             const ai = await runGeminiChatAssistant(messages, text, data, files, stats, isHi);
             if (ai?.text) {
               const localHint = runLocalShopAssistant(text, data, files, stats, isHi);
-              pushAssistantReply({ text: ai.text, badge: "AI", whatsapp: ai.whatsapp || localHint?.whatsapp || null, action: localHint?.action }, fromVoice);
+              pushAssistantReply({ text: ai.text, badge: "AI", whatsapp: ai.whatsapp || localHint?.whatsapp || null, action: ai.action || localHint?.action }, fromVoice);
               setBusy(false);
               return;
             }
@@ -5894,7 +6493,17 @@
                                 {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
                               </button>
                               {m.action && (
-                                <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-200 underline underline-offset-2 font-bold">{m.action.label}</button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpen(false);
+                                    if (m.action.qrAdjust && onOpenQrAdjust) onOpenQrAdjust();
+                                    else if (m.action.tab) onNavigate(m.action.tab);
+                                  }}
+                                  className="text-[10px] text-amber-200 underline underline-offset-2 font-bold"
+                                >
+                                  {m.action.label}
+                                </button>
                               )}
                             </div>
                           </div>
