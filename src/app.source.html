@@ -1180,7 +1180,9 @@
         fileDoc: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></>,
         mic: <><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></>,
         volume: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></>,
-        volumeOff: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></>
+        volumeOff: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></>,
+        mail: <><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22 6 12 13 2 6"/></>,
+        qr: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M18 14h3"/><path d="M14 18v3"/></>
       };
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -1205,12 +1207,14 @@
         lengthFt: "Length (ft)", widthFt: "Width (ft)", qty: "Qty", rate: "Rate (₹)", buyRate: "Buy Rate (₹)",
         subtotal: "Sub Total", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
         paidNow: "Paid Now", balanceDue: "Balance Due", saveBill: "Save & Generate Bill", updateBill: "Update Bill",
-        editBill: "Edit", duplicateBill: "Duplicate", downloadPdf: "PDF", printBill: "Print", sharePhotoWA: "Photo (WA)", shareWA: "Text (WA)", copyMsg: "Copy", copied: "Copied!", delete: "Delete",
+        editBill: "Edit", duplicateBill: "Duplicate", downloadPdf: "PDF", printBill: "Print", sharePhotoWA: "Photo (WA)", shareWA: "Text (WA)", shareEmail: "Email", copyMsg: "Copy", copied: "Copied!", delete: "Delete",
         paid: "PAID", addCustomer: "Add Customer", receivePayment: "Receive",
         openingBal: "Opening Udhaar (₹)", sendReminder: "Reminder", addStock: "Add Stock", category: "Category",
         swatch: "Wood Finish", qtyInStock: "Stock Qty", minAlert: "Low Alert At", shopDetails: "Shop Details",
         bankDetails: "Bank & Online Payment Info", bankName: "Bank Name", accountNo: "Account Number", ifscCode: "IFSC Code", upiId: "UPI ID (e.g. name@upi)", payPhone: "Payment Phone Number",
-        shopName: "Shop Name", ownerName: "Owner Name", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
+        paymentQr: "Payment QR Code (Photo)", paymentQrHint: "Upload your PhonePe / GPay / Paytm / Bank QR photo. It appears on Bills & 1-Page GST PDF and syncs to both phones.",
+        uploadQr: "Upload QR Photo", changeQr: "Change QR", removeQr: "Remove QR", scanAndPay: "Scan & Pay",
+        shopName: "Shop Name", ownerName: "Owner Name", email: "Email (Optional)", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
         cloudTitle: "Google Cloud Storage (Free)", cloudDesc: "Keep your bills, khata, stock & expenses safely synced across devices with Google Cloud Firestore (no billing required). Local storage stays as an instant offline backup.",
         cloudConnect: "Sign in with Google", cloudSignOut: "Sign Out", cloudConnected: "Cloud Synced", cloudSyncing: "Syncing...", cloudOffline: "Local Only", cloudError: "Cloud Error",
         cloudUploadLocal: "Upload Local Data to Cloud", cloudEmptyBanner: "Your Google Cloud storage is empty, but you have local data on this device. Upload it to back up everything safely.",
@@ -1249,12 +1253,14 @@
         lengthFt: "लंबाई (ft)", widthFt: "चौड़ाई (ft)", qty: "मात्रा", rate: "दर (₹)", buyRate: "खरीद दर (₹)",
         subtotal: "उप-योग", gst: "जीएसटी (%)", discount: "छूट (₹)", grandTotal: "कुल राशि",
         paidNow: "जमा किया", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें", updateBill: "बिल अपडेट करें",
-        editBill: "एडिट", duplicateBill: "कॉपी बिल", downloadPdf: "PDF", printBill: "प्रिंट", sharePhotoWA: "फोटो (WA)", shareWA: "टेक्स्ट (WA)", copyMsg: "कॉपी", copied: "कॉपी हो गया!", delete: "हटाएं",
+        editBill: "एडिट", duplicateBill: "कॉपी बिल", downloadPdf: "PDF", printBill: "प्रिंट", sharePhotoWA: "फोटो (WA)", shareWA: "टेक्स्ट (WA)", shareEmail: "ईमेल", copyMsg: "कॉपी", copied: "कॉपी हो गया!", delete: "हटाएं",
         paid: "जमा", addCustomer: "ग्राहक जोड़ें", receivePayment: "जमा लें",
         openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
         swatch: "लकड़ी का रंग", qtyInStock: "मौजूदा स्टॉक", minAlert: "कम स्टॉक अलर्ट", shopDetails: "दुकान की जानकारी",
         bankDetails: "बैंक और ऑनलाइन पेमेंट जानकारी", bankName: "बैंक का नाम", accountNo: "खाता नंबर (Account No.)", ifscCode: "IFSC कोड", upiId: "UPI ID (जैसे name@upi)", payPhone: "पेमेंट फ़ोन नंबर",
-        shopName: "दुकान का नाम", ownerName: "मालिक का नाम", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
+        paymentQr: "पेमेंट QR कोड (फ़ोटो)", paymentQrHint: "अपना PhonePe / GPay / Paytm / बैंक QR फ़ोटो डालें। यह बिल व 1-पेज GST PDF पर दिखेगा और दोनों फ़ोन पर सिंक होगा।",
+        uploadQr: "QR फ़ोटो डालें", changeQr: "QR बदलें", removeQr: "QR हटाएं", scanAndPay: "स्कैन कर पेमेंट करें",
+        shopName: "दुकान का नाम", ownerName: "मालिक का नाम", email: "ईमेल (वैकल्पिक)", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
         cloudTitle: "Google Cloud स्टोरेज (बिल्कुल फ्री)", cloudDesc: "अपने सभी बिल्स, खाता, स्टॉक और खर्च को Google Cloud Firestore में फ्री सुरक्षित रखें (कोई बिलिंग नहीं)। लोकल स्टोरेज भी ऑफ़लाइन बैकअप के रूप में काम करता रहेगा।",
         cloudConnect: "Google से साइन इन करें", cloudSignOut: "साइन आउट", cloudConnected: "क्लाउड से जुड़ा ✓", cloudSyncing: "सिंक हो रहा है...", cloudOffline: "सिर्फ़ लोकल", cloudError: "क्लाउड त्रुटि",
         cloudUploadLocal: "लोकल डेटा क्लाउड पर भेजें", cloudEmptyBanner: "आपके Google Cloud में अभी कोई डेटा नहीं है, लेकिन इस डिवाइस के लोकल स्टोरेज में डेटा मौजूद है। सुरक्षित बैकअप के लिए अभी अपलोड करें।",
@@ -2140,6 +2146,18 @@
       };
     };
 
+    const PAYMENT_QR_NOTE = "PAYMENT_QR:main";
+    const LOCAL_PAYMENT_QR_KEY = "rc_plywood_payment_qr_local";
+    const readLocalPaymentQr = () => {
+      try { return localStorage.getItem(LOCAL_PAYMENT_QR_KEY) || ""; } catch { return ""; }
+    };
+    const writeLocalPaymentQr = (dataUrl) => {
+      try {
+        if (dataUrl) localStorage.setItem(LOCAL_PAYMENT_QR_KEY, dataUrl);
+        else localStorage.removeItem(LOCAL_PAYMENT_QR_KEY);
+      } catch {}
+    };
+
     function App() {
       const [data, setDataState] = useState(() => {
         try {
@@ -2172,6 +2190,99 @@
       });
       const [cloudEmptyWithLocal, setCloudEmptyWithLocal] = useState(false);
       const [files, setFiles] = useState([]);
+      const [paymentQrLocal, setPaymentQrLocal] = useState(() => readLocalPaymentQr());
+      const [paymentQrCloud, setPaymentQrCloud] = useState("");
+      const paymentQrMeta = useMemo(
+        () => (files || []).find((f) => String(f.note || "") === PAYMENT_QR_NOTE) || null,
+        [files]
+      );
+      const paymentQrUrl = paymentQrCloud || paymentQrLocal || "";
+
+      useEffect(() => {
+        if (!cloudUser || !activeShopId || !paymentQrMeta?.id || !window.__RC_CLOUD__) {
+          if (!paymentQrMeta) setPaymentQrCloud("");
+          return;
+        }
+        let cancelled = false;
+        (async () => {
+          try {
+            const url = await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, paymentQrMeta);
+            if (!cancelled && url) {
+              setPaymentQrCloud(url);
+              writeLocalPaymentQr(url);
+              setPaymentQrLocal(url);
+            }
+          } catch {}
+        })();
+        return () => { cancelled = true; };
+      }, [cloudUser, activeShopId, paymentQrMeta?.id]);
+
+      const handleUploadPaymentQr = async (file) => {
+        if (!file) return;
+        const isHi = dataRef.current?.lang === "hi";
+        // 1. Save crisp instant local preview & offline backup
+        try {
+          let localUrl = "";
+          if (typeof makeSmallThumbDataUrl === "function") {
+            localUrl = await makeSmallThumbDataUrl(file, 720, 0.92);
+          } else {
+            localUrl = await new Promise((resolve, reject) => {
+              const r = new FileReader();
+              r.onload = () => resolve(String(r.result || ""));
+              r.onerror = reject;
+              r.readAsDataURL(file);
+            });
+          }
+          if (localUrl) {
+            writeLocalPaymentQr(localUrl);
+            setPaymentQrLocal(localUrl);
+            setPaymentQrCloud(localUrl);
+          }
+        } catch {}
+
+        // 2. Sync to free Firestore /shops/{shopId}/files (category: payment, note: PAYMENT_QR:main)
+        if (cloudUser && activeShopId && window.__RC_CLOUD__) {
+          const oldQrFiles = (files || []).filter((f) => String(f.note || "") === PAYMENT_QR_NOTE);
+          for (const oldF of oldQrFiles) {
+            try { await window.__RC_CLOUD__.deleteShopFile(activeShopId, oldF); } catch {}
+          }
+          const newId = `qr_${Date.now().toString(36).slice(-6)}`;
+          const uploaded = await window.__RC_CLOUD__.uploadShopFile(
+            activeShopId,
+            cloudUser,
+            file,
+            {
+              id: newId,
+              name: "Payment QR Code",
+              category: "payment",
+              note: PAYMENT_QR_NOTE,
+              date: todayStr()
+            }
+          );
+          if (uploaded?.localDataUrl) {
+            setPaymentQrCloud(uploaded.localDataUrl);
+            writeLocalPaymentQr(uploaded.localDataUrl);
+            setPaymentQrLocal(uploaded.localDataUrl);
+          }
+          notify(isHi ? "पेमेंट QR कोड क्लाउड पर सेव ✓" : "Payment QR Code synced to Cloud ✓");
+        } else {
+          notify(isHi ? "पेमेंट QR कोड फ़ोन में सेव ✓" : "Payment QR Code saved offline ✓");
+        }
+      };
+
+      const handleRemovePaymentQr = async () => {
+        const isHi = dataRef.current?.lang === "hi";
+        writeLocalPaymentQr("");
+        setPaymentQrLocal("");
+        setPaymentQrCloud("");
+        if (cloudUser && activeShopId && window.__RC_CLOUD__) {
+          const oldQrFiles = (files || []).filter((f) => String(f.note || "") === PAYMENT_QR_NOTE);
+          for (const oldF of oldQrFiles) {
+            try { await window.__RC_CLOUD__.deleteShopFile(activeShopId, oldF); } catch {}
+          }
+        }
+        notify(isHi ? "पेमेंट QR कोड हटा दिया गया" : "Payment QR Code removed");
+      };
 
       const [tab, setTab] = useState("dashboard");
       const [selectedBillId, setSelectedBillId] = useState(null);
@@ -2513,7 +2624,8 @@
           `*${t.grandTotal}: ${fmtINR(bill.grandTotal)}*`,
           `${t.paidNow}: ${fmtINR(bill.paidAmount)}`,
           bill.balance > 0 ? `*${t.balanceDue}: ${fmtINR(bill.balance)}*` : "Status: PAID",
-          data.settings.upiId ? `UPI: ${data.settings.upiId}` : null
+          data.settings.upiId ? `UPI: ${data.settings.upiId}` : null,
+          data.settings.email ? `Email: ${data.settings.email}` : null
         ].filter(Boolean);
         return lines.join("\n");
       };
@@ -2523,6 +2635,14 @@
         const target = clean.length === 10 ? `91${clean}` : clean;
         const url = target ? `https://wa.me/${target}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
         window.open(url, "_blank", "noopener,noreferrer");
+      };
+
+      const openEmailBill = (bill, message) => {
+        const shop = data.settings.shopName || "R.C. Plywood";
+        const subject = `${shop} — Invoice #${bill.billNo} (${fmtINR(bill.grandTotal)})`;
+        const plainBody = String(message || "").replace(/\*/g, "");
+        const url = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(plainBody)}`;
+        window.location.href = url;
       };
 
       const createA4Clone = (el, itemCount = 0) => {
@@ -2546,6 +2666,11 @@
             cell.style.paddingBottom = itemCount >= 19 ? "2px" : "3px";
             cell.style.fontSize = itemCount >= 19 ? "9.5px" : "10px";
             cell.style.lineHeight = "1.2";
+          });
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            const sz = itemCount >= 19 ? "62px" : "72px";
+            qrEl.style.width = sz;
+            qrEl.style.height = sz;
           });
         }
         document.body.appendChild(clone);
@@ -2770,7 +2895,7 @@
               <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
                 {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
                 {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
-                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
@@ -2812,6 +2937,10 @@
                     onUnlinkPartner={handleUnlinkPartner}
                     onSwitchShop={handleSwitchShop}
                     onResetAllData={handleResetAllData}
+                    paymentQrUrl={paymentQrUrl}
+                    paymentQrMeta={paymentQrMeta}
+                    onUploadPaymentQr={handleUploadPaymentQr}
+                    onRemovePaymentQr={handleRemovePaymentQr}
                   />
                 )}
               </div>
@@ -3304,7 +3433,7 @@
       );
     }
 
-    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, shareBillPhoto, downloadBillPdf, copyText, notify }) {
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, copyText, paymentQrUrl, onOpenPaymentSettings, notify }) {
       const [q, setQ] = useState("");
       const activeBill = data.bills.find((b) => b.id === selectedBillId);
       const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
@@ -3323,6 +3452,7 @@
                 <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-full bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
                 <button onClick={() => downloadBillPdf(activeBill)} className="ios-btn-gold px-4 py-2 rounded-full text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
                 <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
+                <button onClick={() => openEmailBill && openEmailBill(activeBill, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold text-sky-200 flex items-center gap-1.5"><Icon name="mail" size={14} /> {t.shareEmail}</button>
                 <button onClick={() => copyText(msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
                 <button onClick={() => window.print()} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
                 {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs text-emerald-300 font-bold">{t.markPaid}</button>}
@@ -3355,6 +3485,7 @@
               <div className="px-6 py-3 grid sm:grid-cols-2 gap-3 text-[11px] border-b border-slate-200">
                 <div className="space-y-0.5 text-slate-700 leading-snug">
                   {data.settings.phone && <div><span className="font-bold text-[#072852]">Phone:</span> {data.settings.phone}</div>}
+                  {data.settings.email && <div><span className="font-bold text-[#072852]">Email:</span> {data.settings.email}</div>}
                   {data.settings.address && <div><span className="font-bold text-[#072852]">Address:</span> {data.settings.address}</div>}
                 </div>
                 <div className="sm:text-right leading-snug">
@@ -3394,18 +3525,35 @@
               </div>
 
               <div className="px-6 py-3 grid sm:grid-cols-2 gap-4 items-start">
-                <div className="text-[11px] space-y-0.5 leading-snug">
-                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">PAYMENT INFO</div>
-                  {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
-                  {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
-                  {data.settings.ifscCode && <div><span className="font-bold">IFSC:</span> {data.settings.ifscCode}</div>}
-                  {data.settings.payPhone && <div><span className="font-bold">Phone:</span> {data.settings.payPhone}</div>}
-                  {data.settings.upiId && (
-                    <div className="flex items-center gap-2 pt-0.5">
-                      <span><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
-                      <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-bold">Copy</button>
+                <div className="flex items-start gap-3">
+                  {paymentQrUrl && (
+                    <div className="shrink-0 text-center">
+                      <div data-qr-box="1" className="w-[84px] h-[84px] bg-white border border-slate-300 rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-sm">
+                        <img src={paymentQrUrl} alt="Payment QR" className="w-full h-full object-contain" />
+                      </div>
+                      <div className="text-[8px] font-black uppercase tracking-wider text-[#0b4f8a] mt-0.5">{t.scanAndPay}</div>
                     </div>
                   )}
+                  <div className="text-[11px] space-y-0.5 leading-snug min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-black text-[#0b4f8a] uppercase tracking-wider">PAYMENT INFO</span>
+                      {onOpenPaymentSettings && (
+                        <button type="button" onClick={onOpenPaymentSettings} className="no-print px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-[#0b4f8a] border border-slate-300 text-[9px] font-bold">
+                          {paymentQrUrl ? t.changeQr : `+ ${t.uploadQr}`}
+                        </button>
+                      )}
+                    </div>
+                    {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
+                    {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
+                    {data.settings.ifscCode && <div><span className="font-bold">IFSC:</span> {data.settings.ifscCode}</div>}
+                    {data.settings.payPhone && <div><span className="font-bold">Phone:</span> {data.settings.payPhone}</div>}
+                    {data.settings.upiId && (
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <span className="break-all"><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
+                        <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-bold shrink-0">Copy</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div className="space-y-1 text-[11px]">
@@ -3930,15 +4078,30 @@
       );
     }
 
-    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData }) {
+    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData, paymentQrUrl, paymentQrMeta, onUploadPaymentQr, onRemovePaymentQr }) {
       const [s, setS] = useState(data.settings);
       const [partnerInput, setPartnerInput] = useState("");
+      const [qrUploading, setQrUploading] = useState(false);
+      const [qrZoom, setQrZoom] = useState(false);
       const [aiKey, setAiKey] = useState(() => getGeminiKey());
       const [aiShow, setAiShow] = useState(false);
       const [aiTesting, setAiTesting] = useState(false);
       const [aiMsg, setAiMsg] = useState(() => getGeminiKey() ? `✓ Saved (${getGeminiModel() || "auto-detect"})` : "");
       useEffect(() => { setS(data.settings); }, [data.settings]);
       const isHiS = data.lang === "hi";
+      const handleQrFileChange = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file || !onUploadPaymentQr) return;
+        setQrUploading(true);
+        try {
+          await onUploadPaymentQr(file);
+        } catch (err) {
+          notify(isHiS ? `QR अपलोड नहीं हुआ: ${err?.message || ""}` : `QR upload failed: ${err?.message || ""}`);
+        } finally {
+          setQrUploading(false);
+        }
+      };
       const saveAndTestAiKey = async () => {
         const clean = aiKey.trim();
         if (!clean) { setGeminiKey(""); setGeminiModel(""); setAiMsg(""); notify(isHiS ? "AI कुंजी हटाई गई" : "AI key removed"); return; }
@@ -4124,11 +4287,16 @@
               <div><label className="text-xs text-white/65 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               <div><label className="text-xs text-white/65 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div className="sm:col-span-2">
+                <label className="text-xs text-white/65 block mb-1 flex items-center gap-1.5"><Icon name="mail" size={12} className="text-amber-300" /> {t.email}</label>
+                <input type="email" value={s.email || ""} onChange={(e) => setS({ ...s, email: e.target.value })} placeholder="rcplywood@gmail.com" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <div className="text-[10px] text-white/45 mt-1">{isHiS ? "यह ईमेल आपके हर बिल, 1-पेज GST PDF और ईमेल/WhatsApp शेयर में दिखेगा।" : "Shown on your Bills, 1-page GST PDF & Email/WhatsApp shares."}</div>
+              </div>
             </div>
             <div><label className="text-xs text-white/65 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
 
-            <div className="pt-2 border-t border-white/15">
-              <h2 className="font-bold text-sm text-amber-300 mb-3">{t.bankDetails}</h2>
+            <div className="pt-2 border-t border-white/15 space-y-4">
+              <h2 className="font-bold text-sm text-amber-300">{t.bankDetails}</h2>
               <div className="grid sm:grid-cols-2 gap-3">
                 <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
                 <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
@@ -4136,7 +4304,84 @@
                 <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
                 <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               </div>
+
+              <div className="ios-glass-tile border border-amber-300/25 rounded-[22px] p-3.5 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5"><Icon name="qr" size={14} className="text-amber-300" /> {t.paymentQr}</div>
+                    <div className="text-[10.5px] text-white/55 mt-0.5 leading-snug">{t.paymentQrHint}</div>
+                  </div>
+                  <span className={`shrink-0 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${paymentQrUrl ? (paymentQrMeta ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/35" : "bg-amber-400/20 text-amber-200 border-amber-300/35") : "bg-white/10 text-white/55 border-white/15"}`}>
+                    {paymentQrUrl ? (paymentQrMeta ? (isHiS ? "क्लाउड सिंक ✓" : "Cloud ✓") : (isHiS ? "लोकल सेव ✓" : "Saved ✓")) : (isHiS ? "अभी खाली" : "Not Set")}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3">
+                  {paymentQrUrl ? (
+                    <button
+                      type="button"
+                      onClick={() => setQrZoom(true)}
+                      className="w-24 h-24 rounded-2xl bg-white p-1.5 border border-amber-300/40 shadow-lg shrink-0 flex items-center justify-center overflow-hidden hover:scale-105 transition"
+                      title={isHiS ? "बड़ा करके देखें" : "Tap to enlarge QR"}
+                    >
+                      <img src={paymentQrUrl} alt="Payment QR Preview" className="w-full h-full object-contain" />
+                    </button>
+                  ) : (
+                    <div className="w-20 h-20 rounded-2xl bg-white/5 border border-dashed border-amber-300/35 shrink-0 flex flex-col items-center justify-center text-amber-200/50 gap-1">
+                      <Icon name="qr" size={24} />
+                      <span className="text-[8.5px] font-semibold">QR</span>
+                    </div>
+                  )}
+
+                  <div className="flex-1 min-w-[160px] flex flex-wrap gap-2">
+                    <label className={`ios-btn-gold px-3.5 py-2 rounded-full text-[11px] inline-flex items-center gap-1.5 cursor-pointer ${qrUploading ? "opacity-60 pointer-events-none" : ""}`}>
+                      <Icon name="image" size={13} />
+                      {qrUploading ? (isHiS ? "अपलोड..." : "Uploading...") : (paymentQrUrl ? t.changeQr : t.uploadQr)}
+                      <input type="file" accept="image/*" onChange={handleQrFileChange} className="hidden" />
+                    </label>
+                    <label className={`ios-btn-glass px-3 py-2 rounded-full text-[11px] font-bold text-amber-100 inline-flex items-center gap-1.5 cursor-pointer ${qrUploading ? "opacity-60 pointer-events-none" : ""}`}>
+                      <Icon name="camera" size={13} />
+                      {isHiS ? "कैमरा" : "Camera"}
+                      <input type="file" accept="image/*" capture="environment" onChange={handleQrFileChange} className="hidden" />
+                    </label>
+                    {paymentQrUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setQrZoom(true)}
+                        className="ios-btn-glass px-3 py-2 rounded-full text-[11px] font-bold text-sky-200"
+                      >
+                        {isHiS ? "बड़ा देखें" : "Zoom"}
+                      </button>
+                    )}
+                    {paymentQrUrl && onRemovePaymentQr && (
+                      <button
+                        type="button"
+                        onClick={() => { if (confirm(isHiS ? "पेमेंट QR कोड हटाना चाहते हैं?" : "Remove Payment QR Code?")) onRemovePaymentQr(); }}
+                        className="px-3 py-2 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-bold"
+                      >
+                        {t.removeQr}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             </div>
+
+            {qrZoom && paymentQrUrl && (
+              <div onClick={() => setQrZoom(false)} className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+                <div onClick={(e) => e.stopPropagation()} className="ios-glass-sheet rounded-[30px] p-5 w-full max-w-xs text-center space-y-3 border border-amber-300/35">
+                  <div className="flex items-center justify-between">
+                    <div className="text-sm font-extrabold text-amber-300 flex items-center gap-1.5"><Icon name="qr" size={16} /> {s.shopName || "R.C. Plywood"}</div>
+                    <button type="button" onClick={() => setQrZoom(false)} className="p-1 rounded-full bg-white/10"><Icon name="close" size={16} /></button>
+                  </div>
+                  <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-inner">
+                    <img src={paymentQrUrl} alt="Payment QR Fullscreen" className="w-full aspect-square object-contain mx-auto" />
+                  </div>
+                  {s.upiId && <div className="text-xs font-bold text-white/90 break-all">UPI: {s.upiId}</div>}
+                  <div className="text-[11px] text-amber-200/80 font-semibold">{t.scanAndPay}</div>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-3 pt-1">
               <button type="submit" className="ios-btn-gold px-5 py-2.5 rounded-full text-xs">{t.saveSettings}</button>
@@ -4659,7 +4904,11 @@
                         <div className="text-[10px] text-white/60 mt-0.5">{catLabel(f.category)} • {fmtSize(f.size)} • {f.date}</div>
                         {f.note && (
                           <div className="text-[11px] text-amber-200/85 mt-1 truncate">
-                            {String(f.note).startsWith("STOCK_PHOTO:") ? (isHi ? "📦 स्टॉक / रेट फ़ोटो" : "📦 Stock / Rate Photo") : f.note}
+                            {String(f.note).startsWith("STOCK_PHOTO:")
+                              ? (isHi ? "📦 स्टॉक / रेट फ़ोटो" : "📦 Stock / Rate Photo")
+                              : String(f.note).startsWith("PAYMENT_QR:")
+                              ? (isHi ? "📲 पेमेंट QR कोड" : "📲 Payment QR Code")
+                              : f.note}
                           </div>
                         )}
                       </div>
