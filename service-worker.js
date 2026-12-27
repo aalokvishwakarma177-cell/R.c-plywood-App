@@ -1,4 +1,4 @@
-const CACHE_NAME = "rc-plywood-shell-v3";
+const CACHE_NAME = "rc-plywood-shell-v4";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
@@ -21,24 +21,33 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Stale-while-revalidate for instant cold launches on Android TWA
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Never intercept Digital Asset Links or cross-origin Firebase/Auth/OAuth requests
+  // Never intercept assetlinks or cross-origin Firebase/Auth/OAuth API traffic
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/.well-known/") || url.pathname === "/healthz") return;
 
   event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200 && res.type === "basic") {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((cached) => cached || caches.match("/")))
+    caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(req);
+      const networkPromise = fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === "basic") {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => null);
+      if (cached) {
+        event.waitUntil(networkPromise);
+        return cached;
+      }
+      const net = await networkPromise;
+      return net || (await cache.match("/"));
+    })
   );
 });

@@ -23,3 +23,5 @@ firestore.rules
 firebase-blueprint.json
 firebase-applet-config.json
 .firebaserc
+src/
+scripts/

@@ -1,0 +1,3148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#030712" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="R.C. Plywood" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="192x192" href="/icons/icon-192.png" />
+  <title>R.C. Plywood</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <style>
+    :root {
+      --bg-void: #02050f;
+      --gold-ios: #facc15;
+      --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; -webkit-font-smoothing: antialiased; }
+    html, body {
+      margin: 0; padding: 0; min-height: 100vh;
+      background: var(--bg-void); color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* GPU-light ambient navy/gold wallpaper (0% blur repaint cost on Android) */
+    .ios26-wallpaper {
+      position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+      background:
+        radial-gradient(ellipse 65% 45% at 92% 6%, rgba(250, 204, 21, 0.24) 0%, transparent 60%),
+        radial-gradient(ellipse 70% 50% at 10% 10%, rgba(29, 78, 216, 0.42) 0%, transparent 60%),
+        radial-gradient(ellipse 75% 55% at 12% 92%, rgba(56, 189, 248, 0.24) 0%, transparent 60%),
+        radial-gradient(ellipse 65% 50% at 80% 88%, rgba(67, 56, 202, 0.34) 0%, transparent 60%),
+        linear-gradient(160deg, #060d24 0%, #030714 55%, #02040a 100%);
+    }
+    .liquid-blob { display: none; }
+
+    .ios-glass-sheet {
+      position: relative;
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.13) 0%, rgba(12, 22, 48, 0.62) 55%, rgba(255, 255, 255, 0.08) 100%);
+      backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.36), 0 16px 36px -16px rgba(0, 0, 0, 0.68);
+    }
+    .ios-glass-tile {
+      position: relative;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(10, 18, 40, 0.68) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.17);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 10px 24px -12px rgba(0, 0, 0, 0.58);
+      transition: transform 0.2s var(--spring), border-color 0.2s ease;
+    }
+    .cv-item { content-visibility: auto; contain-intrinsic-size: 90px; }
+    .dynamic-island {
+      background: rgba(4, 8, 20, 0.9);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 10px 26px rgba(0, 0, 0, 0.68);
+      transition: transform 0.25s var(--spring), border-color 0.2s ease;
+    }
+
+    .ios26-dock {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(12, 22, 48, 0.84) 100%);
+      backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      box-shadow: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.48), 0 18px 36px -8px rgba(0, 0, 0, 0.8);
+      touch-action: none;
+      user-select: none;
+    }
+    .dock-slider-pill {
+      position: absolute;
+      top: 5px; bottom: 5px;
+      border-radius: 20px;
+      background: linear-gradient(145deg, rgba(253, 224, 71, 0.96) 0%, rgba(234, 179, 8, 0.9) 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.82), 0 6px 16px rgba(234, 179, 8, 0.45);
+      pointer-events: none;
+      transition: transform 0.24s var(--spring), width 0.24s var(--spring);
+    }
+    .dock-slider-pill.dragging { transition: none; }
+    .ios26-pill-active {
+      background: linear-gradient(145deg, rgba(250, 204, 21, 0.96) 0%, rgba(234, 179, 8, 0.88) 100%);
+      color: #050b18;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.78), 0 6px 16px rgba(234, 179, 8, 0.42);
+    }
+
+    .ios-input {
+      background: rgba(5, 10, 26, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.19); color: #ffffff;
+      transition: border-color 0.18s ease, background 0.18s ease;
+    }
+    .ios-input:focus {
+      outline: none; border-color: rgba(250, 204, 21, 0.88);
+      box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.18); background: rgba(5, 10, 26, 0.9);
+    }
+    .ios-btn-gold {
+      background: linear-gradient(145deg, #fde047 0%, #facc15 45%, #ca8a04 100%);
+      color: #050b18; font-weight: 700;
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.76), 0 8px 20px -6px rgba(234, 179, 8, 0.52);
+      transition: transform 0.14s var(--spring);
+    }
+    .ios-btn-gold:active { transform: scale(0.95); }
+    .ios-btn-glass {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.06));
+      border: 1px solid rgba(255, 255, 255, 0.24); color: #ffffff;
+      transition: transform 0.14s var(--spring);
+    }
+    .ios-btn-glass:active { transform: scale(0.95); }
+
+    .swatch-teak { background: repeating-linear-gradient(92deg, #9c6631 0px, #855223 6px, #b07840 12px, #7a491c 18px); }
+    .swatch-walnut { background: repeating-linear-gradient(88deg, #4b3121 0px, #3b2416 7px, #5d3e2b 14px, #2f1b10 21px); }
+    .swatch-oak { background: repeating-linear-gradient(91deg, #c8a271 0px, #b58d5b 6px, #d6b485 13px, #a8804e 19px); }
+    .swatch-mahogany { background: repeating-linear-gradient(89deg, #6e281d 0px, #581e15 8px, #823326 15px, #47160f 22px); }
+    .swatch-pine { background: repeating-linear-gradient(93deg, #dfc395 0px, #d1b07d 7px, #ebd4ad 14px, #c4a16c 20px); }
+    .swatch-birch { background: repeating-linear-gradient(90deg, #e7d9c2 0px, #d8c6aa 6px, #f2e8d7 12px, #cab595 18px); }
+    .swatch-wenge { background: repeating-linear-gradient(87deg, #2b211c 0px, #1e1612 6px, #3a2d26 12px, #140e0c 18px); }
+    .swatch-charcoal { background: repeating-linear-gradient(90deg, #334155 0px, #1e293b 7px, #475569 14px, #0f172a 21px); }
+
+    @keyframes viewSpringIn { 0% { opacity: 0; transform: translateY(10px) scale(0.988); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+    .ios-view-enter { animation: viewSpringIn 0.34s var(--spring) forwards; }
+
+    .inv-top-wave {
+      background: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%);
+      border-bottom-right-radius: 72px;
+    }
+    .inv-bottom-wave {
+      background: linear-gradient(135deg, #072852 0%, #0b4f8a 100%);
+      border-top-left-radius: 96px;
+    }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #printable-bill, #printable-bill * { visibility: visible !important; }
+      #printable-bill {
+        position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
+        background: #ffffff !important; color: #000000 !important; box-shadow: none !important; border: none !important; padding: 0 !important;
+      }
+      .no-print { display: none !important; }
+    }
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.22); border-radius: 99px; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      initializeFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      doc,
+      getDoc,
+      getDocs,
+      setDoc,
+      collection,
+      query,
+      where,
+      onSnapshot,
+      writeBatch,
+      serverTimestamp
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyBSnC02_7NtjDDo_3bALBZ69G2KD6QLCY0",
+      appId: "1:135847830608:web:cf02a7a7853b7e01311d55",
+      authDomain: "lithe-dialect-fskhn.firebaseapp.com",
+      messagingSenderId: "135847830608",
+      projectId: "lithe-dialect-fskhn",
+      projectNumber: "135847830608",
+      storageBucket: "lithe-dialect-fskhn.firebasestorage.app",
+      version: "2",
+      firestoreDatabaseId: "rc-plywood-db"
+    };
+
+    const app = initializeApp(FIREBASE_CONFIG);
+    let db;
+    try {
+      db = initializeFirestore(app, {
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+      }, FIREBASE_CONFIG.firestoreDatabaseId);
+    } catch {
+      db = getFirestore(app, FIREBASE_CONFIG.firestoreDatabaseId);
+    }
+    const auth = getAuth(app);
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+
+    const clampStr = (v, maxLen) => String(v == null ? "" : v).slice(0, maxLen);
+    const nonNegNum = (v) => {
+      const n = Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : 0;
+    };
+    const safeEmail = (v) => {
+      const s = clampStr(v, 320).trim();
+      if (!s) return "";
+      return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(s) ? s : "";
+    };
+    const safeUrl = (v) => {
+      const s = clampStr(v, 500).trim();
+      if (!s) return "";
+      return /^https:\/\/[^\s/]+(\/\S*)?$/.test(s) ? s : "";
+    };
+
+    function handleFirestoreError(error, operationType, path) {
+      const u = auth.currentUser;
+      const errInfo = {
+        error: error instanceof Error ? error.message : String(error),
+        operationType,
+        path,
+        authInfo: {
+          userId: u ? u.uid : null,
+          email: u ? u.email : null,
+          emailVerified: u ? u.emailVerified : null,
+          isAnonymous: u ? u.isAnonymous : null,
+          tenantId: u ? u.tenantId : null,
+          providerInfo: u && u.providerData
+            ? u.providerData.map((p) => ({ providerId: p.providerId, email: p.email }))
+            : []
+        }
+      };
+      console.error("Firestore Error: ", JSON.stringify(errInfo));
+      return new Error(JSON.stringify(errInfo));
+    }
+
+    function sanitizeSettings(uid, data) {
+      const s = (data && data.settings) || {};
+      const lang = data && data.lang === "hi" ? "hi" : "en";
+      const gst = nonNegNum(s.defaultGst == null ? 18 : s.defaultGst);
+      return {
+        ownerId: uid,
+        lang,
+        shopName: clampStr(s.shopName || "R.C. Plywood", 120),
+        ownerName: clampStr(s.ownerName || "", 120),
+        phone: clampStr(s.phone || "", 30),
+        email: safeEmail(s.email || ""),
+        address: clampStr(s.address || "", 400),
+        gstin: clampStr(s.gstin || "", 30),
+        bankName: clampStr(s.bankName || "", 120),
+        accountNo: clampStr(s.accountNo || "", 40),
+        ifscCode: clampStr(s.ifscCode || "", 20),
+        upiId: clampStr(s.upiId || "", 100),
+        payPhone: clampStr(s.payPhone || "", 30),
+        defaultGst: Math.min(100, gst),
+        syncCode: clampStr(s.syncCode || "", 80),
+        workerUrl: safeUrl(s.workerUrl || ""),
+        lastSynced: clampStr(s.lastSynced || "", 80),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeBill(uid, b) {
+      const id = clampStr(b.id || "", 80);
+      const gst = Math.min(100, nonNegNum(b.gstPercent));
+      const billNo = clampStr(b.billNo || "RC-001", 40) || "RC-001";
+      const customerName = clampStr(b.customerName || "Walk-in Customer", 160) || "Walk-in Customer";
+      const items = Array.isArray(b.items) ? b.items.slice(0, 100) : [];
+      return {
+        ownerId: uid,
+        id,
+        billNo,
+        date: clampStr(b.date || "", 20),
+        dueDate: clampStr(b.dueDate || "", 20),
+        customerId: clampStr(b.customerId || "", 80),
+        customerName,
+        customerPhone: clampStr(b.customerPhone || "", 30),
+        customerAddress: clampStr(b.customerAddress || "", 400),
+        items,
+        subtotal: nonNegNum(b.subtotal),
+        totalCost: nonNegNum(b.totalCost),
+        gstPercent: gst,
+        gstAmount: nonNegNum(b.gstAmount),
+        discount: nonNegNum(b.discount),
+        grandTotal: nonNegNum(b.grandTotal),
+        paidAmount: nonNegNum(b.paidAmount),
+        balance: nonNegNum(b.balance),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeCustomer(uid, c) {
+      const id = clampStr(c.id || "", 80);
+      const name = clampStr(c.name || "Customer", 160) || "Customer";
+      const ledger = Array.isArray(c.ledger) ? c.ledger.slice(0, 500) : [];
+      return {
+        ownerId: uid,
+        id,
+        name,
+        phone: clampStr(c.phone || "", 30),
+        balance: nonNegNum(c.balance),
+        ledger,
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeStock(uid, st) {
+      const id = clampStr(st.id || "", 80);
+      const name = clampStr(st.name || "Item", 160) || "Item";
+      const unit = st.unit === "piece" ? "piece" : "sheet";
+      return {
+        ownerId: uid,
+        id,
+        name,
+        category: clampStr(st.category || "Plywood", 60),
+        hsn: clampStr(st.hsn || "", 20),
+        unit,
+        buyRate: nonNegNum(st.buyRate),
+        sellRate: nonNegNum(st.sellRate),
+        qty: nonNegNum(st.qty),
+        minAlert: nonNegNum(st.minAlert),
+        swatch: clampStr(st.swatch || "teak", 40),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    function sanitizeExpense(uid, ex) {
+      const id = clampStr(ex.id || "", 80);
+      const title = clampStr(ex.title || "Expense", 200) || "Expense";
+      return {
+        ownerId: uid,
+        id,
+        date: clampStr(ex.date || "", 20),
+        title,
+        amount: nonNegNum(ex.amount),
+        updatedAt: serverTimestamp()
+      };
+    }
+
+    async function commitOps(ops) {
+      const CHUNK = 400;
+      for (let i = 0; i < ops.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        const slice = ops.slice(i, i + CHUNK);
+        for (const op of slice) {
+          if (op.type === "set") batch.set(op.ref, op.data);
+          else if (op.type === "delete") batch.delete(op.ref);
+        }
+        await batch.commit();
+      }
+    }
+
+    const stableJson = (obj) => {
+      try {
+        return JSON.stringify(obj, (k, v) => (k === "updatedAt" ? undefined : v));
+      } catch {
+        return "";
+      }
+    };
+
+    function getStandaloneUrl() {
+      try {
+        const u = new URL(window.location.href);
+        if (u.hostname === "127.0.0.1") u.hostname = "localhost";
+        return u.toString();
+      } catch {
+        return window.location.href;
+      }
+    }
+
+    async function signInWithGoogle() {
+      try {
+        const standaloneUrl = new URL(window.location.href);
+        if (standaloneUrl.hostname === "127.0.0.1") {
+          standaloneUrl.hostname = "localhost";
+          window.location.replace(standaloneUrl.toString());
+          return null;
+        }
+      } catch {}
+      const res = await signInWithPopup(auth, provider);
+      return res.user;
+    }
+
+    const safeDocId = (rawId) => clampStr(String(rawId || "").trim(), 80).replace(/[\\/]/g, "_").replace(/^\.+$/, "id").replace(/^__(.*)__$/, "id_$1");
+    const normEmail = (raw) => String(raw || "").trim().toLowerCase();
+
+    const remoteState = {
+      settings: false,
+      bills: new Set(),
+      customers: new Set(),
+      stock: new Set(),
+      expenses: new Set()
+    };
+
+    function resetRemoteState() {
+      remoteState.settings = false;
+      remoteState.bills.clear();
+      remoteState.customers.clear();
+      remoteState.stock.clear();
+      remoteState.expenses.clear();
+    }
+
+    const shopDocRef = (shopId) => doc(db, "shops", shopId);
+    const shopSettingsRef = (shopId) => doc(db, "shops", shopId, "settings", "main");
+    const shopColRef = (shopId, colName) => collection(db, "shops", shopId, colName);
+    const shopItemRef = (shopId, colName, id) => doc(db, "shops", shopId, colName, id);
+
+    async function migrateLegacyToShop(uid) {
+      try {
+        const existingSettings = await getDoc(shopSettingsRef(uid));
+        if (existingSettings.exists()) return 0;
+
+        const ops = [];
+        const oldSetSnap = await getDoc(doc(db, "shop_settings", uid));
+        if (oldSetSnap.exists()) {
+          const raw = oldSetSnap.data();
+          const { ownerId, updatedAt, lang, ...restSettings } = raw;
+          ops.push({ type: "set", ref: shopSettingsRef(uid), data: sanitizeSettings(uid, { lang, settings: restSettings }) });
+        }
+
+        const copyCol = async (colName, sanitizeFn) => {
+          const q = query(collection(db, colName), where("ownerId", "==", uid));
+          const snap = await getDocs(q);
+          for (const d of snap.docs) {
+            const id = safeDocId(d.data().id || d.id);
+            if (!id) continue;
+            ops.push({ type: "set", ref: shopItemRef(uid, colName, id), data: sanitizeFn(uid, { ...d.data(), id }) });
+          }
+        };
+
+        await copyCol("bills", sanitizeBill);
+        await copyCol("customers", sanitizeCustomer);
+        await copyCol("stock", sanitizeStock);
+        await copyCol("expenses", sanitizeExpense);
+
+        if (ops.length === 0) return 0;
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        console.warn("Legacy migration skipped:", err?.message || err);
+        return 0;
+      }
+    }
+
+    async function ensureUserShopAndResolve(user, defaultShopName) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      if (!uid || !email) throw new Error("Google account email is required.");
+
+      const userShopRef = doc(db, "user_shops", uid);
+      let userShopData = null;
+      try {
+        const usSnap = await getDoc(userShopRef);
+        if (usSnap.exists()) userShopData = usSnap.data();
+      } catch (err) {
+        throw handleFirestoreError(err, "get", `user_shops/${uid}`);
+      }
+
+      let ownShop = null;
+      try {
+        const osSnap = await getDoc(shopDocRef(uid));
+        if (osSnap.exists()) ownShop = { id: osSnap.id, ...osSnap.data() };
+      } catch (err) {
+        throw handleFirestoreError(err, "get", `shops/${uid}`);
+      }
+
+      let invitedShops = [];
+      try {
+        const invQ = query(collection(db, "shops"), where("partnerEmail", "==", email));
+        const invSnap = await getDocs(invQ);
+        invitedShops = invSnap.docs
+          .filter((d) => d.id !== uid)
+          .map((d) => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        console.warn("Invite lookup warning:", err?.message || err);
+      }
+
+      let activeShopId = userShopData?.activeShopId || "";
+      const validInviteIds = new Set(invitedShops.map((s) => s.id));
+      if (activeShopId && activeShopId !== uid && !validInviteIds.has(activeShopId)) {
+        activeShopId = "";
+      }
+      if (!activeShopId) {
+        if (!ownShop && invitedShops.length > 0) {
+          activeShopId = invitedShops[0].id;
+        } else {
+          activeShopId = uid;
+        }
+      }
+
+      if (!ownShop && activeShopId === uid) {
+        const shopPayload = {
+          ownerId: uid,
+          shopName: clampStr(defaultShopName || "R.C. Plywood", 120) || "R.C. Plywood",
+          ownerEmail: email,
+          partnerEmail: "",
+          updatedAt: serverTimestamp()
+        };
+        try {
+          await setDoc(shopDocRef(uid), shopPayload);
+          ownShop = { id: uid, ownerId: uid, shopName: shopPayload.shopName, ownerEmail: email, partnerEmail: "" };
+        } catch (err) {
+          throw handleFirestoreError(err, "create", `shops/${uid}`);
+        }
+      }
+
+      if (!userShopData || userShopData.activeShopId !== activeShopId) {
+        try {
+          await setDoc(userShopRef, {
+            ownerId: uid,
+            email,
+            activeShopId,
+            updatedAt: serverTimestamp()
+          });
+        } catch (err) {
+          throw handleFirestoreError(err, "write", `user_shops/${uid}`);
+        }
+      }
+
+      if (activeShopId === uid) {
+        await migrateLegacyToShop(uid);
+      }
+
+      const activeShop = activeShopId === uid
+        ? ownShop
+        : invitedShops.find((s) => s.id === activeShopId) || null;
+
+      return { activeShopId, ownShop, invitedShops, activeShop };
+    }
+
+    function subscribeShopMeta(user, onMeta, onError) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      let ownShop = null;
+      let invitedShops = [];
+      const emit = () => onMeta({ ownShop, invitedShops });
+
+      const unsubs = [];
+      unsubs.push(
+        onSnapshot(
+          shopDocRef(uid),
+          (snap) => {
+            ownShop = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+            emit();
+          },
+          (err) => onError && onError(handleFirestoreError(err, "get", `shops/${uid}`))
+        )
+      );
+
+      if (email) {
+        const invQ = query(collection(db, "shops"), where("partnerEmail", "==", email));
+        unsubs.push(
+          onSnapshot(
+            invQ,
+            (snap) => {
+              invitedShops = snap.docs
+                .filter((d) => d.id !== uid)
+                .map((d) => ({ id: d.id, ...d.data() }));
+              emit();
+            },
+            (err) => onError && onError(handleFirestoreError(err, "list", "shops"))
+          )
+        );
+      }
+
+      return () => unsubs.forEach((u) => { try { u(); } catch {} });
+    }
+
+    async function setPartnerEmail(user, shopName, partnerEmailRaw) {
+      const uid = user.uid;
+      const ownerEmail = normEmail(user.email);
+      const partnerEmail = normEmail(partnerEmailRaw);
+      if (partnerEmail) {
+        if (!safeEmail(partnerEmail)) {
+          throw new Error("Please enter a valid Gmail / email address.");
+        }
+        if (partnerEmail === ownerEmail) {
+          throw new Error("2nd Google ID must be different from your own Google ID.");
+        }
+      }
+      const ref = shopDocRef(uid);
+      const snap = await getDoc(ref);
+      const payload = {
+        ownerId: uid,
+        shopName: clampStr((snap.exists() && snap.data().shopName) || shopName || "R.C. Plywood", 120) || "R.C. Plywood",
+        ownerEmail: (snap.exists() && snap.data().ownerEmail) || ownerEmail,
+        partnerEmail,
+        updatedAt: serverTimestamp()
+      };
+      try {
+        await setDoc(ref, payload);
+        return { id: uid, ownerId: uid, shopName: payload.shopName, ownerEmail: payload.ownerEmail, partnerEmail };
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `shops/${uid}`);
+      }
+    }
+
+    async function switchActiveShop(user, targetShopId, defaultShopName) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      if (targetShopId === uid) {
+        const osSnap = await getDoc(shopDocRef(uid));
+        if (!osSnap.exists()) {
+          await setDoc(shopDocRef(uid), {
+            ownerId: uid,
+            shopName: clampStr(defaultShopName || "R.C. Plywood", 120) || "R.C. Plywood",
+            ownerEmail: email,
+            partnerEmail: "",
+            updatedAt: serverTimestamp()
+          });
+        }
+      }
+      try {
+        await setDoc(doc(db, "user_shops", uid), {
+          ownerId: uid,
+          email,
+          activeShopId: targetShopId,
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `user_shops/${uid}`);
+      }
+    }
+
+    function subscribeShopData(shopId, handlers) {
+      resetRemoteState();
+      const unsubs = [];
+      const errCb = (op, path) => (err) => {
+        const wrapped = handleFirestoreError(err, op, path);
+        handlers.onError && handlers.onError(wrapped);
+      };
+
+      unsubs.push(
+        onSnapshot(
+          shopSettingsRef(shopId),
+          (snap) => {
+            remoteState.settings = snap.exists();
+            if (snap.exists()) {
+              const raw = snap.data();
+              const { ownerId, updatedAt, lang, ...restSettings } = raw;
+              handlers.onSettings && handlers.onSettings({ lang: lang === "hi" ? "hi" : "en", settings: restSettings, exists: true });
+            } else {
+              handlers.onSettings && handlers.onSettings({ exists: false });
+            }
+          },
+          errCb("get", `shops/${shopId}/settings/main`)
+        )
+      );
+
+      const bindList = (colName, cb) => {
+        unsubs.push(
+          onSnapshot(
+            shopColRef(shopId, colName),
+            (snap) => {
+              const nextIds = new Set();
+              const rows = snap.docs.map((d) => {
+                const { ownerId, updatedAt, ...rest } = d.data();
+                const id = rest.id || d.id;
+                nextIds.add(String(d.id));
+                return { ...rest, id };
+              });
+              remoteState[colName] = nextIds;
+              cb(rows);
+            },
+            errCb("list", `shops/${shopId}/${colName}`)
+          )
+        );
+      };
+
+      bindList("bills", (rows) => handlers.onBills && handlers.onBills(rows));
+      bindList("customers", (rows) => handlers.onCustomers && handlers.onCustomers(rows));
+      bindList("stock", (rows) => handlers.onStock && handlers.onStock(rows));
+      bindList("expenses", (rows) => handlers.onExpenses && handlers.onExpenses(rows));
+
+      return () => {
+        resetRemoteState();
+        unsubs.forEach((u) => {
+          try { u(); } catch {}
+        });
+      };
+    }
+
+    async function syncDiff(shopId, prevData, nextData) {
+      if (!shopId || !nextData) return 0;
+      const ops = [];
+      const prevSettingsSig = stableJson({ lang: prevData?.lang, settings: prevData?.settings });
+      const nextSettingsSig = stableJson({ lang: nextData?.lang, settings: nextData?.settings });
+      if (prevSettingsSig !== nextSettingsSig) {
+        ops.push({ type: "set", ref: shopSettingsRef(shopId), data: sanitizeSettings(shopId, nextData) });
+      }
+
+      const diffCol = (colName, prevArr, nextArr, sanitizeFn) => {
+        const pMap = new Map((prevArr || []).filter((x) => x && x.id).map((x) => [safeDocId(x.id), x]));
+        const nMap = new Map((nextArr || []).filter((x) => x && x.id).map((x) => [safeDocId(x.id), x]));
+        for (const [id, item] of nMap.entries()) {
+          if (!id) continue;
+          const old = pMap.get(id);
+          if (!old || stableJson(old) !== stableJson(item)) {
+            ops.push({ type: "set", ref: shopItemRef(shopId, colName, id), data: sanitizeFn(shopId, { ...item, id }) });
+          }
+        }
+        for (const id of pMap.keys()) {
+          if (id && !nMap.has(id) && remoteState[colName].has(id)) {
+            ops.push({ type: "delete", ref: shopItemRef(shopId, colName, id) });
+          }
+        }
+      };
+
+      diffCol("bills", prevData?.bills, nextData?.bills, sanitizeBill);
+      diffCol("customers", prevData?.customers, nextData?.customers, sanitizeCustomer);
+      diffCol("stock", prevData?.stock, nextData?.stock, sanitizeStock);
+      diffCol("expenses", prevData?.expenses, nextData?.expenses, sanitizeExpense);
+
+      if (ops.length === 0) return 0;
+      try {
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `shops/${shopId}`);
+      }
+    }
+
+    async function uploadAllLocal(shopId, localData) {
+      if (!shopId || !localData) return 0;
+      const ops = [
+        { type: "set", ref: shopSettingsRef(shopId), data: sanitizeSettings(shopId, localData) }
+      ];
+      for (const b of (localData.bills || []).filter((x) => x && x.id)) {
+        const id = safeDocId(b.id);
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "bills", id), data: sanitizeBill(shopId, { ...b, id }) });
+      }
+      for (const c of (localData.customers || []).filter((x) => x && x.id)) {
+        const id = safeDocId(c.id);
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "customers", id), data: sanitizeCustomer(shopId, { ...c, id }) });
+      }
+      for (const st of (localData.stock || []).filter((x) => x && x.id)) {
+        const id = safeDocId(st.id);
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "stock", id), data: sanitizeStock(shopId, { ...st, id }) });
+      }
+      for (const ex of (localData.expenses || []).filter((x) => x && x.id)) {
+        const id = safeDocId(ex.id);
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "expenses", id), data: sanitizeExpense(shopId, { ...ex, id }) });
+      }
+      try {
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `shops/${shopId}`);
+      }
+    }
+
+    async function clearAllCloud(shopId) {
+      if (!shopId) return;
+      const ops = [];
+      if (remoteState.settings) {
+        ops.push({ type: "delete", ref: shopSettingsRef(shopId) });
+      }
+      for (const colName of ["bills", "customers", "stock", "expenses"]) {
+        for (const id of remoteState[colName]) {
+          ops.push({ type: "delete", ref: shopItemRef(shopId, colName, id) });
+        }
+      }
+      if (ops.length === 0) return;
+      try {
+        await commitOps(ops);
+      } catch (err) {
+        throw handleFirestoreError(err, "delete", `shops/${shopId}`);
+      }
+    }
+
+    // ---- Free Cloud Files & Documents Store (chunked inside Firestore, max ~4.5MB/file) ----
+    const FILE_CHUNK_CHARS = 600000;
+    const FILE_MAX_CHUNKS = 10;
+    const fileDataCache = new Map();
+
+    const shopFilesCol = (shopId) => collection(db, "shops", shopId, "files");
+    const shopFileDoc = (shopId, fileId) => doc(db, "shops", shopId, "files", fileId);
+    const shopFileChunkDoc = (shopId, fileId, idx) => doc(db, "shops", shopId, "files", fileId, "chunks", String(idx));
+
+    function subscribeShopFiles(shopId, onFiles, onError) {
+      return onSnapshot(
+        shopFilesCol(shopId),
+        (snap) => {
+          const rows = snap.docs
+            .map((d) => {
+              const { ownerId, updatedAt, ...rest } = d.data();
+              return { ...rest, id: rest.id || d.id };
+            })
+            .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id || "").localeCompare(String(a.id || "")));
+          onFiles(rows);
+        },
+        (err) => onError && onError(handleFirestoreError(err, "list", `shops/${shopId}/files`))
+      );
+    }
+
+    function readBlobAsBase64(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || "");
+          const comma = res.indexOf(",");
+          resolve(comma >= 0 ? res.slice(comma + 1) : res);
+        };
+        reader.onerror = () => reject(new Error("Could not read file."));
+        reader.readAsDataURL(blob);
+      });
+    }
+
+    async function compressImageIfNeeded(file) {
+      const mime = String(file.type || "");
+      if (!mime.startsWith("image/") || mime === "image/gif" || file.size <= 220000) {
+        return { blob: file, mimeType: mime || "application/octet-stream", name: file.name || "file" };
+      }
+      return new Promise((resolve) => {
+        const img = new Image();
+        const objUrl = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          try {
+            const maxDim = 1400;
+            let w = img.naturalWidth || img.width;
+            let h = img.naturalHeight || img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const c = document.createElement("canvas");
+            c.width = w; c.height = h;
+            const ctx = c.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            c.toBlob((out) => {
+              if (out && out.size < file.size) {
+                const nextName = String(file.name || "photo").replace(/\.[^.]+$/, "") + ".jpg";
+                resolve({ blob: out, mimeType: "image/jpeg", name: nextName });
+              } else {
+                resolve({ blob: file, mimeType: mime, name: file.name || "photo.jpg" });
+              }
+            }, "image/jpeg", 0.72);
+          } catch {
+            resolve({ blob: file, mimeType: mime, name: file.name || "photo.jpg" });
+          }
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve({ blob: file, mimeType: mime, name: file.name || "photo.jpg" });
+        };
+        img.src = objUrl;
+      });
+    }
+
+    async function uploadShopFile(shopId, user, file, meta, onProgress) {
+      const id = safeDocId(meta.id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)));
+      onProgress && onProgress(10);
+      const prepared = await compressImageIfNeeded(file);
+      if (prepared.blob.size > 4800000) {
+        throw new Error("File is too large for free cloud storage (max ~4.5 MB after compression).");
+      }
+      onProgress && onProgress(30);
+      const b64 = await readBlobAsBase64(prepared.blob);
+      if (!b64) throw new Error("Selected file is empty.");
+      const chunks = [];
+      for (let i = 0; i < b64.length; i += FILE_CHUNK_CHARS) {
+        chunks.push(b64.slice(i, i + FILE_CHUNK_CHARS));
+      }
+      if (chunks.length === 0 || chunks.length > FILE_MAX_CHUNKS) {
+        throw new Error("File exceeds free cloud chunk limit (max ~4.5 MB).");
+      }
+      const allowedCats = new Set(["bill", "supplier", "customer", "payment", "other"]);
+      const cat = allowedCats.has(meta.category) ? meta.category : "other";
+      const fileDoc = {
+        ownerId: shopId,
+        id,
+        name: clampStr((meta.name || prepared.name || "file").trim() || "file", 160),
+        category: cat,
+        mimeType: clampStr(prepared.mimeType || "application/octet-stream", 120),
+        size: nonNegNum(prepared.blob.size),
+        chunkCount: chunks.length,
+        note: clampStr(meta.note || "", 500),
+        uploadedByEmail: safeEmail(user?.email || ""),
+        date: clampStr(meta.date || new Date().toISOString().slice(0, 10), 20),
+        updatedAt: serverTimestamp()
+      };
+      try {
+        onProgress && onProgress(55);
+        await setDoc(shopFileDoc(shopId, id), fileDoc);
+        for (let i = 0; i < chunks.length; i++) {
+          await setDoc(shopFileChunkDoc(shopId, id, i), {
+            ownerId: shopId,
+            index: i,
+            data: chunks[i],
+            updatedAt: serverTimestamp()
+          });
+          onProgress && onProgress(Math.round(55 + ((i + 1) / chunks.length) * 45));
+        }
+        const dataUrl = `data:${fileDoc.mimeType};base64,${b64}`;
+        fileDataCache.set(`${shopId}/${id}`, dataUrl);
+        return { ...fileDoc, updatedAt: undefined };
+      } catch (err) {
+        throw handleFirestoreError(err, "create", `shops/${shopId}/files/${id}`);
+      }
+    }
+
+    async function fetchShopFileDataUrl(shopId, fileMeta) {
+      const key = `${shopId}/${fileMeta.id}`;
+      if (fileDataCache.has(key)) return fileDataCache.get(key);
+      try {
+        const parts = [];
+        const count = Number(fileMeta.chunkCount || 1);
+        for (let i = 0; i < count; i++) {
+          const snap = await getDoc(shopFileChunkDoc(shopId, fileMeta.id, i));
+          if (!snap.exists()) throw new Error(`Missing chunk ${i}`);
+          parts.push(snap.data().data || "");
+        }
+        const url = `data:${fileMeta.mimeType || "application/octet-stream"};base64,${parts.join("")}`;
+        fileDataCache.set(key, url);
+        return url;
+      } catch (err) {
+        throw handleFirestoreError(err, "get", `shops/${shopId}/files/${fileMeta.id}`);
+      }
+    }
+
+    async function updateShopFileMeta(shopId, fileMeta, patch) {
+      const allowedCats = new Set(["bill", "supplier", "customer", "payment", "other"]);
+      const next = {
+        ownerId: shopId,
+        id: safeDocId(fileMeta.id),
+        name: clampStr((patch.name ?? fileMeta.name).trim() || "file", 160),
+        category: allowedCats.has(patch.category) ? patch.category : (allowedCats.has(fileMeta.category) ? fileMeta.category : "other"),
+        mimeType: clampStr(fileMeta.mimeType || "application/octet-stream", 120),
+        size: nonNegNum(fileMeta.size),
+        chunkCount: Math.max(1, Math.min(10, Number(fileMeta.chunkCount || 1))),
+        note: clampStr(patch.note ?? fileMeta.note ?? "", 500),
+        uploadedByEmail: safeEmail(fileMeta.uploadedByEmail || ""),
+        date: clampStr(fileMeta.date || new Date().toISOString().slice(0, 10), 20),
+        updatedAt: serverTimestamp()
+      };
+      try {
+        await setDoc(shopFileDoc(shopId, next.id), next);
+        return { ...next, updatedAt: undefined };
+      } catch (err) {
+        throw handleFirestoreError(err, "update", `shops/${shopId}/files/${next.id}`);
+      }
+    }
+
+    async function deleteShopFile(shopId, fileMeta) {
+      const id = safeDocId(fileMeta.id);
+      const count = Math.max(1, Math.min(10, Number(fileMeta.chunkCount || 1)));
+      const ops = [];
+      for (let i = 0; i < count; i++) {
+        ops.push({ type: "delete", ref: shopFileChunkDoc(shopId, id, i) });
+      }
+      ops.push({ type: "delete", ref: shopFileDoc(shopId, id) });
+      try {
+        await commitOps(ops);
+        fileDataCache.delete(`${shopId}/${id}`);
+      } catch (err) {
+        throw handleFirestoreError(err, "delete", `shops/${shopId}/files/${id}`);
+      }
+    }
+
+    window.__RC_CLOUD__ = {
+      config: FIREBASE_CONFIG,
+      auth,
+      db,
+      onAuthChange: (cb) => onAuthStateChanged(auth, cb),
+      signInWithGoogle,
+      signOutCloud: () => signOut(auth),
+      ensureUserShopAndResolve,
+      subscribeShopMeta,
+      setPartnerEmail,
+      switchActiveShop,
+      subscribeShopData,
+      subscribeShopFiles,
+      uploadShopFile,
+      fetchShopFileDataUrl,
+      updateShopFileMeta,
+      deleteShopFile,
+      syncDiff,
+      uploadAllLocal,
+      clearAllCloud,
+      getStandaloneUrl
+    };
+    window.dispatchEvent(new Event("rc-cloud-ready"));
+  </script>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const Icon = ({ name, size = 18, className = "" }) => {
+      const paths = {
+        dashboard: <><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></>,
+        plus: <><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></>,
+        edit: <><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></>,
+        duplicate: <><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>,
+        bill: <><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></>,
+        khata: <><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
+        stock: <><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></>,
+        settings: <><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></>,
+        whatsapp: <><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></>,
+        image: <><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></>,
+        pdf: <><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></>,
+        print: <><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></>,
+        trash: <><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></>,
+        copy: <><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></>,
+        search: <><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></>,
+        download: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></>,
+        upload: <><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></>,
+        sync: <><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></>,
+        expense: <><rect x="2" y="5" width="20" height="14" rx="3"/><line x1="2" y1="10" x2="22" y2="10"/></>,
+        close: <><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></>,
+        cloud: <><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></>,
+        cloudCheck: <><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9 15 2 2 4-4"/></>,
+        camera: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></>,
+        folder: <><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></>,
+        fileDoc: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></>
+      };
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+          {paths[name] || null}
+        </svg>
+      );
+    };
+
+    const T = {
+      en: {
+        appTitle: "R.C. Plywood", appSub: "iOS 26 Liquid Edition",
+        nav: { dashboard: "Home", newBill: "Bill", bills: "History", khata: "Khata", stock: "Stock", files: "Files", settings: "Settings" },
+        totalSales: "Total Sales", netProfit: "Net Profit", pendingKhata: "Pending Khata", totalExpenses: "Expenses",
+        cogs: "Purchase Cost (COGS)", addExpense: "Expense", quickBill: "New Bill", profitBreakdown: "Profit & Cost Breakdown",
+        recentBills: "Recent Bills", lowStock: "Low Stock Alerts",
+        noBillsYet: "No bills yet. Create your first bill to see live sales & profit.",
+        noStockYet: "No stock items yet. Add Plywood, MDF, Fevicol, Masking Tape or Hardware.",
+        noKhataYet: "No customers added yet. Add a customer or create a bill.",
+        noLowStock: "All stock levels are healthy.",
+        customer: "Customer", walkIn: "Walk-in Customer", custName: "Customer Name", phone: "Phone (10 digits)", custAddress: "Customer Address (Optional)",
+        addItem: "Add Item", itemName: "Item Name (e.g. 19mm BWP Ply / MDF)", hsnCode: "HSN Code", unitType: "Unit", sheet: "Sheet (Sq.Ft)", piece: "Piece",
+        lengthFt: "Length (ft)", widthFt: "Width (ft)", qty: "Qty", rate: "Rate (₹)", buyRate: "Buy Rate (₹)",
+        subtotal: "Sub Total", gst: "GST (%)", discount: "Discount (₹)", grandTotal: "Grand Total",
+        paidNow: "Paid Now", balanceDue: "Balance Due", saveBill: "Save & Generate Bill", updateBill: "Update Bill",
+        editBill: "Edit", duplicateBill: "Duplicate", downloadPdf: "PDF", printBill: "Print", sharePhotoWA: "Photo (WA)", shareWA: "Text (WA)", copyMsg: "Copy", copied: "Copied!", delete: "Delete",
+        paid: "PAID", addCustomer: "Add Customer", receivePayment: "Receive",
+        openingBal: "Opening Udhaar (₹)", sendReminder: "Reminder", addStock: "Add Stock", category: "Category",
+        swatch: "Wood Finish", qtyInStock: "Stock Qty", minAlert: "Low Alert At", shopDetails: "Shop Details",
+        bankDetails: "Bank & Online Payment Info", bankName: "Bank Name", accountNo: "Account Number", ifscCode: "IFSC Code", upiId: "UPI ID (e.g. name@upi)", payPhone: "Payment Phone Number",
+        shopName: "Shop Name", ownerName: "Owner Name", address: "Address", gstin: "GSTIN (Optional)", saveSettings: "Save Settings",
+        cloudTitle: "Google Cloud Storage (Free)", cloudDesc: "Keep your bills, khata, stock & expenses safely synced across devices with Google Cloud Firestore (no billing required). Local storage stays as an instant offline backup.",
+        cloudConnect: "Sign in with Google", cloudSignOut: "Sign Out", cloudConnected: "Cloud Synced", cloudSyncing: "Syncing...", cloudOffline: "Local Only", cloudError: "Cloud Error",
+        cloudUploadLocal: "Upload Local Data to Cloud", cloudEmptyBanner: "Your Google Cloud storage is empty, but you have local data on this device. Upload it to back up everything safely.",
+        cloudBrowserFallback: "Open in Browser to Sign In",
+        jointTitle: "Joint Account (2 Google IDs)",
+        jointBadgeLinked: "2 IDs Linked ✓",
+        jointBadgeSingle: "1 ID (Single)",
+        jointOwnerLabel: "ID 1 (Primary Owner)",
+        jointPartnerLabel: "ID 2 (Linked Google ID)",
+        jointPartnerPlaceholder: "Enter 2nd Gmail (e.g. papa@gmail.com)",
+        jointLinkBtn: "Link 2nd ID",
+        jointUnlinkBtn: "Unlink",
+        jointOwnerHint: "Once linked, when the 2nd Gmail signs in with Google on another phone, both phones automatically share and sync the exact same bills, khata, stock & expenses in real time.",
+        jointPartnerActive: "Linked to Joint Shop",
+        jointSwitchOwn: "Switch to My Own Shop",
+        jointJoinInvite: "Join Joint Shop",
+        jointInviteTitle: "Joint Shop Invite Available",
+        syncTitle: "Papa App Cloud Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
+        pushData: "Push to Papa", pullData: "Pull from Papa",
+        backupRestore: "Backup & Restore", exportJson: "Export JSON", importJson: "Import JSON", clearAll: "Reset All Data",
+        expenseTitle: "Expense Note (e.g. Tempo, Tea, Labour)", expenseAmt: "Amount (₹)", save: "Save", cancel: "Cancel",
+        search: "Search bills...", markPaid: "Mark Paid", back: "Back", invoice: "INVOICE", billNo: "Invoice No", date: "Date", dueDate: "Due Date", sqft: "sq.ft", pcs: "pcs"
+      },
+      hi: {
+        appTitle: "R.C. प्लाईवुड", appSub: "iOS 26 लिक्विड एडिशन",
+        nav: { dashboard: "होम", newBill: "नया बिल", bills: "बिल्स", khata: "खाता", stock: "स्टॉक", files: "फ़ाइलें", settings: "सेटिंग्स" },
+        totalSales: "कुल बिक्री", netProfit: "शुद्ध मुनाफा", pendingKhata: "बकाया खाता", totalExpenses: "दुकान खर्च",
+        cogs: "खरीद लागत (COGS)", addExpense: "खर्च लिखें", quickBill: "नया बिल", profitBreakdown: "मुनाफा और लागत का हिसाब",
+        recentBills: "हाल के बिल्स", lowStock: "कम स्टॉक अलर्ट",
+        noBillsYet: "अभी कोई बिल नहीं है। बिक्री और मुनाफा देखने के लिए पहला बिल बनाएं।",
+        noStockYet: "अभी कोई स्टॉक नहीं जुड़ा है। प्लाईवुड, MDF, Fevicol या मास्किंग टेप जोड़ें।",
+        noKhataYet: "अभी कोई ग्राहक नहीं है। नया ग्राहक जोड़ें या बिल बनाएं।",
+        noLowStock: "सभी सामान का स्टॉक पर्याप्त है।",
+        customer: "ग्राहक", walkIn: "नकद ग्राहक (Walk-in)", custName: "ग्राहक का नाम", phone: "मोबाइल नंबर (10 अंक)", custAddress: "ग्राहक का पता (वैकल्पिक)",
+        addItem: "आइटम जोड़ें", itemName: "सामान का नाम (जैसे 19mm प्लाई / MDF)", hsnCode: "HSN कोड", unitType: "यूनिट", sheet: "शीट (Sq.Ft)", piece: "पीस",
+        lengthFt: "लंबाई (ft)", widthFt: "चौड़ाई (ft)", qty: "मात्रा", rate: "दर (₹)", buyRate: "खरीद दर (₹)",
+        subtotal: "उप-योग", gst: "जीएसटी (%)", discount: "छूट (₹)", grandTotal: "कुल राशि",
+        paidNow: "जमा किया", balanceDue: "बकाया (उधार)", saveBill: "बिल सेव करें", updateBill: "बिल अपडेट करें",
+        editBill: "एडिट", duplicateBill: "कॉपी बिल", downloadPdf: "PDF", printBill: "प्रिंट", sharePhotoWA: "फोटो (WA)", shareWA: "टेक्स्ट (WA)", copyMsg: "कॉपी", copied: "कॉपी हो गया!", delete: "हटाएं",
+        paid: "जमा", addCustomer: "ग्राहक जोड़ें", receivePayment: "जमा लें",
+        openingBal: "पिछला बकाया (₹)", sendReminder: "रिमाइंडर", addStock: "स्टॉक जोड़ें", category: "कैटेगरी",
+        swatch: "लकड़ी का रंग", qtyInStock: "मौजूदा स्टॉक", minAlert: "कम स्टॉक अलर्ट", shopDetails: "दुकान की जानकारी",
+        bankDetails: "बैंक और ऑनलाइन पेमेंट जानकारी", bankName: "बैंक का नाम", accountNo: "खाता नंबर (Account No.)", ifscCode: "IFSC कोड", upiId: "UPI ID (जैसे name@upi)", payPhone: "पेमेंट फ़ोन नंबर",
+        shopName: "दुकान का नाम", ownerName: "मालिक का नाम", address: "पता", gstin: "GSTIN (वैकल्पिक)", saveSettings: "सेटिंग्स सेव करें",
+        cloudTitle: "Google Cloud स्टोरेज (बिल्कुल फ्री)", cloudDesc: "अपने सभी बिल्स, खाता, स्टॉक और खर्च को Google Cloud Firestore में फ्री सुरक्षित रखें (कोई बिलिंग नहीं)। लोकल स्टोरेज भी ऑफ़लाइन बैकअप के रूप में काम करता रहेगा।",
+        cloudConnect: "Google से साइन इन करें", cloudSignOut: "साइन आउट", cloudConnected: "क्लाउड से जुड़ा ✓", cloudSyncing: "सिंक हो रहा है...", cloudOffline: "सिर्फ़ लोकल", cloudError: "क्लाउड त्रुटि",
+        cloudUploadLocal: "लोकल डेटा क्लाउड पर भेजें", cloudEmptyBanner: "आपके Google Cloud में अभी कोई डेटा नहीं है, लेकिन इस डिवाइस के लोकल स्टोरेज में डेटा मौजूद है। सुरक्षित बैकअप के लिए अभी अपलोड करें।",
+        cloudBrowserFallback: "ब्राउज़र में खोलकर साइन इन करें",
+        jointTitle: "जॉइंट अकाउंट (2 Google ID लिंक)",
+        jointBadgeLinked: "2 ID जुड़ी हैं ✓",
+        jointBadgeSingle: "1 ID (सिंगल)",
+        jointOwnerLabel: "ID 1 (मुख्य ओनर / Primary)",
+        jointPartnerLabel: "ID 2 (जॉइंट जुड़ी हुई Google ID)",
+        jointPartnerPlaceholder: "दूसरा Gmail डालें (जैसे papa@gmail.com)",
+        jointLinkBtn: "दूसरी ID जोड़ें",
+        jointUnlinkBtn: "हटाएं",
+        jointOwnerHint: "लिंक होने के बाद जब दूसरा Gmail दूसरे फ़ोन पर Google से साइन इन करेगा, तो दोनों फ़ोन पर बिल्स, खाता, स्टॉक और खर्च अपने आप रीयल-टाइम सिंक होंगे।",
+        jointPartnerActive: "जॉइंट दुकान से जुड़ा हुआ",
+        jointSwitchOwn: "अपनी अलग दुकान पर जाएं",
+        jointJoinInvite: "जॉइंट दुकान से जुड़ें",
+        jointInviteTitle: "जॉइंट दुकान का न्योता मौजूद है",
+        syncTitle: "आपका और पापा का ऐप सिंक", syncCode: "लिंक / सिंक कोड", workerUrl: "Cloudflare Worker URL",
+        pushData: "डेटा भेजें (Push)", pullData: "डेटा लाएं (Pull)",
+        backupRestore: "बैकअप और रीस्टोर", exportJson: "बैकअप डाउनलोड", importJson: "बैकअप रीस्टोर", clearAll: "सारा डेटा रीसेट करें",
+        expenseTitle: "खर्च का विवरण (जैसे टेम्पो, चाय, मजदूरी)", expenseAmt: "राशि (₹)", save: "सेव करें", cancel: "रद्द करें",
+        search: "बिल खोजें...", markPaid: "पूरा जमा करें", back: "वापस", invoice: "INVOICE", billNo: "बिल नं.", date: "दिनांक", dueDate: "देय तिथि", sqft: "वर्ग फुट", pcs: "पीस"
+      }
+    };
+
+    const SWATCHES = [
+      { id: "teak", label: "Teak", cls: "swatch-teak" },
+      { id: "walnut", label: "Walnut", cls: "swatch-walnut" },
+      { id: "oak", label: "Oak", cls: "swatch-oak" },
+      { id: "mahogany", label: "Mahogany", cls: "swatch-mahogany" },
+      { id: "pine", label: "Pine", cls: "swatch-pine" },
+      { id: "birch", label: "Birch", cls: "swatch-birch" },
+      { id: "wenge", label: "Wenge", cls: "swatch-wenge" },
+      { id: "charcoal", label: "Charcoal", cls: "swatch-charcoal" }
+    ];
+
+    const STORAGE_KEY = "rc_plywood_liquid_glass_v1";
+    const DEFAULT_STATE = {
+      lang: "en",
+      settings: {
+        shopName: "R.C. Plywood",
+        ownerName: "",
+        phone: "",
+        email: "",
+        address: "",
+        gstin: "",
+        bankName: "",
+        accountNo: "",
+        ifscCode: "",
+        upiId: "",
+        payPhone: "",
+        defaultGst: 18,
+        syncCode: "Shiree01",
+        workerUrl: "https://r-c-plywood-management.aalokvishwakarma177.workers.dev",
+        lastSynced: ""
+      },
+      stock: [], customers: [], bills: [], expenses: []
+    };
+
+    const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const addDaysStr = (dateStr, days) => {
+      const d = new Date(dateStr || Date.now());
+      d.setDate(d.getDate() + days);
+      return d.toISOString().slice(0, 10);
+    };
+
+    function useClock() {
+      const [now, setNow] = useState(() => new Date());
+      useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
+      return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function SlidingLiquidDock({ navItems, activeTab, onSelect }) {
+      const dockRef = useRef(null);
+      const [dragging, setDragging] = useState(false);
+      const [dragIndex, setDragIndex] = useState(() => Math.max(0, navItems.findIndex((n) => n.id === activeTab)));
+      const [pillX, setPillX] = useState(0);
+      const [itemW, setItemW] = useState(0);
+      const activeIdx = Math.max(0, navItems.findIndex((n) => n.id === activeTab));
+
+      useEffect(() => {
+        const measure = () => {
+          if (!dockRef.current) return;
+          const pad = 6;
+          const w = (dockRef.current.clientWidth - pad * 2) / navItems.length;
+          setItemW(w);
+          if (!dragging) setPillX(pad + activeIdx * w);
+        };
+        measure();
+        window.addEventListener("resize", measure);
+        return () => window.removeEventListener("resize", measure);
+      }, [activeIdx, navItems.length, dragging]);
+
+      const getPosFromClientX = (clientX) => {
+        if (!dockRef.current) return { x: 6, idx: activeIdx };
+        const rect = dockRef.current.getBoundingClientRect();
+        const pad = 6;
+        const w = (rect.width - pad * 2) / navItems.length;
+        const rawX = clientX - rect.left - w / 2;
+        const clampedX = Math.max(pad, Math.min(rect.width - pad - w, rawX));
+        const idx = Math.max(0, Math.min(navItems.length - 1, Math.round((clampedX - pad) / w)));
+        return { x: clampedX, idx };
+      };
+
+      const handlePointerDown = (e) => {
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        const { x, idx } = getPosFromClientX(e.clientX);
+        setDragging(true); setPillX(x); setDragIndex(idx);
+      };
+
+      const handlePointerMove = (e) => {
+        if (!dragging) return;
+        const { x, idx } = getPosFromClientX(e.clientX);
+        setPillX(x); setDragIndex(idx);
+      };
+
+      const handlePointerUp = (e) => {
+        if (!dragging) return;
+        const { idx } = getPosFromClientX(e.clientX);
+        setDragging(false);
+        const target = navItems[idx];
+        if (target) onSelect(target.id);
+      };
+
+      const currentHighlight = dragging ? dragIndex : activeIdx;
+
+      return (
+        <nav
+          ref={dockRef}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={() => setDragging(false)}
+          className="md:hidden fixed bottom-3 left-2 right-2 z-40 ios26-dock rounded-[26px] px-[5px] py-[5px] flex items-center justify-between no-print cursor-grab active:cursor-grabbing"
+        >
+          {itemW > 0 && (
+            <div className={`dock-slider-pill ${dragging ? "dragging" : ""}`} style={{ width: `${itemW}px`, transform: `translate3d(${pillX - 5}px, 0, 0)` }} />
+          )}
+          {navItems.map((item, idx) => (
+            <div key={item.id} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-colors duration-150 ${currentHighlight === idx ? "text-slate-950 font-extrabold" : "text-white/80 font-medium"}`}>
+              <Icon name={item.icon} size={17} />
+              <span className="text-[9px] leading-none tracking-tight truncate max-w-[46px]">{item.label}</span>
+            </div>
+          ))}
+        </nav>
+      );
+    }
+
+    function App() {
+      const [data, setDataState] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            return { ...DEFAULT_STATE, ...parsed, settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) } };
+          }
+        } catch (e) {}
+        return DEFAULT_STATE;
+      });
+      const dataRef = useRef(data);
+      useEffect(() => { dataRef.current = data; }, [data]);
+
+      const [cloudReady, setCloudReady] = useState(() => Boolean(window.__RC_CLOUD__));
+      const [cloudUser, setCloudUser] = useState(null);
+      const cloudUserRef = useRef(null);
+      useEffect(() => { cloudUserRef.current = cloudUser; }, [cloudUser]);
+
+      const [activeShopId, setActiveShopId] = useState("");
+      const activeShopIdRef = useRef("");
+      useEffect(() => { activeShopIdRef.current = activeShopId; }, [activeShopId]);
+      const [ownShop, setOwnShop] = useState(null);
+      const [invitedShops, setInvitedShops] = useState([]);
+
+      const [cloudStatus, setCloudStatus] = useState("offline");
+      const [cloudError, setCloudError] = useState("");
+      const [showBrowserSignIn, setShowBrowserSignIn] = useState(() => {
+        try { return window.self !== window.top; } catch { return true; }
+      });
+      const [cloudEmptyWithLocal, setCloudEmptyWithLocal] = useState(false);
+      const [files, setFiles] = useState([]);
+
+      const [tab, setTab] = useState("dashboard");
+      const [selectedBillId, setSelectedBillId] = useState(null);
+      const [editingBill, setEditingBill] = useState(null);
+      const [toast, setToast] = useState("");
+      const [showExpModal, setShowExpModal] = useState(false);
+      const clock = useClock();
+
+      const t = T[data.lang || "en"];
+      const notify = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2600); };
+
+      useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
+
+      useEffect(() => {
+        if (window.__RC_CLOUD__) { setCloudReady(true); return; }
+        const onReady = () => setCloudReady(true);
+        window.addEventListener("rc-cloud-ready", onReady);
+        return () => window.removeEventListener("rc-cloud-ready", onReady);
+      }, []);
+
+      const hasLocalItems = (d) =>
+        (d?.bills?.length || 0) > 0 || (d?.customers?.length || 0) > 0 ||
+        (d?.stock?.length || 0) > 0 || (d?.expenses?.length || 0) > 0;
+
+      // 1) Auth listener: resolve activeShopId & subscribe to shop meta (live invites/link state)
+      useEffect(() => {
+        if (!cloudReady || !window.__RC_CLOUD__) return;
+        let unsubMeta = null;
+        let cancelled = false;
+        const unsubAuth = window.__RC_CLOUD__.onAuthChange((user) => {
+          if (unsubMeta) { unsubMeta(); unsubMeta = null; }
+          setCloudUser(user || null);
+          setCloudError("");
+          setCloudEmptyWithLocal(false);
+          if (!user) {
+            setActiveShopId("");
+            setOwnShop(null);
+            setInvitedShops([]);
+            setFiles([]);
+            setCloudStatus("offline");
+            return;
+          }
+          setCloudStatus("syncing");
+          window.__RC_CLOUD__.ensureUserShopAndResolve(user, dataRef.current?.settings?.shopName)
+            .then((resolved) => {
+              if (cancelled || cloudUserRef.current?.uid !== user.uid) return;
+              setOwnShop(resolved.ownShop || null);
+              setInvitedShops(resolved.invitedShops || []);
+              setActiveShopId(resolved.activeShopId);
+              unsubMeta = window.__RC_CLOUD__.subscribeShopMeta(
+                user,
+                ({ ownShop: nextOwn, invitedShops: nextInv }) => {
+                  setOwnShop(nextOwn || null);
+                  setInvitedShops(nextInv || []);
+                  const curShop = activeShopIdRef.current;
+                  if (curShop && curShop !== user.uid && !(nextInv || []).some((s) => s.id === curShop)) {
+                    // Partner was unlinked by owner -> persist switch safely back to own shop
+                    setActiveShopId(user.uid);
+                    window.__RC_CLOUD__.switchActiveShop(user, user.uid, dataRef.current?.settings?.shopName).catch(() => {});
+                    notify(dataRef.current.lang === "hi" ? "जॉइंट लिंक हट गया — आपकी दुकान लोड हो रही है" : "Joint link removed — switched to your shop");
+                  }
+                },
+                (err) => {
+                  setCloudStatus("error");
+                  setCloudError(err?.message || String(err));
+                }
+              );
+            })
+            .catch((err) => {
+              setCloudStatus("error");
+              setCloudError(err?.message || String(err));
+            });
+        });
+        return () => {
+          cancelled = true;
+          unsubAuth && unsubAuth();
+          if (unsubMeta) unsubMeta();
+        };
+      }, [cloudReady]);
+
+      // 2) Active shop data listener
+      useEffect(() => {
+        if (!cloudReady || !window.__RC_CLOUD__ || !cloudUser || !activeShopId) return;
+        setCloudStatus("syncing");
+        const tracker = {
+          settings: false, bills: false, customers: false, stock: false, expenses: false,
+          anyRemote: false
+        };
+        const isPartnerView = activeShopId !== cloudUser.uid;
+        const checkEmpty = () => {
+          if (tracker.settings && tracker.bills && tracker.customers && tracker.stock && tracker.expenses) {
+            if (!tracker.anyRemote && !isPartnerView && hasLocalItems(dataRef.current)) {
+              setCloudEmptyWithLocal(true);
+            } else {
+              setCloudEmptyWithLocal(false);
+            }
+            setCloudStatus("synced");
+          }
+        };
+        const sortByDateDesc = (rows) => [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.billNo || b.id || "").localeCompare(String(a.billNo || a.id || "")));
+        const unsubSnap = window.__RC_CLOUD__.subscribeShopData(activeShopId, {
+          onSettings: (res) => {
+            tracker.settings = true;
+            if (res.exists) {
+              tracker.anyRemote = true;
+              setCloudEmptyWithLocal(false);
+              setDataState((d) => ({
+                ...d,
+                lang: res.lang || d.lang,
+                settings: { ...DEFAULT_STATE.settings, ...(res.settings || {}) }
+              }));
+            } else if (isPartnerView) {
+              setDataState((d) => ({ ...d, settings: { ...DEFAULT_STATE.settings } }));
+            }
+            checkEmpty();
+          },
+          onBills: (rows) => {
+            tracker.bills = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, bills: sortByDateDesc(rows) }));
+            }
+            checkEmpty();
+          },
+          onCustomers: (rows) => {
+            tracker.customers = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, customers: rows }));
+            }
+            checkEmpty();
+          },
+          onStock: (rows) => {
+            tracker.stock = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, stock: rows }));
+            }
+            checkEmpty();
+          },
+          onExpenses: (rows) => {
+            tracker.expenses = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, expenses: sortByDateDesc(rows) }));
+            }
+            checkEmpty();
+          },
+          onError: (err) => {
+            setCloudStatus("error");
+            setCloudError(err?.message || String(err));
+          }
+        });
+        const unsubFiles = window.__RC_CLOUD__.subscribeShopFiles(
+          activeShopId,
+          (rows) => setFiles(rows),
+          (err) => console.warn("Files listener:", err?.message || err)
+        );
+        return () => { unsubSnap && unsubSnap(); unsubFiles && unsubFiles(); };
+      }, [cloudReady, cloudUser, activeShopId]);
+
+      const setData = (updater) => {
+        const prev = dataRef.current;
+        const next = typeof updater === "function" ? updater(prev) : updater;
+        dataRef.current = next;
+        setDataState(next);
+        const sid = activeShopIdRef.current;
+        if (cloudUserRef.current && sid && window.__RC_CLOUD__) {
+          setCloudStatus("syncing");
+          window.__RC_CLOUD__.syncDiff(sid, prev, next)
+            .then(() => { setCloudStatus("synced"); setCloudError(""); setCloudEmptyWithLocal(false); })
+            .catch((err) => { setCloudStatus("error"); setCloudError(err?.message || String(err)); });
+        }
+      };
+
+      const handleCloudSignIn = async () => {
+        if (!window.__RC_CLOUD__) { notify("Cloud SDK loading..."); return; }
+        setCloudError("");
+        try {
+          await window.__RC_CLOUD__.signInWithGoogle();
+          setShowBrowserSignIn(false);
+          notify(dataRef.current.lang === "hi" ? "Google Cloud से जुड़ गए ✓" : "Connected to Google Cloud ✓");
+        } catch (err) {
+          const code = err?.code || "";
+          const isHi = dataRef.current.lang === "hi";
+          let hint = "";
+          if (code === "auth/popup-blocked") {
+            hint = isHi ? "ब्राउज़र/APK ने पॉपअप ब्लॉक कर दिया — नीचे 'ब्राउज़र में खोलकर साइन इन करें' दबाएं या पॉपअप अनुमति दें।" : "Popup blocked — tap 'Open in Browser to Sign In' below or allow popups.";
+          } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+            hint = isHi ? "साइन-इन विंडो बंद हो गई थी। दोबारा कोशिश करें।" : "Sign-in window closed. Please try again.";
+          } else if (code === "auth/unauthorized-domain") {
+            hint = isHi ? `यह डोमेन (${window.location.hostname}) Authorized Domains में नहीं है।` : `Domain (${window.location.hostname}) is not authorized in Firebase Auth.`;
+          } else if (code === "auth/network-request-failed") {
+            hint = isHi ? "नेटवर्क/इंटरनेट कनेक्शन ने identitytoolkit.googleapis.com को ब्लॉक किया। Wi-Fi/मोबाइल डेटा बदलकर देखें या VPN बंद करें।" : "Network request failed (identitytoolkit.googleapis.com unreachable). Check internet/VPN/firewall.";
+          } else if (code === "auth/operation-not-allowed") {
+            hint = isHi ? "Firebase Auth में Google Sign-In बंद है।" : "Google Sign-In is disabled in Firebase Auth.";
+          }
+          setShowBrowserSignIn(true);
+          setCloudStatus("error");
+          const msg = `${code ? `[${code}] ` : ""}${err?.message || String(err)}${hint ? " — " + hint : ""}`;
+          setCloudError(msg);
+          notify(isHi ? "साइन इन नहीं हो पाया" : "Sign-in failed");
+        }
+      };
+
+      const handleCloudSignOut = async () => {
+        if (!window.__RC_CLOUD__) return;
+        try {
+          await window.__RC_CLOUD__.signOutCloud();
+          notify(dataRef.current.lang === "hi" ? "साइन आउट हो गया" : "Signed out");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleUploadLocalToCloud = async () => {
+        const sid = activeShopIdRef.current;
+        if (!cloudUserRef.current || !sid || !window.__RC_CLOUD__) return;
+        setCloudStatus("syncing");
+        setCloudError("");
+        try {
+          const count = await window.__RC_CLOUD__.uploadAllLocal(sid, dataRef.current);
+          setCloudEmptyWithLocal(false);
+          setCloudStatus("synced");
+          notify(dataRef.current.lang === "hi" ? `${count} रिकॉर्ड क्लाउड पर सेव ✓` : `Uploaded ${count} items to Cloud ✓`);
+        } catch (err) {
+          setCloudStatus("error");
+          setCloudError(err?.message || String(err));
+          notify(dataRef.current.lang === "hi" ? "अपलोड विफल" : "Upload failed");
+        }
+      };
+
+      const handleLinkPartner = async (emailInput) => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__) return;
+        setCloudError("");
+        try {
+          const updated = await window.__RC_CLOUD__.setPartnerEmail(u, dataRef.current?.settings?.shopName, emailInput);
+          setOwnShop(updated);
+          notify(dataRef.current.lang === "hi" ? "दूसरी Google ID जुड़ गई ✓" : "2nd Google ID linked ✓");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+          notify(dataRef.current.lang === "hi" ? "ID जोड़ने में समस्या" : "Could not link ID");
+        }
+      };
+
+      const handleUnlinkPartner = async () => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__) return;
+        setCloudError("");
+        try {
+          const updated = await window.__RC_CLOUD__.setPartnerEmail(u, dataRef.current?.settings?.shopName, "");
+          setOwnShop(updated);
+          notify(dataRef.current.lang === "hi" ? "दूसरी Google ID हटा दी गई" : "2nd Google ID unlinked");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleSwitchShop = async (targetShopId) => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__ || !targetShopId) return;
+        setCloudStatus("syncing");
+        setCloudError("");
+        try {
+          await window.__RC_CLOUD__.switchActiveShop(u, targetShopId, dataRef.current?.settings?.shopName);
+          setActiveShopId(targetShopId);
+          notify(dataRef.current.lang === "hi" ? "दुकान बदल गई ✓" : "Switched shop ✓");
+        } catch (err) {
+          setCloudStatus("error");
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleResetAllData = async () => {
+        const sid = activeShopIdRef.current;
+        dataRef.current = DEFAULT_STATE;
+        setDataState(DEFAULT_STATE);
+        if (cloudUserRef.current && sid && window.__RC_CLOUD__) {
+          try {
+            await window.__RC_CLOUD__.clearAllCloud(sid);
+          } catch (err) {
+            setCloudStatus("error");
+            setCloudError(err?.message || String(err));
+            notify(dataRef.current.lang === "hi" ? "क्लाउड रीसेट विफल" : "Cloud reset failed");
+            return;
+          }
+        }
+        notify("Reset Done");
+      };
+
+      const isJointLinked = Boolean(
+        cloudUser && (
+          (activeShopId && activeShopId !== cloudUser.uid) ||
+          (ownShop && ownShop.partnerEmail)
+        )
+      );
+      const activeShopMeta = cloudUser && activeShopId && activeShopId !== cloudUser.uid
+        ? invitedShops.find((s) => s.id === activeShopId) || null
+        : ownShop;
+
+      const stats = useMemo(() => {
+        const totalSales = data.bills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+        const totalCogs = data.bills.reduce((s, b) => s + Number(b.totalCost || 0), 0);
+        const totalExpenses = data.expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const netProfit = totalSales - totalCogs - totalExpenses;
+        const pendingKhata = data.customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
+        const lowStock = data.stock.filter((item) => Number(item.qty) <= Number(item.minAlert || 5));
+        return { totalSales, totalCogs, totalExpenses, netProfit, pendingKhata, lowStock };
+      }, [data]);
+
+      const toggleLang = () => setData((d) => ({ ...d, lang: d.lang === "en" ? "hi" : "en" }));
+
+      const copyText = (text) => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(() => notify(t.copied)).catch(() => notify(t.copied));
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+          notify(t.copied);
+        }
+      };
+
+      const buildBillText = (bill) => {
+        const lines = [
+          `*${data.settings.shopName || "R.C. Plywood"}*`,
+          `${t.billNo}: ${bill.billNo} | ${t.date}: ${bill.date}`,
+          `Bill To: ${bill.customerName}${bill.customerPhone ? " (" + bill.customerPhone + ")" : ""}`,
+          "------------------------",
+          ...bill.items.map((it, idx) => {
+            const dim = it.unit === "sheet" ? ` (${it.length}x${it.width}ft=${it.sqft}sqft x ${it.qty})` : ` (${it.qty} pcs)`;
+            const hsn = it.hsn ? ` [HSN: ${it.hsn}]` : "";
+            return `${idx + 1}. ${it.name}${hsn}${dim} = ${fmtINR(it.amount)}`;
+          }),
+          "------------------------",
+          `${t.subtotal}: ${fmtINR(bill.subtotal)}`,
+          bill.gstPercent > 0 ? `GST (${bill.gstPercent}%): ${fmtINR(bill.gstAmount)}` : null,
+          bill.discount > 0 ? `${t.discount}: -${fmtINR(bill.discount)}` : null,
+          `*${t.grandTotal}: ${fmtINR(bill.grandTotal)}*`,
+          `${t.paidNow}: ${fmtINR(bill.paidAmount)}`,
+          bill.balance > 0 ? `*${t.balanceDue}: ${fmtINR(bill.balance)}*` : "Status: PAID",
+          data.settings.upiId ? `UPI: ${data.settings.upiId}` : null
+        ].filter(Boolean);
+        return lines.join("\n");
+      };
+
+      const openWhatsApp = (phone, message) => {
+        const clean = String(phone || "").replace(/\D/g, "");
+        const target = clean.length === 10 ? `91${clean}` : clean;
+        const url = target ? `https://wa.me/${target}?text=${encodeURIComponent(message)}` : `https://wa.me/?text=${encodeURIComponent(message)}`;
+        window.open(url, "_blank", "noopener,noreferrer");
+      };
+
+      const createA4Clone = (el, itemCount = 0) => {
+        const clone = el.cloneNode(true);
+        clone.style.position = "fixed";
+        clone.style.left = "-9999px";
+        clone.style.top = "0";
+        clone.style.width = "794px";
+        clone.style.maxWidth = "794px";
+        clone.style.height = "auto";
+        clone.style.maxHeight = "none";
+        clone.style.overflow = "visible";
+        clone.style.borderRadius = "0px";
+        clone.style.boxShadow = "none";
+        clone.style.background = "#ffffff";
+        clone.querySelectorAll(".no-print").forEach((n) => n.remove());
+        // Smart compact row spacing for 13-25 items so 1-page GST PDF stays crisp & readable
+        if (itemCount >= 13 && itemCount <= 25) {
+          clone.querySelectorAll("td, th").forEach((cell) => {
+            cell.style.paddingTop = itemCount >= 19 ? "2px" : "3px";
+            cell.style.paddingBottom = itemCount >= 19 ? "2px" : "3px";
+            cell.style.fontSize = itemCount >= 19 ? "9.5px" : "10px";
+            cell.style.lineHeight = "1.2";
+          });
+        }
+        document.body.appendChild(clone);
+        return clone;
+      };
+
+      const loadExternalScript = (src) => new Promise((resolve, reject) => {
+        if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
+        const s = document.createElement("script");
+        s.src = src; s.async = true;
+        s.onload = () => resolve();
+        s.onerror = () => reject(new Error("Failed to load " + src));
+        document.head.appendChild(s);
+      });
+      const ensureHtml2Canvas = async () => {
+        if (!window.html2canvas) await loadExternalScript("https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js");
+        return window.html2canvas;
+      };
+      const ensureJsPdf = async () => {
+        if (!window.jspdf) await loadExternalScript("https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js");
+        return window.jspdf;
+      };
+
+      const renderBillCanvas = async (el, itemCount, scale) => {
+        const h2c = await ensureHtml2Canvas();
+        const clone = createA4Clone(el, itemCount);
+        try {
+          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight, el.scrollHeight);
+          return await h2c(clone, {
+            scale,
+            backgroundColor: "#ffffff",
+            useCORS: true,
+            allowTaint: false,
+            width: 794,
+            height: fullH,
+            windowWidth: 794,
+            windowHeight: fullH + 40,
+            scrollX: 0,
+            scrollY: 0,
+            x: 0,
+            y: 0
+          });
+        } finally {
+          if (clone.parentNode) clone.parentNode.removeChild(clone);
+        }
+      };
+
+      const shareBillPhoto = async (bill) => {
+        const el = document.getElementById("printable-bill");
+        if (!el) { notify("Bill preview not ready"); return; }
+        try {
+          const itemCount = (bill.items || []).length;
+          notify(data.lang === "hi" ? "HD फ़ोटो बन रही है..." : "Creating HD photo...");
+          const canvas = await renderBillCanvas(el, itemCount, itemCount > 16 ? 2 : 2.5);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1.0));
+          const fileName = `${bill.billNo || "RC-Bill"}-HD.png`;
+          const file = new File([blob], fileName, { type: "image/png" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}` });
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url);
+          notify(data.lang === "hi" ? "HD बिल फ़ोटो डाउनलोड" : "HD Bill PNG saved");
+        } catch (err) {
+          notify("Photo share cancelled");
+        }
+      };
+
+      const downloadBillPdf = async (bill) => {
+        const el = document.getElementById("printable-bill");
+        if (!el) { window.print(); return; }
+        try {
+          const itemCount = (bill.items || []).length;
+          notify(data.lang === "hi" ? "HD GST PDF बन रही है..." : "Creating HD GST PDF...");
+          const [canvas, jspdfLib] = await Promise.all([
+            renderBillCanvas(el, itemCount, itemCount > 22 ? 2 : 2.5),
+            ensureJsPdf()
+          ]);
+          const { jsPDF } = jspdfLib;
+          const pdf = new jsPDF("p", "mm", "a4");
+          const pageW = pdf.internal.pageSize.getWidth();
+          const pageH = pdf.internal.pageSize.getHeight();
+          const margin = 5;
+          const maxW = pageW - margin * 2;
+          const maxH = pageH - margin * 2;
+
+          const drawW = maxW;
+          const totalDrawH = (canvas.height * drawW) / canvas.width;
+
+          // Keep up to ~25 items (<= 1.24x A4 height) on 1 sharp readable A4 page
+          if (totalDrawH <= maxH * 1.24) {
+            let finalW = drawW;
+            let finalH = totalDrawH;
+            if (finalH > maxH) {
+              finalH = maxH;
+              finalW = (canvas.width * finalH) / canvas.height;
+            }
+            const imgData = canvas.toDataURL("image/jpeg", 0.96);
+            const offsetX = (pageW - finalW) / 2;
+            pdf.addImage(imgData, "JPEG", offsetX, margin, finalW, finalH, undefined, "FAST");
+            pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
+            notify("1-Page HD PDF Downloaded ✓");
+          } else {
+            // Very long bills (25+ items): slice cleanly across multiple full-width readable A4 pages
+            const pxPerMm = canvas.width / maxW;
+            const slicePxH = Math.floor(maxH * pxPerMm);
+            let yPx = 0;
+            let pageIdx = 0;
+            while (yPx < canvas.height) {
+              const curH = Math.min(slicePxH, canvas.height - yPx);
+              const slice = document.createElement("canvas");
+              slice.width = canvas.width;
+              slice.height = curH;
+              const ctx = slice.getContext("2d");
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, slice.width, slice.height);
+              ctx.drawImage(canvas, 0, yPx, canvas.width, curH, 0, 0, canvas.width, curH);
+              const sliceData = slice.toDataURL("image/jpeg", 0.96);
+              if (pageIdx > 0) pdf.addPage();
+              const drawSliceH = curH / pxPerMm;
+              pdf.addImage(sliceData, "JPEG", margin, margin, maxW, drawSliceH, undefined, "FAST");
+              yPx += curH;
+              pageIdx += 1;
+            }
+            pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
+            notify(`${pageIdx}-Page Crisp PDF Downloaded ✓`);
+          }
+        } catch (err) {
+          window.print();
+        }
+      };
+
+      const startEditBill = (bill) => { setEditingBill(bill); setSelectedBillId(null); setTab("newBill"); };
+      const duplicateBill = (bill) => { setEditingBill({ ...bill, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); notify("Loaded as New Copy ✓"); };
+
+      const navItems = [
+        { id: "dashboard", label: t.nav.dashboard, icon: "dashboard" },
+        { id: "newBill", label: t.nav.newBill, icon: "plus" },
+        { id: "bills", label: t.nav.bills, icon: "bill" },
+        { id: "khata", label: t.nav.khata, icon: "khata" },
+        { id: "stock", label: t.nav.stock, icon: "stock" },
+        { id: "files", label: t.nav.files, icon: "folder" },
+        { id: "settings", label: t.nav.settings, icon: "settings" }
+      ];
+
+      return (
+        <div className="relative min-h-screen text-white selection:bg-amber-400 selection:text-slate-950">
+          <div className="ios26-wallpaper">
+            <div className="liquid-blob blob-gold"></div>
+            <div className="liquid-blob blob-sapphire"></div>
+            <div className="liquid-blob blob-violet"></div>
+          </div>
+
+          <div className="relative z-10 flex min-h-screen">
+            <aside className="hidden md:flex flex-col w-64 p-4 fixed inset-y-0 left-0 z-20 no-print">
+              <div className="ios-glass-sheet rounded-[32px] flex-1 flex flex-col p-4">
+                <div className="flex items-center gap-3 px-2 py-2 mb-6">
+                  <div className="w-11 h-11 rounded-[16px] ios-btn-gold flex items-center justify-center text-sm font-black shadow-lg">RC</div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-white tracking-tight truncate">{data.settings.shopName || t.appTitle}</div>
+                    <div className="text-[11px] text-amber-300/90 font-medium">{t.appSub}</div>
+                  </div>
+                </div>
+                <nav className="space-y-1.5 flex-1">
+                  {navItems.map((item) => (
+                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); if (item.id !== "newBill") setEditingBill(null); }}
+                      className={`w-full flex items-center gap-3 px-4 py-3 rounded-[18px] text-sm font-semibold transition-all ${tab === item.id ? "ios26-pill-active" : "text-slate-200 hover:bg-white/10"}`}>
+                      <Icon name={item.icon} size={18} /><span>{item.label}</span>
+                    </button>
+                  ))}
+                </nav>
+                <button onClick={toggleLang} className="mt-4 ios-btn-glass rounded-[18px] py-3 px-3.5 text-xs font-semibold flex items-center justify-between">
+                  <span className="text-slate-200">Language / भाषा</span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-400/25 text-amber-300 font-bold">{data.lang === "en" ? "EN → हिं" : "हिं → EN"}</span>
+                </button>
+              </div>
+            </aside>
+
+            <main className="flex-1 md:ml-64 pb-32 md:pb-12 px-4 pt-3 md:px-8 md:pt-5 max-w-6xl w-full mx-auto">
+              <div className="flex items-center justify-between mb-4 px-1 no-print">
+                <span className="text-xs font-bold tracking-tight text-white/90">{clock}</span>
+                <div className={`dynamic-island rounded-full px-4 py-1.5 flex items-center gap-2 text-xs font-semibold ${toast ? "border-amber-400/70 scale-105" : ""}`}>
+                  <span className={`w-2 h-2 rounded-full ${toast ? "bg-emerald-400 animate-ping" : "bg-amber-400"}`}></span>
+                  <span className="truncate max-w-[200px] sm:max-w-xs text-white/95">{toast ? toast : (data.settings.shopName || "R.C. Plywood")}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => (cloudUser ? setTab("settings") : handleCloudSignIn())}
+                    title={cloudUser ? cloudUser.email || t.cloudConnected : t.cloudConnect}
+                    className={`ios-btn-glass px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${
+                      cloudStatus === "synced"
+                        ? "text-emerald-300 border-emerald-400/40"
+                        : cloudStatus === "syncing"
+                        ? "text-sky-300 border-sky-400/40"
+                        : cloudStatus === "error"
+                        ? "text-rose-300 border-rose-400/40"
+                        : "text-amber-300"
+                    }`}
+                  >
+                    <Icon name={cloudStatus === "synced" ? "cloudCheck" : "cloud"} size={13} />
+                    <span className="hidden sm:inline">
+                      {cloudStatus === "synced" ? (isJointLinked ? t.jointBadgeLinked : t.cloudConnected) : cloudStatus === "syncing" ? t.cloudSyncing : cloudUser ? t.cloudError : t.cloudOffline}
+                    </span>
+                  </button>
+                  <button onClick={toggleLang} className="ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
+                </div>
+              </div>
+
+              {cloudEmptyWithLocal && (
+                <div className="mb-4 ios-glass-sheet border border-amber-400/45 rounded-[24px] p-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+                  <div className="text-xs text-amber-100 flex items-center gap-2 flex-1 min-w-[200px]">
+                    <Icon name="cloud" size={16} className="text-amber-300 shrink-0" />
+                    <span>{t.cloudEmptyBanner}</span>
+                  </div>
+                  <button onClick={handleUploadLocalToCloud} className="ios-btn-gold px-4 py-2 rounded-full text-xs shrink-0">{t.cloudUploadLocal}</button>
+                </div>
+              )}
+
+              <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
+                {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
+                {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
+                {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
+                {tab === "files" && (
+                  <FilesView
+                    t={t}
+                    lang={data.lang || "en"}
+                    files={files}
+                    cloudUser={cloudUser}
+                    activeShopId={activeShopId}
+                    onCloudSignIn={handleCloudSignIn}
+                    notify={notify}
+                  />
+                )}
+                {tab === "settings" && (
+                  <SettingsView
+                    t={t}
+                    data={data}
+                    setData={setData}
+                    toggleLang={toggleLang}
+                    notify={notify}
+                    cloudUser={cloudUser}
+                    cloudStatus={cloudStatus}
+                    cloudError={cloudError}
+                    showBrowserSignIn={showBrowserSignIn}
+                    activeShopId={activeShopId}
+                    activeShopMeta={activeShopMeta}
+                    ownShop={ownShop}
+                    invitedShops={invitedShops}
+                    isJointLinked={isJointLinked}
+                    onCloudSignIn={handleCloudSignIn}
+                    onCloudSignOut={handleCloudSignOut}
+                    onUploadLocalToCloud={handleUploadLocalToCloud}
+                    onLinkPartner={handleLinkPartner}
+                    onUnlinkPartner={handleUnlinkPartner}
+                    onSwitchShop={handleSwitchShop}
+                    onResetAllData={handleResetAllData}
+                  />
+                )}
+              </div>
+            </main>
+          </div>
+
+          <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }} />
+
+          {showExpModal && <ExpenseModal t={t} onClose={() => setShowExpModal(false)} onSave={(exp) => { setData((d) => ({ ...d, expenses: [exp, ...d.expenses] })); setShowExpModal(false); notify(t.save + " ✓"); }} />}
+        </div>
+      );
+    }
+
+    function DashboardView({ t, data, stats, onNewBill, onAddExpense, onOpenBill }) {
+      const totalFlow = Math.max(1, stats.totalSales);
+      const cogsPct = Math.min(100, (stats.totalCogs / totalFlow) * 100);
+      const expPct = Math.min(100 - cogsPct, (stats.totalExpenses / totalFlow) * 100);
+      const profitPct = Math.max(0, 100 - cogsPct - expPct);
+
+      return (
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><p className="text-[11px] uppercase tracking-widest text-amber-300/90 font-bold">{data.settings.shopName || t.appTitle}</p><h1 className="text-3xl font-extrabold tracking-tight text-white">{t.nav.dashboard}</h1></div>
+            <div className="flex gap-2">
+              <button onClick={onAddExpense} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="expense" size={15} /> {t.addExpense}</button>
+              <button onClick={onNewBill} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.quickBill}</button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.totalSales}</div><div className="text-xl md:text-2xl font-extrabold text-white mt-1.5 tracking-tight">{fmtINR(stats.totalSales)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4 border-amber-300/35"><div className="text-xs font-semibold text-amber-300">{t.netProfit}</div><div className={`text-xl md:text-2xl font-extrabold mt-1.5 tracking-tight ${stats.netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`}>{fmtINR(stats.netProfit)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.pendingKhata}</div><div className="text-xl md:text-2xl font-extrabold text-amber-300 mt-1.5 tracking-tight">{fmtINR(stats.pendingKhata)}</div></div>
+            <div className="ios-glass-tile rounded-[28px] p-4"><div className="text-xs font-medium text-white/65">{t.totalExpenses}</div><div className="text-xl md:text-2xl font-extrabold text-rose-300 mt-1.5 tracking-tight">{fmtINR(stats.totalExpenses)}</div></div>
+          </div>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5">
+            <div className="flex items-center justify-between mb-3"><h2 className="font-bold text-sm text-white">{t.profitBreakdown}</h2><span className="text-xs text-white/60">{t.cogs}: {fmtINR(stats.totalCogs)}</span></div>
+            <div className="h-3.5 rounded-full bg-white/10 overflow-hidden flex p-0.5 border border-white/10">
+              <div style={{ width: `${cogsPct}%` }} className="bg-sky-400 h-full rounded-l-full"></div>
+              <div style={{ width: `${expPct}%` }} className="bg-rose-400 h-full"></div>
+              <div style={{ width: `${profitPct}%` }} className="bg-emerald-400 h-full rounded-r-full"></div>
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-4">
+            <div className="ios-glass-sheet rounded-[30px] p-5">
+              <h2 className="font-bold text-sm mb-3 text-white">{t.recentBills}</h2>
+              {data.bills.length === 0 ? <p className="text-xs text-white/50 py-6 text-center">{t.noBillsYet}</p> : (
+                <div className="space-y-2.5">
+                  {data.bills.slice(0, 5).map((b) => (
+                    <button key={b.id} onClick={() => onOpenBill(b.id)} className="w-full text-left ios-glass-tile rounded-[22px] p-3.5 flex items-center justify-between hover:border-amber-300/50">
+                      <div><div className="font-bold text-sm text-white">{b.customerName}</div><div className="text-[11px] text-white/55">{b.billNo} • {b.date}</div></div>
+                      <div className="text-right"><div className="font-extrabold text-sm text-amber-300">{fmtINR(b.grandTotal)}</div><div className={`text-[10px] font-bold ${b.balance <= 0 ? "text-emerald-400" : "text-rose-400"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</div></div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="ios-glass-sheet rounded-[30px] p-5">
+              <h2 className="font-bold text-sm mb-3 text-white">{t.lowStock}</h2>
+              {data.stock.length === 0 ? <p className="text-xs text-white/50 py-6 text-center">{t.noStockYet}</p> : stats.lowStock.length === 0 ? <p className="text-xs text-emerald-300 py-6 text-center">{t.noLowStock}</p> : (
+                <div className="space-y-2.5">
+                  {stats.lowStock.map((it) => (
+                    <div key={it.id} className="ios-glass-tile rounded-[22px] p-3.5 flex items-center justify-between">
+                      <div className="flex items-center gap-3"><div className={`w-9 h-9 rounded-2xl swatch-${it.swatch || "teak"} border border-white/25`}></div><div><div className="font-bold text-sm">{it.name}</div><div className="text-[11px] text-white/55">{it.category}</div></div></div>
+                      <span className="px-3 py-1 rounded-full bg-rose-500/25 text-rose-200 text-xs font-bold">{it.qty} left</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function NewBillView({ t, data, setData, notify, editingBill, onCancelEdit, onCreated }) {
+      const isEditingReal = editingBill && editingBill.id && !editingBill.isDuplicate;
+      const [customerId, setCustomerId] = useState(editingBill?.customerId || "");
+      const [customName, setCustomName] = useState(editingBill?.customerName || "");
+      const [customPhone, setCustomPhone] = useState(editingBill?.customerPhone || "");
+      const [customAddress, setCustomAddress] = useState(editingBill?.customerAddress || "");
+      const [gstPercent, setGstPercent] = useState(editingBill ? Number(editingBill.gstPercent) : Number(data.settings.defaultGst ?? 18));
+      const [discount, setDiscount] = useState(editingBill ? Number(editingBill.discount || 0) : 0);
+      const [paidAmount, setPaidAmount] = useState(isEditingReal ? String(editingBill.paidAmount) : "");
+      const [items, setItems] = useState(
+        editingBill?.items?.length
+          ? editingBill.items.map((it) => ({ ...it, id: it.id || uid(), hsn: it.hsn || "" }))
+          : [{ id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }]
+      );
+      const [ocrBusy, setOcrBusy] = useState(false);
+      const [ocrProgress, setOcrProgress] = useState(0);
+      const [ocrText, setOcrText] = useState("");
+      const [ocrRows, setOcrRows] = useState([]);
+      const [showOcrModal, setShowOcrModal] = useState(false);
+
+      const loadTesseract = () => new Promise((resolve, reject) => {
+        if (window.Tesseract) { resolve(window.Tesseract); return; }
+        const s = document.createElement("script");
+        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+        s.async = true;
+        s.onload = () => resolve(window.Tesseract);
+        s.onerror = () => reject(new Error("OCR library failed to load (check internet)"));
+        document.head.appendChild(s);
+      });
+
+      const parseOcrLines = (text) => {
+        const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 2);
+        const rows = [];
+        for (const line of lines) {
+          const nums = line.match(/\d+(?:\.\d+)?/g) || [];
+          const cleanName = line.replace(/[\d₹,.:xX×*-]+/g, " ").replace(/\s+/g, " ").trim();
+          if (!cleanName || cleanName.length < 2) continue;
+          const qty = nums.length >= 2 ? Number(nums[nums.length - 2]) || 1 : 1;
+          const rate = nums.length >= 1 ? Number(nums[nums.length - 1]) || "" : "";
+          const isSheet = /ply|mdf|sheet|board|8\s*[x×]\s*4/i.test(line);
+          rows.push({
+            id: uid(),
+            name: cleanName.slice(0, 80),
+            unit: isSheet ? "sheet" : "piece",
+            length: isSheet ? 8 : 1,
+            width: isSheet ? 4 : 1,
+            qty: qty > 0 ? qty : 1,
+            rate: rate !== "" && Number(rate) > 0 ? rate : ""
+          });
+        }
+        return rows.slice(0, 30);
+      };
+
+      const handleOcrFile = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        setOcrBusy(true);
+        setOcrProgress(5);
+        setShowOcrModal(true);
+        setOcrText("");
+        setOcrRows([]);
+        try {
+          const Tesseract = await loadTesseract();
+          const res = await Tesseract.recognize(file, "eng", {
+            logger: (m) => {
+              if (m.status === "recognizing text" && typeof m.progress === "number") {
+                setOcrProgress(Math.round(15 + m.progress * 85));
+              }
+            }
+          });
+          const text = (res?.data?.text || "").trim();
+          setOcrText(text);
+          setOcrRows(parseOcrLines(text));
+          setOcrProgress(100);
+        } catch (err) {
+          notify(data.lang === "hi" ? "स्कैन नहीं हो पाया — मैन्युअल टाइप करें" : "Scan failed — edit manually");
+          setOcrText(err?.message || "Could not scan image.");
+        } finally {
+          setOcrBusy(false);
+        }
+      };
+
+      const applyOcrRows = () => {
+        const valid = ocrRows.filter((r) => r.name.trim());
+        if (valid.length === 0) { setShowOcrModal(false); return; }
+        const mapped = valid.map((r) => ({
+          id: uid(), stockId: "", name: r.name.trim(), hsn: /mdf/i.test(r.name) ? "4411" : /ply/i.test(r.name) ? "4412" : "",
+          unit: r.unit === "piece" ? "piece" : "sheet",
+          length: r.unit === "piece" ? 1 : Number(r.length || 8),
+          width: r.unit === "piece" ? 1 : Number(r.width || 4),
+          qty: Number(r.qty || 1),
+          rate: r.rate === "" ? "" : Number(r.rate || 0),
+          buyRate: ""
+        }));
+        setItems((prev) => {
+          const onlyBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].rate;
+          return onlyBlank ? mapped : [...prev, ...mapped];
+        });
+        setShowOcrModal(false);
+        notify(data.lang === "hi" ? `${mapped.length} आइटम बिल में जोड़े गए ✓` : `Added ${mapped.length} scanned items ✓`);
+      };
+
+      const updateItem = (id, patch) => setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+      const selectStockItem = (rowId, stockId) => {
+        const found = data.stock.find((s) => s.id === stockId);
+        if (!found) { updateItem(rowId, { stockId: "" }); return; }
+        updateItem(rowId, {
+          stockId: found.id, name: found.name,
+          hsn: found.hsn || (found.category === "MDF" ? "4411" : found.category === "Plywood" ? "4412" : ""),
+          unit: found.unit || "sheet", length: found.unit === "sheet" ? 8 : 1, width: found.unit === "sheet" ? 4 : 1,
+          rate: found.sellRate, buyRate: found.buyRate || 0
+        });
+      };
+
+      const calcRow = (it) => {
+        const q = Number(it.qty || 0), r = Number(it.rate || 0), br = Number(it.buyRate || 0);
+        if (it.unit === "sheet") { const sqft = Number(it.length || 0) * Number(it.width || 0); return { sqft, amount: sqft * q * r, cost: sqft * q * br }; }
+        return { sqft: 0, amount: q * r, cost: q * br };
+      };
+
+      const subtotal = items.reduce((s, it) => s + calcRow(it).amount, 0);
+      const totalCost = items.reduce((s, it) => s + calcRow(it).cost, 0);
+      const gstAmount = (subtotal * Number(gstPercent || 0)) / 100;
+      const grandTotal = Math.max(0, Math.round(subtotal + gstAmount - Number(discount || 0)));
+      const paid = paidAmount === "" ? grandTotal : Number(paidAmount || 0);
+      const balance = Math.max(0, grandTotal - paid);
+
+      const handleSave = (e) => {
+        e.preventDefault();
+        const validItems = items.filter((it) => it.name.trim() && Number(it.rate) > 0 && Number(it.qty) > 0);
+        if (validItems.length === 0) { notify("Add at least 1 valid item"); return; }
+
+        let custName = customName.trim() || t.walkIn, custPhone = customPhone.trim(), custAddr = customAddress.trim(), finalCustId = customerId;
+
+        if (isEditingReal) {
+          const updatedBill = {
+            ...editingBill, customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
+            items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
+            subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+          };
+          const oldBal = Number(editingBill.balance || 0);
+          const balDelta = balance - oldBal;
+          setData((d) => ({
+            ...d,
+            bills: d.bills.map((b) => (b.id === editingBill.id ? updatedBill : b)),
+            customers: (editingBill.customerId && balDelta !== 0 && editingBill.customerId === finalCustId)
+              ? d.customers.map((c) => c.id === finalCustId ? { ...c, balance: Math.max(0, Number(c.balance || 0) + balDelta) } : c)
+              : d.customers
+          }));
+          notify(`${updatedBill.billNo} Updated ✓`); onCreated(updatedBill.id); return;
+        }
+
+        const nextCustomers = [...data.customers];
+        if (customerId) {
+          const idx = nextCustomers.findIndex((c) => c.id === customerId);
+          if (idx >= 0) {
+            custName = nextCustomers[idx].name; custPhone = nextCustomers[idx].phone;
+            nextCustomers[idx] = { ...nextCustomers[idx], balance: Number(nextCustomers[idx].balance || 0) + balance, ledger: [{ id: uid(), date: todayStr(), type: "bill", amount: grandTotal, paid, note: "Bill" }, ...(nextCustomers[idx].ledger || [])] };
+          }
+        } else if (customName.trim() && balance > 0) {
+          finalCustId = uid();
+          nextCustomers.unshift({ id: finalCustId, name: custName, phone: custPhone, balance, ledger: [{ id: uid(), date: todayStr(), type: "bill", amount: grandTotal, paid, note: "Bill" }] });
+        }
+        const nextStock = data.stock.map((s) => {
+          const used = validItems.filter((vi) => vi.stockId === s.id).reduce((sum, vi) => sum + Number(vi.qty || 0), 0);
+          return used > 0 ? { ...s, qty: Math.max(0, Number(s.qty) - used) } : s;
+        });
+        const billId = uid(), billNo = `RC-${String(data.bills.length + 1).padStart(3, "0")}`;
+        const newBill = {
+          id: billId, billNo, date: todayStr(), dueDate: addDaysStr(todayStr(), 3),
+          customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
+          items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
+          subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+        };
+        setData((d) => ({ ...d, bills: [newBill, ...d.bills], customers: nextCustomers, stock: nextStock }));
+        notify(`${billNo} Saved ✓`); onCreated(billId);
+      };
+
+      return (
+        <form onSubmit={handleSave} className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h1 className="text-3xl font-extrabold tracking-tight">{isEditingReal ? `${t.editBill} (${editingBill.billNo})` : t.nav.newBill}</h1>
+            {editingBill && <button type="button" onClick={onCancelEdit} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">{t.cancel}</button>}
+          </div>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div>
+              <label className="text-xs text-white/65 block mb-1.5 font-medium">{t.customer}</label>
+              <select value={customerId} onChange={(e) => { setCustomerId(e.target.value); const c = data.customers.find((x) => x.id === e.target.value); if (c) { setCustomName(c.name); setCustomPhone(c.phone || ""); } }} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm">
+                <option value="">+ {t.walkIn} / New</option>
+                {data.customers.map((c) => <option key={c.id} value={c.id}>{c.name} {c.phone ? `(${c.phone})` : ""}</option>)}
+              </select>
+            </div>
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.custName}</label><input value={customName} onChange={(e) => setCustomName(e.target.value)} placeholder={t.walkIn} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.phone}</label><input value={customPhone} onChange={(e) => setCustomPhone(e.target.value)} placeholder="98XXXXXXXX" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            <div><label className="text-xs text-white/65 block mb-1.5 font-medium">{t.custAddress}</label><input value={customAddress} onChange={(e) => setCustomAddress(e.target.value)} placeholder="Area / City" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+          </div>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-sm">Items (8×4 Sq.Ft / Piece + HSN)</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="ios-btn-glass px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 text-sky-300 cursor-pointer">
+                  <Icon name="camera" size={14} /> {data.lang === "hi" ? "कैमरा स्कैन" : "Camera"}
+                  <input type="file" accept="image/*" capture="environment" onChange={handleOcrFile} className="hidden" />
+                </label>
+                <label className="ios-btn-glass px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 text-emerald-300 cursor-pointer">
+                  <Icon name="image" size={14} /> {data.lang === "hi" ? "गैलरी स्कैन" : "Gallery"}
+                  <input type="file" accept="image/*" onChange={handleOcrFile} className="hidden" />
+                </label>
+                <button type="button" onClick={() => setItems([...items, { id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }])} className="ios-btn-glass px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 text-amber-300"><Icon name="plus" size={14} /> {t.addItem}</button>
+              </div>
+            </div>
+            {showOcrModal && (
+              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+                <div className="ios-glass-sheet rounded-[30px] p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-3.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-bold text-sm text-amber-300">{data.lang === "hi" ? "फ़ोटो से टेक्स्ट स्कैन (एडिट करें)" : "Photo-to-Text Scan (Editable)"}</h3>
+                    <button type="button" onClick={() => setShowOcrModal(false)}><Icon name="close" size={18} /></button>
+                  </div>
+                  {ocrBusy ? (
+                    <div className="py-6 text-center space-y-2">
+                      <div className="text-xs text-white/80">{data.lang === "hi" ? `स्कैन हो रहा है... ${ocrProgress}%` : `Scanning... ${ocrProgress}%`}</div>
+                      <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${ocrProgress}%` }} /></div>
+                    </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="text-[11px] text-white/60 block mb-1">{data.lang === "hi" ? "स्कैन किया गया टेक्स्ट (मैन्युअली बदल सकते हैं)" : "Raw Scanned Text (editable)"}</label>
+                        <textarea value={ocrText} onChange={(e) => setOcrText(e.target.value)} rows={3} className="w-full ios-input rounded-2xl p-2.5 text-xs" />
+                        <button type="button" onClick={() => setOcrRows(parseOcrLines(ocrText))} className="mt-1.5 ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-sky-300">{data.lang === "hi" ? "टेक्स्ट से आइटम बनाएं" : "Re-Parse Lines"}</button>
+                      </div>
+                      <div className="space-y-2">
+                        {ocrRows.map((r) => (
+                          <div key={r.id} className="grid grid-cols-12 gap-1.5 items-center">
+                            <input value={r.name} onChange={(e) => setOcrRows((prev) => prev.map((x) => x.id === r.id ? { ...x, name: e.target.value } : x))} placeholder="Item" className="col-span-5 ios-input rounded-xl px-2 py-1.5 text-xs" />
+                            <input type="number" value={r.qty} onChange={(e) => setOcrRows((prev) => prev.map((x) => x.id === r.id ? { ...x, qty: e.target.value } : x))} placeholder="Qty" className="col-span-2 ios-input rounded-xl px-2 py-1.5 text-xs" />
+                            <input type="number" value={r.rate} onChange={(e) => setOcrRows((prev) => prev.map((x) => x.id === r.id ? { ...x, rate: e.target.value } : x))} placeholder="Rate" className="col-span-3 ios-input rounded-xl px-2 py-1.5 text-xs" />
+                            <button type="button" onClick={() => setOcrRows((prev) => prev.filter((x) => x.id !== r.id))} className="col-span-2 py-1.5 rounded-xl bg-rose-500/20 text-rose-300 text-xs font-bold">✕</button>
+                          </div>
+                        ))}
+                      </div>
+                      <div className="flex gap-2 pt-1">
+                        <button type="button" onClick={() => setOcrRows((prev) => [...prev, { id: uid(), name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }])} className="ios-btn-glass px-3 py-2 rounded-2xl text-xs font-bold">+ Row</button>
+                        <button type="button" onClick={applyOcrRows} className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs font-extrabold">{data.lang === "hi" ? "बिल में जोड़ें" : "Add to Bill"}</button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+            {items.map((it) => {
+              const row = calcRow(it);
+              return (
+                <div key={it.id} className="ios-glass-tile rounded-[24px] p-4 space-y-3">
+                  <div className="grid md:grid-cols-12 gap-2.5 items-end">
+                    {data.stock.length > 0 && (
+                      <div className="md:col-span-3">
+                        <label className="text-[11px] text-white/60 block mb-1">From Stock</label>
+                        <select value={it.stockId} onChange={(e) => selectStockItem(it.id, e.target.value)} className="w-full ios-input rounded-xl px-2.5 py-2 text-xs">
+                          <option value="">Custom Item</option>
+                          {data.stock.map((s) => <option key={s.id} value={s.id}>[{s.category}] {s.name} ({s.qty})</option>)}
+                        </select>
+                      </div>
+                    )}
+                    <div className={data.stock.length > 0 ? "md:col-span-3" : "md:col-span-5"}><label className="text-[11px] text-white/60 block mb-1">{t.itemName}</label><input required value={it.name} onChange={(e) => updateItem(it.id, { name: e.target.value })} placeholder="19mm BWP Plywood / MDF" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-white/60 block mb-1">{t.hsnCode}</label><input value={it.hsn || ""} onChange={(e) => updateItem(it.id, { hsn: e.target.value })} placeholder="4412" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-1"><label className="text-[11px] text-white/60 block mb-1">{t.unitType}</label><select value={it.unit} onChange={(e) => updateItem(it.id, { unit: e.target.value })} className="w-full ios-input rounded-xl px-1.5 py-2 text-xs"><option value="sheet">Sq.Ft</option><option value="piece">Pcs</option></select></div>
+                    <div className="md:col-span-2"><label className="text-[11px] text-white/60 block mb-1">{t.qty}</label><input type="number" min="1" value={it.qty} onChange={(e) => updateItem(it.id, { qty: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="md:col-span-1 flex justify-end">{items.length > 1 && <button type="button" onClick={() => setItems(items.filter((x) => x.id !== it.id))} className="p-2 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={15} /></button>}</div>
+                  </div>
+                  <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5 items-end">
+                    {it.unit === "sheet" && (
+                      <>
+                        <div><label className="text-[11px] text-white/60 block mb-1">{t.lengthFt}</label><input type="number" step="0.5" value={it.length} onChange={(e) => updateItem(it.id, { length: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                        <div><label className="text-[11px] text-white/60 block mb-1">{t.widthFt}</label><input type="number" step="0.5" value={it.width} onChange={(e) => updateItem(it.id, { width: e.target.value })} className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                      </>
+                    )}
+                    <div><label className="text-[11px] text-white/60 block mb-1">{t.rate}</label><input required type="number" step="0.5" value={it.rate} onChange={(e) => updateItem(it.id, { rate: e.target.value })} placeholder="55" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div><label className="text-[11px] text-white/60 block mb-1">{t.buyRate}</label><input type="number" step="0.5" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full ios-input rounded-xl px-3 py-2 text-xs" /></div>
+                    <div className="text-right"><div className="text-[11px] text-white/60">{it.unit === "sheet" ? `${row.sqft} ${t.sqft} × ${it.qty}` : `${it.qty} ${t.pcs}`}</div><div className="text-sm font-extrabold text-amber-300">{fmtINR(row.amount)}</div></div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-2 gap-3">
+              <div><label className="text-xs text-white/65 block mb-1.5">{t.gst}</label><select value={gstPercent} onChange={(e) => setGstPercent(Number(e.target.value))} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm"><option value={0}>0% (No GST)</option><option value={5}>5%</option><option value={12}>12%</option><option value={18}>18%</option></select></div>
+              <div><label className="text-xs text-white/65 block mb-1.5">{t.discount}</label><input type="number" min="0" value={discount} onChange={(e) => setDiscount(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2.5 text-sm" /></div>
+              <div className="col-span-2"><label className="text-xs text-white/65 block mb-1.5">{t.paidNow} (₹, blank = full paid)</label><input type="number" min="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} placeholder={String(grandTotal)} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div className="ios-glass-tile rounded-[24px] p-4 space-y-2 text-sm">
+              <div className="flex justify-between text-white/75"><span>{t.subtotal}</span><span>{fmtINR(subtotal)}</span></div>
+              <div className="flex justify-between text-white/75"><span>GST ({gstPercent}%)</span><span>{fmtINR(gstAmount)}</span></div>
+              {Number(discount) > 0 && <div className="flex justify-between text-emerald-400"><span>{t.discount}</span><span>-{fmtINR(discount)}</span></div>}
+              <div className="border-t border-white/15 pt-2 flex justify-between text-lg font-extrabold text-amber-300"><span>{t.grandTotal}</span><span>{fmtINR(grandTotal)}</span></div>
+              <div className="flex justify-between text-xs text-rose-300"><span>{t.balanceDue}</span><span>{fmtINR(balance)}</span></div>
+              <button type="submit" className="w-full ios-btn-gold py-3.5 rounded-2xl text-sm mt-2">{isEditingReal ? t.updateBill : t.saveBill}</button>
+            </div>
+          </div>
+        </form>
+      );
+    }
+
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, shareBillPhoto, downloadBillPdf, copyText, notify }) {
+      const [q, setQ] = useState("");
+      const activeBill = data.bills.find((b) => b.id === selectedBillId);
+      const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
+      const markPaid = (id) => { setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, paidAmount: b.grandTotal, balance: 0 } : b)) })); notify(t.paid + " ✓"); };
+
+      if (activeBill) {
+        const msg = buildBillText(activeBill);
+        const dueDate = activeBill.dueDate || addDaysStr(activeBill.date, 3);
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
+              <button onClick={() => setSelectedBillId(null)} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">← {t.back}</button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => onEditBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-amber-300 flex items-center gap-1.5"><Icon name="edit" size={14} /> {t.editBill}</button>
+                <button onClick={() => onDuplicateBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-sky-300 flex items-center gap-1.5"><Icon name="duplicate" size={14} /> {t.duplicateBill}</button>
+                <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-full bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
+                <button onClick={() => downloadBillPdf(activeBill)} className="ios-btn-gold px-4 py-2 rounded-full text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
+                <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
+                <button onClick={() => copyText(msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
+                <button onClick={() => window.print()} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
+                {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs text-emerald-300 font-bold">{t.markPaid}</button>}
+                <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
+              </div>
+            </div>
+
+            <div id="printable-bill" className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200">
+              <div className="flex flex-wrap justify-between items-start gap-3">
+                <div className="inv-top-wave text-white px-6 py-4 min-w-[230px] max-w-sm">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs">RC</div>
+                    <div>
+                      <h2 className="text-xl font-black tracking-tight leading-none">{data.settings.shopName || "R.C. Plywood"}</h2>
+                      <div className="text-[9px] text-amber-300 font-semibold tracking-widest uppercase mt-1">Plywood • MDF • Hardware</div>
+                    </div>
+                  </div>
+                </div>
+                <div className="px-6 py-4 text-right flex-1 min-w-[200px]">
+                  <div className="text-2xl font-black tracking-wide text-[#072852]">INVOICE</div>
+                  <div className="text-[11px] text-slate-700 mt-1 leading-snug">
+                    <div><span className="font-bold text-slate-900">{t.billNo}:</span> #{activeBill.billNo}</div>
+                    <div><span className="font-bold text-slate-900">{t.date}:</span> {activeBill.date}</div>
+                    <div><span className="font-bold text-slate-900">{t.dueDate}:</span> {dueDate}</div>
+                    {data.settings.gstin && <div><span className="font-bold text-slate-900">GSTIN:</span> {data.settings.gstin}</div>}
+                  </div>
+                </div>
+              </div>
+
+              <div className="px-6 py-3 grid sm:grid-cols-2 gap-3 text-[11px] border-b border-slate-200">
+                <div className="space-y-0.5 text-slate-700 leading-snug">
+                  {data.settings.phone && <div><span className="font-bold text-[#072852]">Phone:</span> {data.settings.phone}</div>}
+                  {data.settings.address && <div><span className="font-bold text-[#072852]">Address:</span> {data.settings.address}</div>}
+                </div>
+                <div className="sm:text-right leading-snug">
+                  <div className="text-[9px] font-black uppercase tracking-widest text-[#0b4f8a]">BILL TO:</div>
+                  <div className="text-sm font-black text-slate-900">{activeBill.customerName}</div>
+                  {activeBill.customerPhone && <div className="text-slate-700 font-medium">{activeBill.customerPhone}</div>}
+                  {activeBill.customerAddress && <div className="text-slate-600">{activeBill.customerAddress}</div>}
+                </div>
+              </div>
+
+              <div className="px-6 pt-3 pb-2">
+                <table className="w-full text-[11px] border-collapse">
+                  <thead>
+                    <tr className="bg-[#0b4f8a] text-white text-left">
+                      <th className="py-1.5 px-2 font-bold">NO</th>
+                      <th className="py-1.5 px-2 font-bold">PRODUCT / HSN</th>
+                      <th className="py-1.5 px-2 text-right font-bold">SIZE / QTY</th>
+                      <th className="py-1.5 px-2 text-right font-bold">RATE</th>
+                      <th className="py-1.5 px-2 text-right font-bold">TOTAL</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activeBill.items.map((it, idx) => (
+                      <tr key={idx} className={idx % 2 === 0 ? "bg-[#e9f2f9] text-slate-900" : "bg-[#d6e7f4] text-slate-900"}>
+                        <td className="py-1.5 px-2 font-bold text-[#072852]">{String(idx + 1).padStart(2, "0")}</td>
+                        <td className="py-1.5 px-2 leading-tight">
+                          <span className="font-bold">{it.name}</span>
+                          {it.hsn && <span className="text-[9px] text-slate-600 font-semibold ml-1.5">[HSN: {it.hsn}]</span>}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-medium">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
+                        <td className="py-1.5 px-2 text-right font-medium">{fmtINR(it.rate)}</td>
+                        <td className="py-1.5 px-2 text-right font-extrabold">{fmtINR(it.amount)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="px-6 py-3 grid sm:grid-cols-2 gap-4 items-start">
+                <div className="text-[11px] space-y-0.5 leading-snug">
+                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">PAYMENT INFO</div>
+                  {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
+                  {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
+                  {data.settings.ifscCode && <div><span className="font-bold">IFSC:</span> {data.settings.ifscCode}</div>}
+                  {data.settings.payPhone && <div><span className="font-bold">Phone:</span> {data.settings.payPhone}</div>}
+                  {data.settings.upiId && (
+                    <div className="flex items-center gap-2 pt-0.5">
+                      <span><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
+                      <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-bold">Copy</button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1 text-[11px]">
+                  <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
+                  {activeBill.gstPercent > 0 && <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
+                  {activeBill.discount > 0 && <div className="flex justify-between px-2.5 py-0.5 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
+                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3 py-1.5 rounded-lg text-xs font-black">
+                    <span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span>
+                  </div>
+                  <div className="flex justify-between px-2.5 pt-0.5 text-slate-600"><span>{t.paidNow}</span><span className="font-bold">{fmtINR(activeBill.paidAmount)}</span></div>
+                  {activeBill.balance > 0 && <div className="flex justify-between px-2.5 font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+                </div>
+              </div>
+
+              <div className="px-6 pt-1 pb-4 grid sm:grid-cols-2 gap-4 items-end" style={{ breakInside: "avoid" }}>
+                <div className="text-[10px] text-slate-700 leading-snug">
+                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-0.5">TERMS & CONDITIONS</div>
+                  <ol className="list-decimal pl-4 space-y-0.5">
+                    <li>Goods once sold will not be returned or exchanged, except in case of a manufacturing defect or error from our side.</li>
+                    <li>Full payment must be made within <strong>3 days</strong> of delivery; otherwise, <strong>2% interest</strong> will be charged.</li>
+                    <li>After loading on the vehicle or during supply, any breakage or damage by the driver/transport is the driver's responsibility—the shop bears no liability.</li>
+                  </ol>
+                </div>
+                <div className="text-center sm:text-right">
+                  <div className="inline-block w-40 border-b border-slate-400 mb-1 h-6"></div>
+                  <div className="text-[11px] font-bold text-slate-800">Authorised Signature</div>
+                  <div className="text-[9px] font-black tracking-widest text-[#072852] uppercase mt-1.5">THANK YOU FOR YOUR BUSINESS</div>
+                </div>
+              </div>
+
+              <div className="h-4 flex justify-end"><div className="w-2/3 inv-bottom-wave"></div></div>
+            </div>
+          </div>
+        );
+      }
+
+      const filtered = data.bills.filter((b) => (b.customerName + " " + b.billNo).toLowerCase().includes(q.toLowerCase()));
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.bills} <span className="text-base font-semibold text-amber-300">({data.bills.length})</span></h1>
+            <div className="relative w-full sm:w-64"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-sm" /><span className="absolute left-3.5 top-2.5 text-white/50"><Icon name="search" size={16} /></span></div>
+          </div>
+          {filtered.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noBillsYet}</div> : (
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {filtered.map((b) => (
+                <button key={b.id} onClick={() => setSelectedBillId(b.id)} className="text-left ios-glass-sheet rounded-[26px] p-4 hover:border-amber-300/60 flex items-center justify-between">
+                  <div><div className="font-bold text-base text-white">{b.customerName}</div><div className="text-xs text-white/55 mt-0.5">{b.billNo} • {b.date} • {b.items.length} items</div></div>
+                  <div className="text-right"><div className="font-extrabold text-amber-300 text-base">{fmtINR(b.grandTotal)}</div><span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.balance <= 0 ? "bg-emerald-500/25 text-emerald-300" : "bg-rose-500/25 text-rose-300"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</span></div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function KhataView({ t, data, setData, openWhatsApp, copyText, notify }) {
+      const [showAdd, setShowAdd] = useState(false);
+      const [name, setName] = useState(""), [phone, setPhone] = useState(""), [opening, setOpening] = useState("");
+      const [payTarget, setPayTarget] = useState(null), [payAmt, setPayAmt] = useState("");
+
+      const addCustomer = (e) => {
+        e.preventDefault(); if (!name.trim()) return;
+        const bal = Number(opening || 0);
+        setData((d) => ({ ...d, customers: [{ id: uid(), name: name.trim(), phone: phone.trim(), balance: bal, ledger: bal > 0 ? [{ id: uid(), date: todayStr(), type: "opening", amount: bal, paid: 0, note: "Opening Balance" }] : [] }, ...d.customers] }));
+        setName(""); setPhone(""); setOpening(""); setShowAdd(false); notify("Customer Added ✓");
+      };
+
+      const recordPayment = (e) => {
+        e.preventDefault(); const amt = Number(payAmt || 0); if (!payTarget || amt <= 0) return;
+        setData((d) => ({ ...d, customers: d.customers.map((c) => c.id === payTarget.id ? { ...c, balance: Math.max(0, Number(c.balance || 0) - amt), ledger: [{ id: uid(), date: todayStr(), type: "payment", amount: 0, paid: amt, note: "Payment Received" }, ...(c.ledger || [])] } : c) }));
+        setPayTarget(null); setPayAmt(""); notify("Payment Recorded ✓");
+      };
+
+      const reminderMsg = (c) => `Namaste ${c.name} ji,\n${data.settings.shopName || "R.C. Plywood"} ki taraf se reminder: Aapka kul bakaya (Khata Balance) *${fmtINR(c.balance)}* hai. Kripya jald jama karein. Dhanyavaad!`;
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.khata}</h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addCustomer}</button></div>
+          {showAdd && (
+            <form onSubmit={addCustomer} className="ios-glass-sheet rounded-[28px] p-4 grid md:grid-cols-4 gap-3 items-end">
+              <div><label className="text-xs text-white/65 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
+              <button type="submit" className="ios-btn-gold py-2.5 rounded-2xl text-sm">{t.save}</button>
+            </form>
+          )}
+          {data.customers.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noKhataYet}</div> : (
+            <div className="grid md:grid-cols-2 gap-3.5">
+              {data.customers.map((c) => (
+                <div key={c.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
+                  <div className="flex items-start justify-between">
+                    <div><div className="font-bold text-base">{c.name}</div><div className="text-xs text-white/55">{c.phone || "No phone"}</div></div>
+                    <div className="text-right"><div className="text-[11px] text-white/55">{t.balanceDue}</div><div className={`text-lg font-extrabold ${c.balance > 0 ? "text-amber-300" : "text-emerald-400"}`}>{fmtINR(c.balance)}</div></div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {c.balance > 0 && (
+                      <>
+                        <button onClick={() => setPayTarget(c)} className="ios-btn-gold px-3.5 py-1.5 rounded-full text-xs">{t.receivePayment}</button>
+                        <button onClick={() => openWhatsApp(c.phone, reminderMsg(c))} className="px-3.5 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1"><Icon name="whatsapp" size={14} /> {t.sendReminder}</button>
+                        <button onClick={() => copyText(reminderMsg(c))} className="ios-btn-glass px-2.5 py-1.5 rounded-full text-xs"><Icon name="copy" size={14} /></button>
+                      </>
+                    )}
+                    <button onClick={() => setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }))} className="ml-auto px-2.5 py-1.5 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={14} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {payTarget && (
+            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+              <form onSubmit={recordPayment} className="ios-glass-sheet rounded-[32px] p-5 w-full max-w-sm space-y-4">
+                <div className="flex justify-between items-center"><h3 className="font-bold">{t.receivePayment} — {payTarget.name}</h3><button type="button" onClick={() => setPayTarget(null)}><Icon name="close" size={18} /></button></div>
+                <div className="text-xs text-amber-300 font-semibold">{t.balanceDue}: {fmtINR(payTarget.balance)}</div>
+                <input required type="number" min="1" max={payTarget.balance} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <div className="flex gap-2"><button type="button" onClick={() => setPayTarget(null)} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+              </form>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function StockView({ t, data, setData, notify }) {
+      const [showAdd, setShowAdd] = useState(false);
+      const [form, setForm] = useState({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" });
+
+      const addStock = (e) => {
+        e.preventDefault(); if (!form.name.trim()) return;
+        setData((d) => ({ ...d, stock: [{ id: uid(), ...form, buyRate: Number(form.buyRate || 0), sellRate: Number(form.sellRate || 0), qty: Number(form.qty || 0), minAlert: Number(form.minAlert || 5) }, ...d.stock] }));
+        setForm({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" }); setShowAdd(false); notify("Stock Added ✓");
+      };
+      const adjustQty = (id, delta) => setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty) + delta) } : s)) }));
+
+      return (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.stock} <span className="text-base font-semibold text-amber-300">({data.stock.length})</span></h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addStock}</button></div>
+          {showAdd && (
+            <form onSubmit={addStock} className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+              <div className="grid md:grid-cols-4 gap-3">
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
+                <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm">
+                  <option>Plywood</option><option>MDF</option><option>Masking Tape</option><option>Fevicol</option>
+                  <option>Blockboard</option><option>Laminate</option><option>Flush Door</option><option>Hardware</option>
+                </select>
+                <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder="HSN (e.g. 4412)" className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
+                <input type="number" step="0.5" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={t.buyRate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" step="0.5" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={t.rate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={t.qtyInStock} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input type="number" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+              </div>
+              <div>
+                <div className="text-xs text-white/65 mb-2">{t.swatch}</div>
+                <div className="flex flex-wrap gap-2">
+                  {SWATCHES.map((sw) => (
+                    <button type="button" key={sw.id} onClick={() => setForm({ ...form, swatch: sw.id })} className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-xs border ${form.swatch === sw.id ? "border-amber-400 bg-white/15 font-bold" : "border-white/15"}`}><span className={`w-3.5 h-3.5 rounded-full ${sw.cls}`}></span>{sw.label}</button>
+                  ))}
+                </div>
+              </div>
+              <button type="submit" className="ios-btn-gold px-6 py-2.5 rounded-full text-sm">{t.save}</button>
+            </form>
+          )}
+          {data.stock.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noStockYet}</div> : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              {data.stock.map((it) => (
+                <div key={it.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
+                  <div className="flex items-center gap-3"><div className={`w-12 h-12 rounded-2xl swatch-${it.swatch || "teak"} border border-white/30 shrink-0 shadow-md`}></div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{it.name}</div><div className="text-[11px] text-white/60">{it.category} {it.hsn ? `• HSN: ${it.hsn}` : ""}</div></div></div>
+                  <div className="flex justify-between text-xs bg-black/30 rounded-2xl p-2.5 border border-white/10"><span>Buy: {fmtINR(it.buyRate)}</span><span className="text-amber-300 font-extrabold">Sell: {fmtINR(it.sellRate)}</span></div>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2"><button onClick={() => adjustQty(it.id, -1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">-</button><span className={`text-sm font-extrabold px-2 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span><button onClick={() => adjustQty(it.id, 1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">+</button></div>
+                    <button onClick={() => setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }))} className="p-2 rounded-full bg-rose-500/25 text-rose-300"><Icon name="trash" size={14} /></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData }) {
+      const [s, setS] = useState(data.settings);
+      const [partnerInput, setPartnerInput] = useState("");
+      useEffect(() => { setS(data.settings); }, [data.settings]);
+      const standaloneUrl = window.__RC_CLOUD__ ? window.__RC_CLOUD__.getStandaloneUrl() : window.location.href;
+      const isPartnerMode = Boolean(cloudUser && activeShopId && activeShopId !== cloudUser.uid);
+      const submitLinkPartner = async (e) => {
+        e.preventDefault();
+        if (!partnerInput.trim()) return;
+        await onLinkPartner(partnerInput.trim());
+        setPartnerInput("");
+      };
+      const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
+      const exportData = () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `rc-plywood-backup-${todayStr()}.json`; a.click(); };
+      const importData = (e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { setData({ ...DEFAULT_STATE, ...JSON.parse(reader.result) }); notify("Restored ✓"); } catch { notify("Invalid JSON file"); } }; reader.readAsText(file); };
+
+      const pushSync = async () => {
+        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        try {
+          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const nextSettings = { ...s, lastSynced: new Date().toLocaleString() };
+          setS(nextSettings); setData((d) => ({ ...d, settings: nextSettings })); notify("Synced to Papa ✓");
+        } catch (err) { notify("Sync Push failed: " + err.message); }
+      };
+
+      const pullSync = async () => {
+        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        try {
+          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const remote = await res.json();
+          if (remote && typeof remote === "object") {
+            const nextSettings = { ...DEFAULT_STATE.settings, ...(remote.settings || {}), syncCode: s.syncCode, workerUrl: s.workerUrl, lastSynced: new Date().toLocaleString() };
+            setS(nextSettings); setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings }); notify("Pulled Latest Data ✓");
+          }
+        } catch (err) { notify("Sync Pull failed: " + err.message); }
+      };
+
+      return (
+        <div className="space-y-5 max-w-2xl">
+          <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.settings}</h1>
+
+          <div className="ios-glass-sheet border border-emerald-400/30 rounded-[30px] p-5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold text-sm text-emerald-300 flex items-center gap-2"><Icon name={cloudUser ? "cloudCheck" : "cloud"} size={17} /> {t.cloudTitle}</h2>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                cloudStatus === "synced" ? "bg-emerald-500/20 text-emerald-300" :
+                cloudStatus === "syncing" ? "bg-sky-500/20 text-sky-300" :
+                cloudStatus === "error" ? "bg-rose-500/20 text-rose-300" :
+                "bg-white/10 text-white/70"
+              }`}>
+                {cloudStatus === "synced" ? t.cloudConnected : cloudStatus === "syncing" ? t.cloudSyncing : cloudStatus === "error" ? t.cloudError : t.cloudOffline}
+              </span>
+            </div>
+            <p className="text-xs text-white/70 leading-relaxed">{t.cloudDesc}</p>
+            {cloudUser ? (
+              <div className="space-y-3.5">
+                <div className="ios-glass-tile rounded-2xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="font-bold text-white">{cloudUser.displayName || "Google Account"}</div>
+                    <div className="text-white/60">{cloudUser.email}</div>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isJointLinked ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-white/70"}`}>
+                    {isJointLinked ? t.jointBadgeLinked : t.jointBadgeSingle}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl bg-white/5 border border-white/15 p-3.5 space-y-3">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <Icon name="khata" size={14} /> {t.jointTitle}
+                  </div>
+
+                  {isPartnerMode ? (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2.5 text-emerald-100">
+                        <div className="font-bold">{t.jointPartnerActive}: {activeShopMeta?.shopName || "R.C. Plywood"}</div>
+                        <div className="text-[11px] text-emerald-200/90 mt-0.5">{t.jointOwnerLabel}: {activeShopMeta?.ownerEmail || ""}</div>
+                        <div className="text-[11px] text-emerald-200/90">{t.jointPartnerLabel}: {cloudUser.email}</div>
+                      </div>
+                      <button type="button" onClick={() => onSwitchShop(cloudUser.uid)} className="ios-btn-glass px-3.5 py-2 rounded-full text-[11px] font-bold">
+                        {t.jointSwitchOwn}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="text-[11px] text-white/75">
+                        <span className="font-semibold text-white/90">{t.jointOwnerLabel}:</span> {cloudUser.email}
+                      </div>
+                      {ownShop && ownShop.partnerEmail ? (
+                        <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] font-bold text-emerald-300">{t.jointPartnerLabel}</div>
+                            <div className="font-bold text-white">{ownShop.partnerEmail}</div>
+                          </div>
+                          <button type="button" onClick={onUnlinkPartner} className="px-3 py-1.5 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-bold">
+                            {t.jointUnlinkBtn}
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={submitLinkPartner} className="flex flex-wrap gap-2">
+                          <input
+                            type="email"
+                            required
+                            value={partnerInput}
+                            onChange={(e) => setPartnerInput(e.target.value)}
+                            placeholder={t.jointPartnerPlaceholder}
+                            className="flex-1 min-w-[180px] ios-input rounded-2xl px-3.5 py-2 text-xs"
+                          />
+                          <button type="submit" className="ios-btn-gold px-4 py-2 rounded-full text-xs shrink-0">
+                            {t.jointLinkBtn}
+                          </button>
+                        </form>
+                      )}
+                      <p className="text-[11px] text-white/60 leading-relaxed">{t.jointOwnerHint}</p>
+                    </div>
+                  )}
+
+                  {!isPartnerMode && invitedShops && invitedShops.length > 0 && (
+                    <div className="pt-2 border-t border-white/10 space-y-2">
+                      <div className="text-[11px] font-bold text-sky-300">{t.jointInviteTitle}</div>
+                      {invitedShops.map((inv) => (
+                        <div key={inv.id} className="rounded-xl bg-sky-500/15 border border-sky-400/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-bold text-white">{inv.shopName || "R.C. Plywood"}</div>
+                            <div className="text-[10px] text-sky-200">{inv.ownerEmail}</div>
+                          </div>
+                          <button type="button" onClick={() => onSwitchShop(inv.id)} className="px-3 py-1.5 rounded-full bg-sky-400 text-slate-950 font-extrabold text-[11px]">
+                            {t.jointJoinInvite}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button type="button" onClick={onUploadLocalToCloud} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="upload" size={14} /> {t.cloudUploadLocal}</button>
+                  <button type="button" onClick={onCloudSignOut} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.cloudSignOut}</button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button type="button" onClick={onCloudSignIn} className="ios-btn-gold px-5 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="cloud" size={15} /> {t.cloudConnect}</button>
+                {showBrowserSignIn && (
+                  <a href={standaloneUrl} target="_blank" rel="noopener noreferrer" className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold text-sky-300">{t.cloudBrowserFallback}</a>
+                )}
+              </div>
+            )}
+            {cloudError && (
+              <div role="alert" className="rounded-2xl bg-rose-500/15 border border-rose-400/35 p-3 text-[11px] text-rose-200 break-words">
+                {cloudError}
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={saveSettings} className="ios-glass-sheet rounded-[30px] p-5 space-y-4">
+            <h2 className="font-bold text-sm text-amber-300">{t.shopDetails}</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><label className="text-xs text-white/65 block mb-1">{t.shopName}</label><input value={s.shopName} onChange={(e) => setS({ ...s, shopName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div><label className="text-xs text-white/65 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+
+            <div className="pt-2 border-t border-white/15">
+              <h2 className="font-bold text-sm text-amber-300 mb-3">{t.bankDetails}</h2>
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-1">
+              <button type="submit" className="ios-btn-gold px-5 py-2.5 rounded-full text-xs">{t.saveSettings}</button>
+              <button type="button" onClick={toggleLang} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">Language: {data.lang === "en" ? "English" : "हिंदी"}</button>
+            </div>
+          </form>
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+            <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+            </div>
+            <div className="flex flex-wrap gap-2.5 items-center">
+              <button type="button" onClick={pushSync} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs">{t.pushData}</button>
+              <button type="button" onClick={pullSync} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.pullData}</button>
+              {s.lastSynced && <span className="text-[11px] text-emerald-300">Last: {s.lastSynced}</span>}
+            </div>
+          </div>
+
+          {data.expenses.length > 0 && (
+            <div className="ios-glass-sheet rounded-[30px] p-5 space-y-2.5">
+              <h2 className="font-bold text-sm text-rose-300">{t.totalExpenses}</h2>
+              {data.expenses.map((ex) => (
+                <div key={ex.id} className="ios-glass-tile rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <div><div className="font-bold">{ex.title}</div><div className="text-white/55">{ex.date}</div></div>
+                  <div className="flex items-center gap-3"><span className="font-extrabold text-rose-300">{fmtINR(ex.amount)}</span><button onClick={() => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) }))} className="text-rose-400"><Icon name="trash" size={14} /></button></div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3">
+            <h2 className="font-bold text-sm">{t.backupRestore}</h2>
+            <div className="flex flex-wrap gap-2.5">
+              <button onClick={exportData} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
+              <label className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
+              <button onClick={() => { if (confirm("Reset all data?")) { onResetAllData(); } }} className="px-4 py-2.5 rounded-full bg-rose-500/25 text-rose-300 text-xs font-bold">{t.clearAll}</button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function FilesView({ t, lang, files, cloudUser, activeShopId, onCloudSignIn, notify }) {
+      const isHi = lang === "hi";
+      const [q, setQ] = useState("");
+      const [catFilter, setCatFilter] = useState("all");
+      const [pendingFile, setPendingFile] = useState(null);
+      const [upName, setUpName] = useState("");
+      const [upCat, setUpCat] = useState("bill");
+      const [upNote, setUpNote] = useState("");
+      const [uploading, setUploading] = useState(false);
+      const [upPct, setUpPct] = useState(0);
+      const [errMsg, setErrMsg] = useState("");
+      const [preview, setPreview] = useState(null); // { meta, dataUrl, loading }
+      const [editing, setEditing] = useState(null); // { meta, name, category, note }
+
+      const CATS = [
+        { id: "all", en: "All", hi: "सभी" },
+        { id: "bill", en: "Bills", hi: "बिल" },
+        { id: "supplier", en: "Supplier", hi: "सप्लायर" },
+        { id: "customer", en: "Customer", hi: "ग्राहक" },
+        { id: "payment", en: "Payments", hi: "पेमेंट" },
+        { id: "other", en: "Other", hi: "अन्य" }
+      ];
+      const catLabel = (id) => {
+        const c = CATS.find((x) => x.id === id);
+        return c ? (isHi ? c.hi : c.en) : id;
+      };
+      const fmtSize = (bytes) => {
+        const b = Number(bytes || 0);
+        if (b < 1024) return b + " B";
+        if (b < 1024 * 1024) return (b / 1024).toFixed(1) + " KB";
+        return (b / (1024 * 1024)).toFixed(2) + " MB";
+      };
+
+      const onPickFile = (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (!f) return;
+        setErrMsg("");
+        setPendingFile(f);
+        setUpName(f.name || "document");
+        setUpCat(f.type?.startsWith("image/") ? "bill" : "other");
+        setUpNote("");
+      };
+
+      const doUpload = async (e) => {
+        e.preventDefault();
+        if (!pendingFile || !cloudUser || !activeShopId || !window.__RC_CLOUD__) return;
+        setUploading(true);
+        setUpPct(5);
+        setErrMsg("");
+        try {
+          await window.__RC_CLOUD__.uploadShopFile(
+            activeShopId,
+            cloudUser,
+            pendingFile,
+            { name: upName.trim() || pendingFile.name, category: upCat, note: upNote.trim(), date: todayStr() },
+            (pct) => setUpPct(pct)
+          );
+          setPendingFile(null);
+          setUpName("");
+          setUpNote("");
+          notify(isHi ? "फ़ाइल क्लाउड में सेव ✓" : "File saved to Cloud ✓");
+        } catch (err) {
+          setErrMsg(err?.message || String(err));
+          notify(isHi ? "अपलोड विफल" : "Upload failed");
+        } finally {
+          setUploading(false);
+          setUpPct(0);
+        }
+      };
+
+      const openPreview = async (meta) => {
+        setPreview({ meta, dataUrl: "", loading: true });
+        try {
+          const url = await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+          setPreview({ meta, dataUrl: url, loading: false });
+        } catch (err) {
+          setPreview(null);
+          setErrMsg(err?.message || String(err));
+          notify(isHi ? "फ़ाइल नहीं खुल पाई" : "Failed to load file");
+        }
+      };
+
+      const downloadFile = async (meta, existingUrl) => {
+        try {
+          const url = existingUrl || await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = meta.name || "file";
+          a.click();
+          notify(isHi ? "डाउनलोड शुरू ✓" : "Downloading ✓");
+        } catch (err) {
+          setErrMsg(err?.message || String(err));
+        }
+      };
+
+      const shareFile = async (meta, existingUrl) => {
+        try {
+          const url = existingUrl || await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+          const res = await fetch(url);
+          const blob = await res.blob();
+          const file = new File([blob], meta.name || "file", { type: meta.mimeType || blob.type || "application/octet-stream" });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: meta.name });
+            return;
+          }
+          downloadFile(meta, url);
+        } catch {
+          notify(isHi ? "शेयर रद्द किया गया" : "Share cancelled");
+        }
+      };
+
+      const saveEditMeta = async (e) => {
+        e.preventDefault();
+        if (!editing) return;
+        try {
+          await window.__RC_CLOUD__.updateShopFileMeta(activeShopId, editing.meta, {
+            name: editing.name, category: editing.category, note: editing.note
+          });
+          setEditing(null);
+          notify(isHi ? "जानकारी अपडेट ✓" : "Updated ✓");
+        } catch (err) {
+          setErrMsg(err?.message || String(err));
+        }
+      };
+
+      const removeFile = async (meta) => {
+        if (!confirm(isHi ? `"${meta.name}" को क्लाउड से हटाएं?` : `Delete "${meta.name}" from Cloud?`)) return;
+        try {
+          await window.__RC_CLOUD__.deleteShopFile(activeShopId, meta);
+          if (preview?.meta?.id === meta.id) setPreview(null);
+          notify(isHi ? "फ़ाइल हटा दी गई" : "File deleted");
+        } catch (err) {
+          setErrMsg(err?.message || String(err));
+        }
+      };
+
+      const totalBytes = files.reduce((s, f) => s + Number(f.size || 0), 0);
+      const filtered = files.filter((f) => {
+        if (catFilter !== "all" && f.category !== catFilter) return false;
+        if (!q.trim()) return true;
+        return (f.name + " " + (f.note || "") + " " + (f.category || "")).toLowerCase().includes(q.toLowerCase());
+      });
+
+      if (!cloudUser) {
+        return (
+          <div className="space-y-4 max-w-2xl">
+            <h1 className="text-3xl font-extrabold tracking-tight">{isHi ? "फ़ाइलें और दस्तावेज़" : "Files & Documents"}</h1>
+            <div className="ios-glass-sheet rounded-[30px] p-6 text-center space-y-3.5">
+              <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-400/20 text-amber-300 flex items-center justify-center"><Icon name="folder" size={24} /></div>
+              <div className="font-bold text-base">{isHi ? "फ्री क्लाउड फ़ाइल स्टोर" : "Free Cloud File Store"}</div>
+              <p className="text-xs text-white/70 max-w-md mx-auto">
+                {isHi
+                  ? "बिल फ़ोटो, PDF, रसीद, पेमेंट स्क्रीनशॉट और ज़रूरी दस्तावेज़ सुरक्षित रूप से सेव करने व दोनों Google IDs पर शेयर करने के लिए साइन इन करें।"
+                  : "Sign in with Google to safely store bill photos, PDFs, receipts, payment screenshots & documents — synced across both linked Google IDs."}
+              </p>
+              <button onClick={onCloudSignIn} className="ios-btn-gold px-5 py-2.5 rounded-full text-xs inline-flex items-center gap-1.5">
+                <Icon name="cloud" size={15} /> {t.cloudConnect}
+              </button>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight">{isHi ? "फ़ाइलें और दस्तावेज़" : "Files & Docs"} <span className="text-base font-semibold text-amber-300">({files.length})</span></h1>
+              <p className="text-[11px] text-white/60 mt-0.5">{isHi ? `कुल सेव: ${fmtSize(totalBytes)} • फ़ोटो ऑटो-कंप्रेस • अधिकतम ~4.5 MB/फ़ाइल (फ्री)` : `Saved: ${fmtSize(totalBytes)} • Auto-compressed photos • Max ~4.5 MB/file (Free)`}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <label className="ios-btn-gold px-3.5 py-2 rounded-full text-xs flex items-center gap-1.5 cursor-pointer">
+                <Icon name="camera" size={14} /> {isHi ? "कैमरा" : "Camera"}
+                <input type="file" accept="image/*" capture="environment" onChange={onPickFile} className="hidden" />
+              </label>
+              <label className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 text-emerald-300 cursor-pointer">
+                <Icon name="image" size={14} /> {isHi ? "गैलरी" : "Gallery"}
+                <input type="file" accept="image/*" onChange={onPickFile} className="hidden" />
+              </label>
+              <label className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 text-sky-300 cursor-pointer">
+                <Icon name="upload" size={14} /> {isHi ? "PDF / फ़ाइल" : "PDF / File"}
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx,*/*" onChange={onPickFile} className="hidden" />
+              </label>
+            </div>
+          </div>
+
+          {errMsg && (
+            <div role="alert" className="rounded-2xl bg-rose-500/15 border border-rose-400/35 p-3 text-xs text-rose-200 flex items-center justify-between gap-2">
+              <span className="break-words">{errMsg}</span>
+              <button onClick={() => setErrMsg("")}><Icon name="close" size={14} /></button>
+            </div>
+          )}
+
+          {pendingFile && (
+            <form onSubmit={doUpload} className="ios-glass-sheet border border-amber-400/45 rounded-[28px] p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-amber-300">{isHi ? "क्लाउड में अपलोड करें" : "Upload to Cloud"} • {fmtSize(pendingFile.size)}</div>
+                <button type="button" onClick={() => setPendingFile(null)}><Icon name="close" size={16} /></button>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-2.5">
+                <input required value={upName} onChange={(e) => setUpName(e.target.value)} placeholder={isHi ? "फ़ाइल का नाम" : "File name"} className="ios-input rounded-2xl px-3 py-2 text-xs sm:col-span-2" />
+                <select value={upCat} onChange={(e) => setUpCat(e.target.value)} className="ios-input rounded-2xl px-3 py-2 text-xs">
+                  {CATS.filter((c) => c.id !== "all").map((c) => <option key={c.id} value={c.id}>{isHi ? c.hi : c.en}</option>)}
+                </select>
+              </div>
+              <input value={upNote} onChange={(e) => setUpNote(e.target.value)} placeholder={isHi ? "नोट / ग्राहक / बिल नं. (वैकल्पिक)" : "Note / customer / bill no. (optional)"} className="w-full ios-input rounded-2xl px-3 py-2 text-xs" />
+              {uploading ? (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] text-emerald-300">{isHi ? `अपलोड हो रहा है... ${upPct}%` : `Uploading... ${upPct}%`}</div>
+                  <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${upPct}%` }} /></div>
+                </div>
+              ) : (
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setPendingFile(null)} className="ios-btn-glass px-4 py-2 rounded-2xl text-xs font-bold">{t.cancel}</button>
+                  <button type="submit" className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs">{isHi ? "सेव और सिंक करें" : "Upload & Sync"}</button>
+                </div>
+              )}
+            </form>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={isHi ? "फ़ाइल या नोट खोजें..." : "Search files or notes..."} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-xs" />
+              <span className="absolute left-3 top-2 text-white/50"><Icon name="search" size={14} /></span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {CATS.map((c) => (
+                <button key={c.id} onClick={() => setCatFilter(c.id)} className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all ${catFilter === c.id ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>
+                  {isHi ? c.hi : c.en}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {filtered.length === 0 ? (
+            <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-xs text-white/55">
+              {isHi ? "अभी कोई फ़ाइल सेव नहीं है। ऊपर कैमरा, गैलरी या PDF/फ़ाइल से अपलोड करें।" : "No files uploaded yet. Tap Camera, Gallery, or PDF/File above to save documents."}
+            </div>
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filtered.map((f) => {
+                const isImg = String(f.mimeType || "").startsWith("image/");
+                const isPdf = f.mimeType === "application/pdf";
+                return (
+                  <div key={f.id} className="ios-glass-tile cv-item rounded-[24px] p-3.5 space-y-2.5">
+                    <div className="flex items-start gap-3">
+                      <div className={`w-10 h-10 rounded-xl shrink-0 flex items-center justify-center ${isImg ? "bg-emerald-500/20 text-emerald-300" : isPdf ? "bg-rose-500/20 text-rose-300" : "bg-sky-500/20 text-sky-300"}`}>
+                        <Icon name={isImg ? "image" : "fileDoc"} size={18} />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-xs truncate text-white">{f.name}</div>
+                        <div className="text-[10px] text-white/60 mt-0.5">{catLabel(f.category)} • {fmtSize(f.size)} • {f.date}</div>
+                        {f.note && <div className="text-[11px] text-amber-200/85 mt-1 truncate">{f.note}</div>}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
+                      <button onClick={() => openPreview(f)} className="ios-btn-gold px-3 py-1 rounded-full text-[11px]">{isHi ? "देखें" : "View"}</button>
+                      <button onClick={() => shareFile(f)} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-300">Share</button>
+                      <button onClick={() => downloadFile(f)} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px]"><Icon name="download" size={12} /></button>
+                      <button onClick={() => setEditing({ meta: f, name: f.name, category: f.category, note: f.note || "" })} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px]"><Icon name="edit" size={12} /></button>
+                      <button onClick={() => removeFile(f)} className="ml-auto px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 text-[11px]"><Icon name="trash" size={12} /></button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {preview && (
+            <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3">
+              <div className="ios-glass-sheet rounded-[28px] p-4 w-full max-w-2xl max-h-[90vh] flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm truncate">{preview.meta.name}</div>
+                    <div className="text-[10px] text-white/60">{fmtSize(preview.meta.size)} • {preview.meta.uploadedByEmail || ""}</div>
+                  </div>
+                  <button onClick={() => setPreview(null)}><Icon name="close" size={18} /></button>
+                </div>
+                <div className="flex-1 overflow-auto rounded-2xl bg-black/40 p-2 flex items-center justify-center min-h-[200px]">
+                  {preview.loading ? (
+                    <div className="text-xs text-white/70">{isHi ? "फ़ाइल लोड हो रही है..." : "Loading file..."}</div>
+                  ) : String(preview.meta.mimeType || "").startsWith("image/") ? (
+                    <img src={preview.dataUrl} alt={preview.meta.name} className="max-w-full max-h-[62vh] object-contain rounded-xl" />
+                  ) : preview.meta.mimeType === "application/pdf" ? (
+                    <iframe src={preview.dataUrl} title={preview.meta.name} className="w-full h-[62vh] rounded-xl bg-white" />
+                  ) : (
+                    <div className="text-center text-xs text-white/75 space-y-2 py-8">
+                      <Icon name="fileDoc" size={32} className="mx-auto text-sky-300" />
+                      <div>{isHi ? "प्रीव्यू उपलब्ध नहीं — नीचे से डाउनलोड या शेयर करें।" : "Preview unavailable — download or share below."}</div>
+                    </div>
+                  )}
+                </div>
+                {!preview.loading && (
+                  <div className="flex gap-2">
+                    <button onClick={() => downloadFile(preview.meta, preview.dataUrl)} className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs">{isHi ? "डाउनलोड" : "Download"}</button>
+                    <button onClick={() => shareFile(preview.meta, preview.dataUrl)} className="flex-1 ios-btn-glass py-2 rounded-2xl text-xs font-bold text-emerald-300">{isHi ? "शेयर करें" : "Share"}</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {editing && (
+            <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+              <form onSubmit={saveEditMeta} className="ios-glass-sheet rounded-[28px] p-5 w-full max-w-sm space-y-3">
+                <div className="flex justify-between items-center"><h3 className="font-bold text-sm">{isHi ? "फ़ाइल जानकारी एडिट" : "Edit File Info"}</h3><button type="button" onClick={() => setEditing(null)}><Icon name="close" size={16} /></button></div>
+                <input required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} className="w-full ios-input rounded-2xl px-3 py-2 text-xs" />
+                <select value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} className="w-full ios-input rounded-2xl px-3 py-2 text-xs">
+                  {CATS.filter((c) => c.id !== "all").map((c) => <option key={c.id} value={c.id}>{isHi ? c.hi : c.en}</option>)}
+                </select>
+                <input value={editing.note} onChange={(e) => setEditing({ ...editing, note: e.target.value })} placeholder={isHi ? "नोट" : "Note"} className="w-full ios-input rounded-2xl px-3 py-2 text-xs" />
+                <div className="flex gap-2"><button type="button" onClick={() => setEditing(null)} className="flex-1 ios-btn-glass py-2 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs">{t.save}</button></div>
+              </form>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    function ExpenseModal({ t, onClose, onSave }) {
+      const [title, setTitle] = useState(""), [amount, setAmount] = useState("");
+      const submit = (e) => { e.preventDefault(); if (!title.trim() || !amount) return; onSave({ id: uid(), date: todayStr(), title: title.trim(), amount: Number(amount) }); };
+      return (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
+          <form onSubmit={submit} className="ios-glass-sheet rounded-[32px] p-5 w-full max-w-sm space-y-4">
+            <div className="flex justify-between items-center"><h3 className="font-bold">{t.addExpense}</h3><button type="button" onClick={onClose}><Icon name="close" size={18} /></button></div>
+            <input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t.expenseTitle} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <input required type="number" min="1" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={t.expenseAmt} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+            <div className="flex gap-2"><button type="button" onClick={onClose} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+          </form>
+        </div>
+      );
+    }
+
+    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+  </script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/service-worker.js").catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>

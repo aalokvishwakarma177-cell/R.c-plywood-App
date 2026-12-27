@@ -221,6 +221,37 @@ service cloud.firestore {
         && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
+    function isValidFileItem(data, fileId) {
+      let allowed = [
+        'ownerId', 'id', 'name', 'category', 'mimeType', 'size',
+        'chunkCount', 'note', 'uploadedByEmail', 'date', 'updatedAt'
+      ];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.id, 80) && data.id == fileId
+        && isBoundedString(data.name, 160) && data.name.size() >= 1
+        && data.category in ['bill', 'supplier', 'customer', 'payment', 'other']
+        && isBoundedString(data.mimeType, 120) && data.mimeType.size() >= 1
+        && isNonNegNumber(data.size) && data.size <= 5000000
+        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 10
+        && isBoundedString(data.note, 500)
+        && isValidEmailOrEmpty(data.uploadedByEmail)
+        && isBoundedString(data.date, 20)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidFileChunk(data, chunkId) {
+      let allowed = ['ownerId', 'index', 'data', 'updatedAt'];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && data.index is number && data.index >= 0 && data.index <= 9
+        && chunkId.matches("^[0-9]$")
+        && data.data is string && data.data.size() >= 1 && data.data.size() <= 700000
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
     match /user_shops/{userId} {
       allow get, delete: if isOwner(userId);
       allow list: if false;
@@ -240,10 +271,10 @@ service cloud.firestore {
       allow get: if isOwner(shopId) || (resource != null && isShopMemberData(resource.data));
       allow list: if isShopMemberData(resource.data);
       allow create: if isVerified()
+        && isValidShop(request.resource.data)
         && shopId == request.auth.uid
         && request.resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerEmail == callerEmail()
-        && isValidShop(request.resource.data);
+        && request.resource.data.ownerEmail == callerEmail();
       allow update: if isShopOwnerData(resource.data)
         && areImmutableFieldsUnchanged(['ownerId', 'ownerEmail'])
         && isValidShop(request.resource.data);
@@ -300,6 +331,26 @@ service cloud.firestore {
         allow update: if isShopMember(shopId)
           && areImmutableFieldsUnchanged(['ownerId', 'id'])
           && isValidExpense(request.resource.data, expenseId);
+      }
+
+      match /files/{fileId} {
+        allow get, list, delete: if isShopMember(shopId);
+        allow create: if isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidFileItem(request.resource.data, fileId);
+        allow update: if isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id', 'size', 'chunkCount', 'mimeType', 'uploadedByEmail'])
+          && isValidFileItem(request.resource.data, fileId);
+
+        match /chunks/{chunkId} {
+          allow get, list, delete: if isShopMember(shopId);
+          allow create: if isShopMember(shopId)
+            && request.resource.data.ownerId == shopId
+            && isValidFileChunk(request.resource.data, chunkId);
+          allow update: if isShopMember(shopId)
+            && areImmutableFieldsUnchanged(['ownerId', 'index'])
+            && isValidFileChunk(request.resource.data, chunkId);
+        }
       }
     }
 

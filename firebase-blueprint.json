@@ -137,6 +137,40 @@
         "updatedAt": { "type": "timestamp" }
       },
       "required": ["ownerId", "id", "date", "title", "amount", "updatedAt"]
+    },
+    "FileItem": {
+      "title": "File Item",
+      "description": "Metadata for an uploaded file, photo, bill PDF, or document shared by the shop's linked Google IDs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "id": { "type": "string", "maxLength": 80 },
+        "name": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["bill", "supplier", "customer", "payment", "other"] },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "size": { "type": "number" },
+        "chunkCount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "uploadedByEmail": { "type": "string", "maxLength": 320 },
+        "date": { "type": "string", "maxLength": 20 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "ownerId", "id", "name", "category", "mimeType", "size",
+        "chunkCount", "note", "uploadedByEmail", "date", "updatedAt"
+      ]
+    },
+    "FileChunk": {
+      "title": "File Chunk",
+      "description": "Base64 data chunk (max ~700KB chars, up to 10 chunks) belonging to a FileItem.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "index": { "type": "number" },
+        "data": { "type": "string", "maxLength": 700000 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["ownerId", "index", "data", "updatedAt"]
     }
   },
   "firestore": {
@@ -167,6 +201,14 @@
     "/shops/{shopId}/expenses/{expenseId}": {
       "schema": "Expense",
       "description": "Shared shop expenses accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/files/{fileId}": {
+      "schema": "FileItem",
+      "description": "Shared files and documents metadata accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/files/{fileId}/chunks/{chunkId}": {
+      "schema": "FileChunk",
+      "description": "Chunked base64 file content belonging to a FileItem."
     },
     "/shop_settings/{userId}": {
       "schema": "ShopSettings",
