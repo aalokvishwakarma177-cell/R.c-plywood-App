@@ -2612,7 +2612,7 @@
                 {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
-                {tab === "stock" && <StockView t={t} data={data} setData={setData} notify={notify} />}
+                {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
                   <FilesView
                     t={t}
@@ -2665,6 +2665,7 @@
             data={data}
             files={files}
             stats={stats}
+            openWhatsApp={openWhatsApp}
             onNavigate={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
             notify={notify}
           />
@@ -3300,37 +3301,316 @@
       );
     }
 
-    function StockView({ t, data, setData, notify }) {
-      const [showAdd, setShowAdd] = useState(false);
-      const [form, setForm] = useState({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" });
+    const STOCK_PHOTO_PREFIX = "STOCK_PHOTO:";
+    const LOCAL_STOCK_PHOTOS_KEY = "rc_plywood_stock_photos_local";
 
-      const addStock = (e) => {
-        e.preventDefault(); if (!form.name.trim()) return;
-        setData((d) => ({ ...d, stock: [{ id: uid(), ...form, buyRate: Number(form.buyRate || 0), sellRate: Number(form.sellRate || 0), qty: Number(form.qty || 0), minAlert: Number(form.minAlert || 5) }, ...d.stock] }));
-        setForm({ name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" }); setShowAdd(false); notify("Stock Added ✓");
+    const readLocalStockPhotos = () => {
+      try { return JSON.parse(localStorage.getItem(LOCAL_STOCK_PHOTOS_KEY) || "{}"); } catch { return {}; }
+    };
+    const writeLocalStockPhoto = (stockId, dataUrl) => {
+      try {
+        const map = readLocalStockPhotos();
+        if (dataUrl) map[stockId] = dataUrl;
+        else delete map[stockId];
+        localStorage.setItem(LOCAL_STOCK_PHOTOS_KEY, JSON.stringify(map));
+      } catch {}
+    };
+
+    const makeSmallThumbDataUrl = async (file, maxDim = 420, quality = 0.65) => {
+      const loaded = await loadImageSourceForOcr(file);
+      try {
+        let w = loaded.w, h = loaded.h;
+        if (Math.max(w, h) > maxDim) {
+          if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, w); c.height = Math.max(1, h);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(loaded.img, 0, 0, c.width, c.height);
+        return c.toDataURL("image/jpeg", quality);
+      } finally {
+        loaded.close && loaded.close();
+      }
+    };
+
+    function StockView({ t, lang, data, setData, files, cloudUser, activeShopId, notify }) {
+      const isHi = lang === "hi";
+      const blankForm = { name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" };
+      const [showForm, setShowForm] = useState(false);
+      const [editingId, setEditingId] = useState(null);
+      const [form, setForm] = useState(blankForm);
+      const [pendingPhoto, setPendingPhoto] = useState(null); // File object
+      const [photoPreview, setPhotoPreview] = useState("");
+      const [removePhoto, setRemovePhoto] = useState(false);
+      const [saving, setSaving] = useState(false);
+      const [searchQ, setSearchQ] = useState("");
+      const [cloudPhotoUrls, setCloudPhotoUrls] = useState({});
+      const [localPhotos, setLocalPhotos] = useState(() => readLocalStockPhotos());
+      const [zoomPhoto, setZoomPhoto] = useState(null); // { name, url, sellRate, category }
+
+      // Map stockId -> linked cloud file metadata from existing Files store (zero firestore.rules edits!)
+      const stockFileMap = useMemo(() => {
+        const m = {};
+        (files || []).forEach((f) => {
+          const note = String(f.note || "");
+          if (note.startsWith(STOCK_PHOTO_PREFIX)) {
+            const sid = note.slice(STOCK_PHOTO_PREFIX.length).trim();
+            if (sid) m[sid] = f;
+          }
+        });
+        return m;
+      }, [files]);
+
+      // Lazy-load synced stock photo dataUrls from Firestore cache
+      useEffect(() => {
+        if (!cloudUser || !activeShopId || !window.__RC_CLOUD__) return;
+        let cancelled = false;
+        const entries = Object.entries(stockFileMap).filter(([sid, meta]) => !cloudPhotoUrls[sid] && meta?.id);
+        if (entries.length === 0) return;
+        (async () => {
+          for (const [sid, meta] of entries.slice(0, 20)) {
+            try {
+              const url = await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+              if (!cancelled && url) {
+                setCloudPhotoUrls((prev) => ({ ...prev, [sid]: url }));
+              }
+            } catch {}
+          }
+        })();
+        return () => { cancelled = true; };
+      }, [stockFileMap, cloudUser, activeShopId]);
+
+      const getPhotoUrl = (stockId) => cloudPhotoUrls[stockId] || localPhotos[stockId] || "";
+
+      const resetForm = () => {
+        setForm(blankForm);
+        setEditingId(null);
+        setPendingPhoto(null);
+        setPhotoPreview("");
+        setRemovePhoto(false);
+        setShowForm(false);
       };
+
+      const startAdd = () => {
+        if (showForm && !editingId) { resetForm(); return; }
+        setForm(blankForm);
+        setEditingId(null);
+        setPendingPhoto(null);
+        setPhotoPreview("");
+        setRemovePhoto(false);
+        setShowForm(true);
+      };
+
+      const startEdit = (it) => {
+        setForm({
+          name: it.name || "",
+          category: it.category || "Plywood",
+          hsn: it.hsn || "",
+          unit: it.unit === "piece" ? "piece" : "sheet",
+          buyRate: it.buyRate === 0 ? "" : String(it.buyRate ?? ""),
+          sellRate: it.sellRate === 0 ? "" : String(it.sellRate ?? ""),
+          qty: it.qty === 0 ? "" : String(it.qty ?? ""),
+          minAlert: it.minAlert ?? 5,
+          swatch: it.swatch || "teak"
+        });
+        setEditingId(it.id);
+        setPendingPhoto(null);
+        setPhotoPreview(getPhotoUrl(it.id));
+        setRemovePhoto(false);
+        setShowForm(true);
+        try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch {}
+      };
+
+      const onPickPhoto = async (e) => {
+        const f = e.target.files?.[0];
+        e.target.value = "";
+        if (!f) return;
+        setPendingPhoto(f);
+        setRemovePhoto(false);
+        try {
+          const thumb = await makeSmallThumbDataUrl(f, 520, 0.72);
+          setPhotoPreview(thumb);
+        } catch {
+          try {
+            const obj = URL.createObjectURL(f);
+            setPhotoPreview(obj);
+          } catch {}
+        }
+      };
+
+      const saveStock = async (e) => {
+        e.preventDefault();
+        if (!form.name.trim() || saving) return;
+        setSaving(true);
+        const stockId = editingId || uid();
+        const nextItem = {
+          id: stockId,
+          name: form.name.trim(),
+          category: form.category || "Plywood",
+          hsn: String(form.hsn || guessHsn(form.name)).trim(),
+          unit: form.unit === "piece" ? "piece" : "sheet",
+          buyRate: Number(form.buyRate || 0),
+          sellRate: Number(form.sellRate || 0),
+          qty: Number(form.qty || 0),
+          minAlert: Number(form.minAlert || 5),
+          swatch: form.swatch || "teak"
+        };
+
+        try {
+          // 1. Update stock item record (exact firestore.rules StockItem schema)
+          setData((d) => ({
+            ...d,
+            stock: editingId
+              ? d.stock.map((s) => (s.id === editingId ? nextItem : s))
+              : [nextItem, ...d.stock]
+          }));
+
+          // 2. Sync photo via existing Cloud Files store (delete old first because size/chunkCount/mimeType are immutable on update)
+          const oldFile = stockFileMap[stockId];
+          if (removePhoto) {
+            writeLocalStockPhoto(stockId, "");
+            setLocalPhotos((prev) => { const n = { ...prev }; delete n[stockId]; return n; });
+            setCloudPhotoUrls((prev) => { const n = { ...prev }; delete n[stockId]; return n; });
+            if (oldFile && cloudUser && activeShopId && window.__RC_CLOUD__) {
+              try { await window.__RC_CLOUD__.deleteShopFile(activeShopId, oldFile); } catch {}
+            }
+          } else if (pendingPhoto) {
+            if (cloudUser && activeShopId && window.__RC_CLOUD__) {
+              try {
+                if (oldFile) {
+                  await window.__RC_CLOUD__.deleteShopFile(activeShopId, oldFile).catch(() => {});
+                }
+                const newFileId = `stk_${stockId}_${Date.now().toString(36).slice(-4)}`;
+                const uploaded = await window.__RC_CLOUD__.uploadShopFile(
+                  activeShopId,
+                  cloudUser,
+                  pendingPhoto,
+                  {
+                    id: newFileId,
+                    name: `${nextItem.name.slice(0, 80)} (Stock)`,
+                    category: "other",
+                    note: `${STOCK_PHOTO_PREFIX}${stockId}`,
+                    date: todayStr()
+                  }
+                );
+                if (uploaded?.localDataUrl) {
+                  setCloudPhotoUrls((prev) => ({ ...prev, [stockId]: uploaded.localDataUrl }));
+                }
+              } catch (err) {
+                notify(isHi ? "रेट सेव हुआ, पर फ़ोटो क्लाउड पर नहीं चढ़ पाई" : "Rate saved, but photo upload failed");
+              }
+            } else {
+              try {
+                const thumb = await makeSmallThumbDataUrl(pendingPhoto, 420, 0.65);
+                writeLocalStockPhoto(stockId, thumb);
+                setLocalPhotos((prev) => ({ ...prev, [stockId]: thumb }));
+              } catch {}
+            }
+          }
+
+          notify(editingId ? (isHi ? "रेट / स्टॉक अपडेट ✓" : "Stock Updated ✓") : (isHi ? "रेट / स्टॉक सेव ✓" : "Stock Added ✓"));
+          resetForm();
+        } finally {
+          setSaving(false);
+        }
+      };
+
       const adjustQty = (id, delta) => setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty) + delta) } : s)) }));
+
+      const deleteStock = async (it) => {
+        if (!confirm(isHi ? `"${it.name}" को स्टॉक से हटाएं?` : `Delete "${it.name}" from stock?`)) return;
+        setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }));
+        writeLocalStockPhoto(it.id, "");
+        setLocalPhotos((prev) => { const n = { ...prev }; delete n[it.id]; return n; });
+        setCloudPhotoUrls((prev) => { const n = { ...prev }; delete n[it.id]; return n; });
+        const oldFile = stockFileMap[it.id];
+        if (oldFile && cloudUser && activeShopId && window.__RC_CLOUD__) {
+          try { await window.__RC_CLOUD__.deleteShopFile(activeShopId, oldFile); } catch {}
+        }
+        notify(isHi ? "हटाया गया" : "Deleted");
+      };
+
+      const filteredStock = (data.stock || []).filter((it) => {
+        if (!searchQ.trim()) return true;
+        return `${it.name || ""} ${it.category || ""} ${it.hsn || ""}`.toLowerCase().includes(searchQ.toLowerCase());
+      });
 
       return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.stock} <span className="text-base font-semibold text-amber-300">({data.stock.length})</span></h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addStock}</button></div>
-          {showAdd && (
-            <form onSubmit={addStock} className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.stock} <span className="text-base font-semibold text-amber-300">({data.stock.length})</span></h1>
+            <button onClick={startAdd} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5">
+              <Icon name="plus" size={15} /> {isHi ? "फ़ोटो + रेट जोड़ें" : "Add Photo / Rate"}
+            </button>
+          </div>
+
+          {showForm && (
+            <form onSubmit={saveStock} className="ios-glass-sheet border border-amber-400/40 rounded-[30px] p-5 space-y-3.5">
+              <div className="flex items-center justify-between">
+                <h2 className="font-bold text-sm text-amber-300">
+                  {editingId ? (isHi ? "स्टॉक / रेट एडिट करें" : "Edit Stock / Rate") : (isHi ? "नया प्लाई / आइटम (फ़ोटो + नाम + रेट)" : "New Item (Photo + Name + Rate)")}
+                </h2>
+                <button type="button" onClick={resetForm}><Icon name="close" size={16} /></button>
+              </div>
+
+              {/* Step 1: Photo first */}
+              <div className="rounded-2xl bg-black/30 border border-white/10 p-3 flex flex-wrap items-center gap-3">
+                {photoPreview && !removePhoto ? (
+                  <img src={photoPreview} alt="Stock preview" className="w-20 h-20 rounded-2xl object-cover border border-amber-400/50 shrink-0" />
+                ) : (
+                  <div className={`w-20 h-20 rounded-2xl swatch-${form.swatch || "teak"} border border-white/25 shrink-0 flex items-center justify-center`}>
+                    <Icon name="image" size={22} className="text-white/75" />
+                  </div>
+                )}
+                <div className="flex-1 min-w-[160px] space-y-2">
+                  <div className="text-[11px] font-bold text-white/85">
+                    {isHi ? "1. पहले फ़ोटो लें या चुनें (वैकल्पिक)" : "1. Add Photo first (optional)"}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <label className="ios-btn-gold px-3 py-1.5 rounded-full text-[11px] inline-flex items-center gap-1 cursor-pointer">
+                      <Icon name="camera" size={13} /> {isHi ? "कैमरा" : "Camera"}
+                      <input type="file" accept="image/*" capture="environment" onChange={onPickPhoto} className="hidden" />
+                    </label>
+                    <label className="ios-btn-glass px-3 py-1.5 rounded-full text-[11px] font-bold inline-flex items-center gap-1 text-emerald-300 cursor-pointer">
+                      <Icon name="image" size={13} /> {isHi ? "गैलरी" : "Gallery"}
+                      <input type="file" accept="image/*" onChange={onPickPhoto} className="hidden" />
+                    </label>
+                    {photoPreview && !removePhoto && (
+                      <button type="button" onClick={() => { setPendingPhoto(null); setPhotoPreview(""); setRemovePhoto(true); }} className="px-2.5 py-1.5 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-bold">
+                        {isHi ? "हटाएँ" : "Remove"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-white/50">
+                    {cloudUser
+                      ? (isHi ? "✓ क्लाउड में सेव होकर दोनों फ़ोन पर दिखेगा" : "✓ Syncs to Cloud across both Google IDs")
+                      : (isHi ? "साइन-इन के बाद क्लाउड में सिंक होगा (अभी फ़ोन में सेव)" : "Saved locally until you sign in")}
+                  </div>
+                </div>
+              </div>
+
+              {/* Step 2: Name + Category + HSN */}
               <div className="grid md:grid-cols-4 gap-3">
-                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={t.itemName} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
+                <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={isHi ? "2. नाम (जैसे जोन्सबे प्लाई 18mm 8x4)" : "2. Name (e.g. Jonesbay Ply 18mm 8x4)"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
                 <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm">
                   <option>Plywood</option><option>MDF</option><option>Masking Tape</option><option>Fevicol</option>
                   <option>Blockboard</option><option>Laminate</option><option>Flush Door</option><option>Hardware</option>
                 </select>
                 <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder="HSN (e.g. 4412)" className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
               </div>
+
+              {/* Step 3: Rates + Qty */}
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                 <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
-                <input type="number" step="0.5" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={t.buyRate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <input required type="number" step="0.5" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={t.rate} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <input required type="number" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={t.qtyInStock} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <input type="number" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" step="0.5" min="0" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={isHi ? "बिक्री रेट ₹ *" : "Sell Rate ₹ *"} className="ios-input border-amber-400/50 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-amber-200" />
+                <input type="number" step="0.5" min="0" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={isHi ? "खरीद रेट ₹" : "Buy Rate ₹"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input type="number" min="0" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={isHi ? "संख्या (0 भी ठीक)" : "Qty (optional)"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input type="number" min="0" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
               </div>
+
               <div>
                 <div className="text-xs text-white/65 mb-2">{t.swatch}</div>
                 <div className="flex flex-wrap gap-2">
@@ -3339,21 +3619,82 @@
                   ))}
                 </div>
               </div>
-              <button type="submit" className="ios-btn-gold px-6 py-2.5 rounded-full text-sm">{t.save}</button>
+
+              <div className="flex gap-2">
+                <button type="button" onClick={resetForm} className="ios-btn-glass px-5 py-2.5 rounded-full text-xs font-bold">{t.cancel}</button>
+                <button type="submit" disabled={saving} className="ios-btn-gold px-6 py-2.5 rounded-full text-sm disabled:opacity-60">
+                  {saving ? (isHi ? "सेव हो रहा है..." : "Saving...") : (editingId ? (isHi ? "अपडेट करें" : "Update Item") : t.save)}
+                </button>
+              </div>
             </form>
           )}
-          {data.stock.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noStockYet}</div> : (
+
+          {data.stock.length > 0 && (
+            <div className="relative">
+              <input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} placeholder={isHi ? "जोन्सबे / नाम / HSN खोजें..." : "Search ply name, category, or HSN..."} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-xs" />
+              <span className="absolute left-3 top-2 text-white/50"><Icon name="search" size={14} /></span>
+            </div>
+          )}
+
+          {filteredStock.length === 0 ? (
+            <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">
+              {data.stock.length === 0 ? (isHi ? "अभी कोई स्टॉक या रेट सेव नहीं है। ऊपर '+ फ़ोटो + रेट जोड़ें' दबाएँ।" : t.noStockYet) : (isHi ? "खोज से कोई आइटम नहीं मिला।" : "No matching stock items.")}
+            </div>
+          ) : (
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-              {data.stock.map((it) => (
-                <div key={it.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
-                  <div className="flex items-center gap-3"><div className={`w-12 h-12 rounded-2xl swatch-${it.swatch || "teak"} border border-white/30 shrink-0 shadow-md`}></div><div className="min-w-0 flex-1"><div className="font-bold text-sm truncate">{it.name}</div><div className="text-[11px] text-white/60">{it.category} {it.hsn ? `• HSN: ${it.hsn}` : ""}</div></div></div>
-                  <div className="flex justify-between text-xs bg-black/30 rounded-2xl p-2.5 border border-white/10"><span>Buy: {fmtINR(it.buyRate)}</span><span className="text-amber-300 font-extrabold">Sell: {fmtINR(it.sellRate)}</span></div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2"><button onClick={() => adjustQty(it.id, -1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">-</button><span className={`text-sm font-extrabold px-2 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span><button onClick={() => adjustQty(it.id, 1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">+</button></div>
-                    <button onClick={() => setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }))} className="p-2 rounded-full bg-rose-500/25 text-rose-300"><Icon name="trash" size={14} /></button>
+              {filteredStock.map((it) => {
+                const imgUrl = getPhotoUrl(it.id);
+                return (
+                  <div key={it.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      {imgUrl ? (
+                        <button type="button" onClick={() => setZoomPhoto({ name: it.name, url: imgUrl, sellRate: it.sellRate, category: it.category, unit: it.unit })} className="w-16 h-16 rounded-2xl overflow-hidden border border-amber-400/45 shrink-0 shadow-md">
+                          <img src={imgUrl} alt={it.name} className="w-full h-full object-cover" />
+                        </button>
+                      ) : (
+                        <div className={`w-16 h-16 rounded-2xl swatch-${it.swatch || "teak"} border border-white/30 shrink-0 shadow-md`}></div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="font-bold text-sm truncate">{it.name}</div>
+                        <div className="text-[11px] text-white/60">{it.category} • {it.unit === "piece" ? t.piece : t.sheet}{it.hsn ? ` • HSN: ${it.hsn}` : ""}</div>
+                        {imgUrl && <div className="text-[10px] text-emerald-300 mt-0.5">{isHi ? "फ़ोटो देखने के लिए टैप करें" : "Tap photo to zoom"}</div>}
+                      </div>
+                    </div>
+                    <div className="flex justify-between text-xs bg-black/30 rounded-2xl p-2.5 border border-white/10">
+                      <span>{isHi ? "खरीद" : "Buy"}: {fmtINR(it.buyRate)}</span>
+                      <span className="text-amber-300 font-extrabold">{isHi ? "रेट" : "Rate"}: {fmtINR(it.sellRate)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => adjustQty(it.id, -1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">-</button>
+                        <span className={`text-sm font-extrabold px-1.5 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span>
+                        <button onClick={() => adjustQty(it.id, 1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">+</button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button onClick={() => startEdit(it)} className="ios-btn-glass border border-amber-400/40 px-3 py-1.5 rounded-full text-[11px] font-bold text-amber-200 inline-flex items-center gap-1">
+                          <Icon name="edit" size={12} /> {isHi ? "एडिट" : "Edit"}
+                        </button>
+                        <button onClick={() => deleteStock(it)} className="p-2 rounded-full bg-rose-500/25 text-rose-300"><Icon name="trash" size={14} /></button>
+                      </div>
+                    </div>
                   </div>
+                );
+              })}
+            </div>
+          )}
+
+          {zoomPhoto && (
+            <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setZoomPhoto(null)}>
+              <div className="ios-glass-sheet rounded-[28px] p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm truncate">{zoomPhoto.name}</div>
+                    <div className="text-xs text-amber-300 font-extrabold">{zoomPhoto.category} • {fmtINR(zoomPhoto.sellRate)} / {zoomPhoto.unit === "piece" ? t.piece : t.sheet}</div>
+                  </div>
+                  <button type="button" onClick={() => setZoomPhoto(null)}><Icon name="close" size={18} /></button>
                 </div>
-              ))}
+                <img src={zoomPhoto.url} alt={zoomPhoto.name} className="w-full max-h-[68vh] object-contain rounded-2xl bg-black/40" />
+              </div>
             </div>
           )}
         </div>
@@ -4087,7 +4428,11 @@
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-xs truncate text-white">{f.name}</div>
                         <div className="text-[10px] text-white/60 mt-0.5">{catLabel(f.category)} • {fmtSize(f.size)} • {f.date}</div>
-                        {f.note && <div className="text-[11px] text-amber-200/85 mt-1 truncate">{f.note}</div>}
+                        {f.note && (
+                          <div className="text-[11px] text-amber-200/85 mt-1 truncate">
+                            {String(f.note).startsWith("STOCK_PHOTO:") ? (isHi ? "📦 स्टॉक / रेट फ़ोटो" : "📦 Stock / Rate Photo") : f.note}
+                          </div>
+                        )}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
@@ -4462,19 +4807,53 @@
         };
       }
 
-      // 2. Payment reminder draft
-      if (/reminder|yaad|message|msg|whatsapp|वसूल|रिमाइंडर|मैसेज|याद/.test(ql)) {
-        const hitCust = customers.find((c) => c.name && ql.includes(c.name.toLowerCase()));
-        const target = hitCust || (snap.topDebtors[0] ? { name: snap.topDebtors[0].name, balance: snap.topDebtors[0].balance } : null);
-        if (target && Number(target.balance || 0) > 0) {
-          const shop = snap.shopName || "R.C. Plywood";
-          return {
-            text: isHi
-              ? `नमस्ते ${target.name} जी,\n${shop} की तरफ से विनम्र याद दिलाना है कि आपका बकाया बिल राशि ${fmtINR(target.balance)} अभी लंबित है। कृपया सुविधा अनुसार भुगतान कर दें। धन्यवाद! 🙏`
-              : `Namaste ${target.name} ji,\nGentle reminder from ${shop}: your pending balance of ${fmtINR(target.balance)} is due. Kindly clear the payment at your convenience. Thank you! 🙏`,
-            action: { label: isHi ? "खाता खोलें" : "Open Khata", tab: "khata" }
-          };
+      // 2. Payment reminder draft & direct WhatsApp action (ANY phone/customer!)
+      if (/reminder|yaad|message|msg|whatsapp|bhej|bhejo|वसूल|रिमाइंडर|मैसेज|याद|व्हाट्सएप|वाट्सएप|भेज|डाल\s*दो/.test(ql)) {
+        const normQ = normalizeOcrDigits(q);
+        const phoneMatch = normQ.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
+        const spokenPhone = phoneMatch ? phoneMatch[1] : "";
+        const amtMatch = normQ.replace(/(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, " ").match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{2,7})\s*(?:₹|rs\.?|rupay|rupees|रुपये|ka|का)?/i);
+        const customAmt = amtMatch ? Number(amtMatch[1].replace(/,/g, "")) : 0;
+
+        // Match customer by name in Khata OR Bills
+        const hitCust = customers.find((c) => c.name && ql.includes(String(c.name).toLowerCase()));
+        const hitBill = !hitCust
+          ? bills.find((b) => b.customerName && ql.includes(String(b.customerName).toLowerCase()))
+          : null;
+        const phoneCust = (!hitCust && !hitBill && spokenPhone)
+          ? (customers.find((c) => String(c.phone || "").replace(/\D/g, "").slice(-10) === spokenPhone)
+            || bills.find((b) => String(b.customerPhone || "").replace(/\D/g, "").slice(-10) === spokenPhone))
+          : null;
+
+        let targetName = hitCust?.name || hitBill?.customerName || phoneCust?.name || phoneCust?.customerName || "";
+        let targetPhone = spokenPhone || String(hitCust?.phone || hitBill?.customerPhone || "").replace(/\D/g, "").slice(-10);
+        let targetBal = customAmt > 0 ? customAmt : Number(hitCust?.balance ?? hitBill?.balance ?? phoneCust?.balance ?? 0);
+
+        if (!targetName && !targetPhone && snap.topDebtors[0]) {
+          targetName = snap.topDebtors[0].name;
+          targetPhone = String(snap.topDebtors[0].phone || "").replace(/\D/g, "").slice(-10);
+          if (!(targetBal > 0)) targetBal = Number(snap.topDebtors[0].balance || 0);
         }
+
+        const shop = snap.shopName || "R.C. Plywood";
+        const greeting = targetName ? (isHi ? `नमस्ते ${targetName} जी,` : `Namaste ${targetName} ji,`) : (isHi ? "नमस्ते जी," : "Namaste ji,");
+        const waMsg = targetBal > 0
+          ? (isHi
+              ? `${greeting}\n${shop} की तरफ से विनम्र याद दिलाना है कि आपकी बकाया राशि ${fmtINR(targetBal)} अभी लंबित है। कृपया सुविधा अनुसार भुगतान कर दें। धन्यवाद! 🙏`
+              : `${greeting}\nGentle reminder from ${shop}: your pending balance of ${fmtINR(targetBal)} is due. Kindly clear the payment at your convenience. Thank you! 🙏`)
+          : (isHi
+              ? `${greeting}\n${shop} की तरफ से विनम्र पेमेंट रिमाइंडर। कृपया अपना बकाया भुगतान सुविधा अनुसार कर दें। धन्यवाद! 🙏`
+              : `${greeting}\nGentle payment reminder from ${shop}. Kindly clear your pending balance at your convenience. Thank you! 🙏`);
+
+        return {
+          text: waMsg,
+          whatsapp: {
+            phone: targetPhone,
+            name: targetName || targetPhone || (isHi ? "WhatsApp संपर्क" : "WhatsApp Contact"),
+            message: waMsg
+          },
+          action: { label: isHi ? "खाता खोलें" : "Open Khata", tab: "khata" }
+        };
       }
 
       // 3. Today's sales
@@ -4585,7 +4964,8 @@
         "Reply in the SAME language the user writes (Hindi, Hinglish, or English). Keep replies short (max 5-7 lines), clear, and actionable.",
         "Use ₹ for currency. You have the shop's live summary JSON below — answer accurately using these exact numbers.",
         "If asked to draft a WhatsApp message, give clean ready-to-copy text.",
-        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Settings has Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF & WhatsApp share.",
+        "If asked to draft or send a WhatsApp reminder/message to a customer or phone number, ALSO append on the very last line: [WA_ACTION:{\"name\":\"CustomerName\",\"phone\":\"10digitOrEmpty\",\"message\":\"exact message to send\"}].",
+        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Stock tab stores ply/item photos + rates + full editing; Settings has Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF & WhatsApp share.",
         "Live shop data JSON: " + JSON.stringify(snap)
       ].join("\n");
 
@@ -4624,10 +5004,26 @@
             throw err;
           }
           const json = await resp.json();
-          const reply = extractGeminiText(json);
-          if (!reply) throw new Error("Empty AI reply");
+          const rawReply = extractGeminiText(json);
+          if (!rawReply) throw new Error("Empty AI reply");
+          let whatsapp = null;
+          let cleanReply = rawReply;
+          const waMatch = rawReply.match(/\[WA_ACTION:(\{[\s\S]*?\})\]/);
+          if (waMatch) {
+            try {
+              const parsedWa = JSON.parse(waMatch[1]);
+              if (parsedWa && parsedWa.message) {
+                whatsapp = {
+                  name: String(parsedWa.name || parsedWa.phone || "WhatsApp").trim(),
+                  phone: String(parsedWa.phone || "").replace(/\D/g, "").slice(-10),
+                  message: String(parsedWa.message).trim()
+                };
+              }
+            } catch {}
+            cleanReply = rawReply.replace(waMatch[0], "").trim();
+          }
           setGeminiModel(model);
-          return { text: reply, model };
+          return { text: cleanReply || rawReply, whatsapp, model };
         } catch (err) {
           clearTimeout(timer);
           lastErr = err;
@@ -4645,7 +5041,7 @@
       throw lastErr || new Error("AI unavailable");
     };
 
-    function AiHelperAgent({ lang, data, files, stats, onNavigate, notify }) {
+    function AiHelperAgent({ lang, data, files, stats, openWhatsApp, onNavigate, notify }) {
       const isHi = lang === "hi";
       const [open, setOpen] = useState(false);
       const [busy, setBusy] = useState(false);
@@ -4758,7 +5154,7 @@
             const ai = await runGeminiChatAssistant(messages, text, data, files, stats, isHi);
             if (ai?.text) {
               const localHint = runLocalShopAssistant(text, data, files, stats, isHi);
-              pushAssistantReply({ text: ai.text, badge: "AI", action: localHint?.action }, fromVoice);
+              pushAssistantReply({ text: ai.text, badge: "AI", whatsapp: ai.whatsapp || localHint?.whatsapp || null, action: localHint?.action }, fromVoice);
               setBusy(false);
               return;
             }
@@ -4766,6 +5162,7 @@
             const fallback = runLocalShopAssistant(text, data, files, stats, isHi);
             pushAssistantReply({
               text: fallback.text + (isHi ? "\n\n_(AI अभी व्यस्त था, इसलिए ऑफ़लाइन डेटा से जवाब दिया)_" : "\n\n_(AI busy — answered from live offline data)_"),
+              whatsapp: fallback.whatsapp || null,
               action: fallback.action
             }, fromVoice);
             setBusy(false);
@@ -4775,7 +5172,7 @@
         }
 
         const local = runLocalShopAssistant(text, data, files, stats, isHi);
-        pushAssistantReply({ text: local.text, action: local.action }, fromVoice);
+        pushAssistantReply({ text: local.text, whatsapp: local.whatsapp || null, action: local.action }, fromVoice);
       };
       sendMessageRef.current = sendMessage;
 
@@ -4935,19 +5332,39 @@
                         {cleanText}
                       </div>
                       {m.role === "assistant" && (
-                        <div className="flex flex-wrap items-center gap-2 mt-1 pl-1">
-                          <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
-                          <button
-                            type="button"
-                            onClick={() => (speakingId === m.id ? stopSpeaking() : speakText(cleanText, m.id))}
-                            className={`text-[10px] font-bold inline-flex items-center gap-0.5 ${speakingId === m.id ? "text-rose-300" : "text-emerald-300/90 hover:text-emerald-200"}`}
-                          >
-                            <Icon name={speakingId === m.id ? "volumeOff" : "volume"} size={11} />
-                            {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
-                          </button>
-                          {m.action && (
-                            <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
+                        <div className="mt-1 pl-1 space-y-1">
+                          {m.whatsapp && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const fn = openWhatsApp || ((ph, msg) => {
+                                  const clean = String(ph || "").replace(/\D/g, "");
+                                  const tgt = clean.length === 10 ? `91${clean}` : clean;
+                                  window.open(tgt ? `https://wa.me/${tgt}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+                                });
+                                fn(m.whatsapp.phone, m.whatsapp.message);
+                                notify(isHi ? `WhatsApp खुल रहा है (${m.whatsapp.name})...` : `Opening WhatsApp (${m.whatsapp.name})...`);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-[#04140d] font-extrabold text-[10.5px] shadow-md hover:bg-emerald-400 transition-all"
+                            >
+                              <Icon name="whatsapp" size={13} />
+                              {isHi ? `WhatsApp पर भेजें (${m.whatsapp.name})` : `Send on WhatsApp (${m.whatsapp.name})`}
+                            </button>
                           )}
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
+                            <button
+                              type="button"
+                              onClick={() => (speakingId === m.id ? stopSpeaking() : speakText(cleanText, m.id))}
+                              className={`text-[10px] font-bold inline-flex items-center gap-0.5 ${speakingId === m.id ? "text-rose-300" : "text-emerald-300/90 hover:text-emerald-200"}`}
+                            >
+                              <Icon name={speakingId === m.id ? "volumeOff" : "volume"} size={11} />
+                              {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
+                            </button>
+                            {m.action && (
+                              <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
+                            )}
+                          </div>
                         </div>
                       )}
                     </div>
