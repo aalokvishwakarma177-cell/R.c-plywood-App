@@ -88,35 +88,48 @@ jobs:
 
       - name: Build and sign release APK
         env:
-          BUBBLEWRAP_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          BUBBLEWRAP_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/twa-build"
-          bubblewrap build --skipPwaValidation --skipVersionUpgrade --manifest="$RUNNER_TEMP/twa-build/twa-manifest.json" < /dev/null || true
-          if [ -f app-release-signed.apk ]; then
-            cp app-release-signed.apk "$GITHUB_WORKSPACE/$APK_NAME"
-          elif [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
-            "$ANDROID_SDK_ROOT/build-tools/34.0.0/zipalign" -v -p 4 app/build/outputs/apk/release/app-release-unsigned.apk aligned.apk
-            "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" sign \
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+          UNSIGNED=$(find app/build/outputs/apk/release -name "*unsigned*.apk" | head -n 1 || true)
+          SIGNED=$(find app/build/outputs/apk/release -name "*.apk" ! -name "*unsigned*" | head -n 1 || true)
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+
+          if [ -n "$UNSIGNED" ] && [ -f "$UNSIGNED" ]; then
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$UNSIGNED" "$RUNNER_TEMP/aligned.apk"
+            "$BUILD_TOOLS/apksigner" sign \
               --ks "$RUNNER_TEMP/twa-build/rc-plywood-release.jks" \
               --ks-key-alias "$KEY_ALIAS" \
               --ks-pass "pass:$KEYSTORE_PASSWORD" \
               --key-pass "pass:$KEY_PASSWORD" \
-              --out "$GITHUB_WORKSPACE/$APK_NAME" aligned.apk
+              --out "$GITHUB_WORKSPACE/$APK_NAME" "$RUNNER_TEMP/aligned.apk"
+          elif [ -n "$SIGNED" ] && [ -f "$SIGNED" ]; then
+            "$BUILD_TOOLS/zipalign" -v -p 4 "$SIGNED" "$RUNNER_TEMP/aligned.apk"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$RUNNER_TEMP/twa-build/rc-plywood-release.jks" \
+              --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass "pass:$KEYSTORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --out "$GITHUB_WORKSPACE/$APK_NAME" "$RUNNER_TEMP/aligned.apk"
           else
-            echo "APK output not found; listing build dir:"
-            find "$RUNNER_TEMP/twa-build" -maxdepth 5
+            echo "APK output not found; listing build outputs:"
+            find app/build/outputs -maxdepth 5 || true
             exit 1
           fi
 
       - name: Verify APK signature and size
         run: |
           set -euo pipefail
-          "$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner" verify --print-certs "$APK_NAME"
+          BUILD_TOOLS=$(ls -d "$ANDROID_SDK_ROOT/build-tools/"* | sort -V | tail -n 1)
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$APK_NAME"
           ls -lh "$APK_NAME"
           echo "APK_BYTES=$(stat -c%s "$APK_NAME")" >> "$GITHUB_ENV"
           echo "APK_SIZE_HR=$(du -h "$APK_NAME" | cut -f1)" >> "$GITHUB_ENV"
