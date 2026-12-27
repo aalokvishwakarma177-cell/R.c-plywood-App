@@ -292,14 +292,66 @@
       border-top-left-radius: 96px;
     }
 
+    @page {
+      size: A4 portrait;
+      margin: 5mm;
+    }
     @media print {
-      body * { visibility: hidden !important; }
-      #printable-bill, #printable-bill * { visibility: visible !important; }
-      #printable-bill {
-        position: fixed !important; left: 0 !important; top: 0 !important; width: 100% !important;
-        background: #ffffff !important; color: #000000 !important; box-shadow: none !important; border: none !important; padding: 0 !important;
+      *, *::before, *::after {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
       }
-      .no-print { display: none !important; }
+      html, body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+      }
+      .no-print, aside, nav, .ios26-dock, .ai-fab-liquid { display: none !important; }
+      main {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+      }
+      .ios-view-enter { animation: none !important; transform: none !important; opacity: 1 !important; }
+      #printable-bill {
+        width: 100% !important;
+        max-width: none !important;
+        min-height: 285mm !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        display: flex !important;
+        flex-direction: column !important;
+        overflow: visible !important;
+        position: static !important;
+      }
+      #printable-bill [data-inv-body="1"] {
+        flex: 1 0 auto !important;
+      }
+      #printable-bill [data-inv-footer="1"] {
+        margin-top: auto !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      #printable-bill[data-inv-density="spacious"] table { font-size: 12.5px !important; }
+      #printable-bill[data-inv-density="spacious"] th, #printable-bill[data-inv-density="spacious"] td { padding-top: 9px !important; padding-bottom: 9px !important; }
+      #printable-bill[data-inv-density="spacious"] [data-qr-box="1"] { width: 114px !important; height: 114px !important; }
+      #printable-bill[data-inv-density="normal"] table { font-size: 11.5px !important; }
+      #printable-bill[data-inv-density="normal"] th, #printable-bill[data-inv-density="normal"] td { padding-top: 5.5px !important; padding-bottom: 5.5px !important; }
+      #printable-bill[data-inv-density="normal"] [data-qr-box="1"] { width: 100px !important; height: 100px !important; }
+      #printable-bill[data-inv-density="compact"] table { font-size: 10px !important; line-height: 1.2 !important; }
+      #printable-bill[data-inv-density="compact"] th, #printable-bill[data-inv-density="compact"] td { padding-top: 2.5px !important; padding-bottom: 2.5px !important; }
+      #printable-bill[data-inv-density="compact"] [data-qr-box="1"] { width: 76px !important; height: 76px !important; }
     }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -2495,16 +2547,25 @@
           setRotation(0);
           const rc = makeRotatedQrCanvas(img, 0);
           setRotCanvas(rc);
-          const det = detectQrCropBox(rc);
-          setZoom(Number(det.zoom.toFixed(2)));
-          setOffX(det.offX);
-          setOffY(det.offY);
-          setContrast(1.25);
-          setStatusMsg(
-            det.found
-              ? (isHi ? "✨ AI ने QR अपने-आप ढूंढकर सेंटर कर दिया!" : "✨ AI auto-detected & centered your QR!")
-              : (isHi ? "उंगली से खींचकर और Zoom से QR सेट करें" : "Drag & use Zoom to fit your QR cleanly")
-          );
+          const isSavedSquare = typeof source === "string" && source.startsWith("data:image/png") && img.naturalWidth === 800 && img.naturalHeight === 800;
+          if (isSavedSquare) {
+            setZoom(1);
+            setOffX(0);
+            setOffY(0);
+            setContrast(1.1);
+            setStatusMsg(isHi ? "सेव किया हुआ QR खुला है — Zoom/Drag या ✨ AI Auto-Crop दबाएँ" : "Loaded saved QR — fine-tune with Zoom/Drag or tap ✨ AI Auto-Crop");
+          } else {
+            const det = detectQrCropBox(rc);
+            setZoom(Number(det.zoom.toFixed(2)));
+            setOffX(det.offX);
+            setOffY(det.offY);
+            setContrast(1.25);
+            setStatusMsg(
+              det.found
+                ? (isHi ? "✨ AI ने QR अपने-आप ढूंढकर सेंटर कर दिया!" : "✨ AI auto-detected & centered your QR!")
+                : (isHi ? "उंगली से खींचकर और Zoom से QR सेट करें" : "Drag & use Zoom to fit your QR cleanly")
+            );
+          }
         };
         img.onerror = () => {
           if (!cancelled) setStatusMsg(isHi ? "फ़ोटो लोड नहीं हो पाई" : "Could not load image");
@@ -3188,15 +3249,47 @@
         clone.style.top = "0";
         clone.style.width = "794px";
         clone.style.maxWidth = "794px";
+        clone.style.minHeight = itemCount <= 25 ? "1138px" : "auto"; // exact 200:287 A4 printable aspect ratio!
         clone.style.height = "auto";
         clone.style.maxHeight = "none";
         clone.style.overflow = "visible";
         clone.style.borderRadius = "0px";
         clone.style.boxShadow = "none";
+        clone.style.border = "1px solid #cbd5e1";
         clone.style.background = "#ffffff";
+        clone.style.display = "flex";
+        clone.style.flexDirection = "column";
         clone.querySelectorAll(".no-print").forEach((n) => n.remove());
-        // Smart compact row spacing for 13-25 items so 1-page GST PDF stays crisp & readable
-        if (itemCount >= 13 && itemCount <= 25) {
+
+        const bodyWrap = clone.querySelector('[data-inv-body="1"]');
+        if (bodyWrap) bodyWrap.style.flex = "1 0 auto";
+        const footWrap = clone.querySelector('[data-inv-footer="1"]');
+        if (footWrap) footWrap.style.marginTop = "auto";
+
+        // Smart density scaling so 1-item AND 25-item bills fill the FULL A4 page cleanly
+        if (itemCount <= 10) {
+          clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "12.5px"; });
+          clone.querySelectorAll("td, th").forEach((cell) => {
+            cell.style.paddingTop = "9px";
+            cell.style.paddingBottom = "9px";
+            cell.style.lineHeight = "1.35";
+          });
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            qrEl.style.width = "116px";
+            qrEl.style.height = "116px";
+          });
+        } else if (itemCount <= 15) {
+          clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "11.5px"; });
+          clone.querySelectorAll("td, th").forEach((cell) => {
+            cell.style.paddingTop = "5.5px";
+            cell.style.paddingBottom = "5.5px";
+            cell.style.lineHeight = "1.28";
+          });
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            qrEl.style.width = "102px";
+            qrEl.style.height = "102px";
+          });
+        } else if (itemCount <= 25) {
           clone.querySelectorAll("td, th").forEach((cell) => {
             cell.style.paddingTop = itemCount >= 19 ? "2px" : "3px";
             cell.style.paddingBottom = itemCount >= 19 ? "2px" : "3px";
@@ -4017,7 +4110,11 @@
               </div>
             </div>
 
-            <div id="printable-bill" className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200">
+            <div
+              id="printable-bill"
+              data-inv-density={(activeBill.items || []).length <= 10 ? "spacious" : (activeBill.items || []).length <= 15 ? "normal" : "compact"}
+              className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200"
+            >
               <div className="flex flex-wrap justify-between items-start gap-3">
                 <div className="inv-top-wave text-white px-6 py-4 min-w-[230px] max-w-sm">
                   <div className="flex items-center gap-2.5">
@@ -4053,7 +4150,7 @@
                 </div>
               </div>
 
-              <div className="px-6 pt-3 pb-2">
+              <div data-inv-body="1" className="px-6 pt-3 pb-3">
                 <table className="w-full text-[11px] border-collapse">
                   <thead>
                     <tr className="bg-[#0b4f8a] text-white text-left">
@@ -4081,6 +4178,7 @@
                 </table>
               </div>
 
+              <div data-inv-footer="1" className="border-t border-slate-300 mt-auto">
               <div className="px-6 py-3 grid sm:grid-cols-2 gap-4 items-start">
                 <div className="flex items-start gap-3">
                   {paymentQrUrl && (
@@ -4147,6 +4245,7 @@
               </div>
 
               <div className="h-4 flex justify-end"><div className="w-2/3 inv-bottom-wave"></div></div>
+              </div>
             </div>
           </div>
         );
