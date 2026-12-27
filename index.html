@@ -200,6 +200,7 @@
     const db = getFirestore(app, FIREBASE_CONFIG.firestoreDatabaseId);
     const auth = getAuth(app);
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
 
     const clampStr = (v, maxLen) => String(v == null ? "" : v).slice(0, maxLen);
     const nonNegNum = (v) => {
@@ -1254,17 +1255,24 @@
           notify(dataRef.current.lang === "hi" ? "Google Cloud से जुड़ गए ✓" : "Connected to Google Cloud ✓");
         } catch (err) {
           const code = err?.code || "";
-          if (
-            code === "auth/popup-blocked" ||
-            code === "auth/popup-closed-by-user" ||
-            code === "auth/cancelled-popup-request" ||
-            code === "auth/unauthorized-domain"
-          ) {
-            setShowBrowserSignIn(true);
+          const isHi = dataRef.current.lang === "hi";
+          let hint = "";
+          if (code === "auth/popup-blocked") {
+            hint = isHi ? "ब्राउज़र/APK ने पॉपअप ब्लॉक कर दिया — नीचे 'ब्राउज़र में खोलकर साइन इन करें' दबाएं या पॉपअप अनुमति दें।" : "Popup blocked — tap 'Open in Browser to Sign In' below or allow popups.";
+          } else if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+            hint = isHi ? "साइन-इन विंडो बंद हो गई थी। दोबारा कोशिश करें।" : "Sign-in window closed. Please try again.";
+          } else if (code === "auth/unauthorized-domain") {
+            hint = isHi ? `यह डोमेन (${window.location.hostname}) Authorized Domains में नहीं है।` : `Domain (${window.location.hostname}) is not authorized in Firebase Auth.`;
+          } else if (code === "auth/network-request-failed") {
+            hint = isHi ? "नेटवर्क/इंटरनेट कनेक्शन ने identitytoolkit.googleapis.com को ब्लॉक किया। Wi-Fi/मोबाइल डेटा बदलकर देखें या VPN बंद करें।" : "Network request failed (identitytoolkit.googleapis.com unreachable). Check internet/VPN/firewall.";
+          } else if (code === "auth/operation-not-allowed") {
+            hint = isHi ? "Firebase Auth में Google Sign-In बंद है।" : "Google Sign-In is disabled in Firebase Auth.";
           }
+          setShowBrowserSignIn(true);
           setCloudStatus("error");
-          setCloudError(err?.message || String(err));
-          notify(dataRef.current.lang === "hi" ? "साइन इन नहीं हो पाया" : "Sign-in failed");
+          const msg = `${code ? `[${code}] ` : ""}${err?.message || String(err)}${hint ? " — " + hint : ""}`;
+          setCloudError(msg);
+          notify(isHi ? "साइन इन नहीं हो पाया" : "Sign-in failed");
         }
       };
 
@@ -1570,7 +1578,7 @@
           </div>
 
           <div className="relative z-10 flex min-h-screen">
-            <aside className="hidden md:flex flex-col w-68 p-4 fixed inset-y-0 left-0 no-print">
+            <aside className="hidden md:flex flex-col w-64 p-4 fixed inset-y-0 left-0 z-20 no-print">
               <div className="ios-glass-sheet rounded-[32px] flex-1 flex flex-col p-4">
                 <div className="flex items-center gap-3 px-2 py-2 mb-6">
                   <div className="w-11 h-11 rounded-[16px] ios-btn-gold flex items-center justify-center text-sm font-black shadow-lg">RC</div>
@@ -1594,7 +1602,7 @@
               </div>
             </aside>
 
-            <main className="flex-1 md:ml-68 pb-32 md:pb-12 px-4 pt-3 md:px-8 md:pt-5 max-w-6xl w-full mx-auto">
+            <main className="flex-1 md:ml-64 pb-32 md:pb-12 px-4 pt-3 md:px-8 md:pt-5 max-w-6xl w-full mx-auto">
               <div className="flex items-center justify-between mb-4 px-1 no-print">
                 <span className="text-xs font-bold tracking-tight text-white/90">{clock}</span>
                 <div className={`dynamic-island rounded-full px-4 py-1.5 flex items-center gap-2 text-xs font-semibold ${toast ? "border-amber-400/70 scale-105" : ""}`}>
