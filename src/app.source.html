@@ -1246,6 +1246,98 @@
       );
     }
 
+    const guessHsn = (name) => {
+      const s = String(name || "");
+      if (/mdf/i.test(s)) return "4411";
+      if (/ply|blockboard|flush\s*door|bwp|bwr/i.test(s)) return "4412";
+      if (/fevicol|adhesive|glue/i.test(s)) return "3506";
+      if (/tape|masking/i.test(s)) return "4811";
+      if (/laminate|mica|sunmica/i.test(s)) return "4823";
+      return "";
+    };
+
+    const loadTesseract = () => new Promise((resolve, reject) => {
+      if (window.Tesseract) { resolve(window.Tesseract); return; }
+      const existing = document.querySelector('script[src*="tesseract.js"]');
+      if (existing) {
+        existing.addEventListener("load", () => resolve(window.Tesseract));
+        existing.addEventListener("error", () => reject(new Error("OCR library failed to load")));
+        return;
+      }
+      const s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      s.async = true;
+      s.onload = () => resolve(window.Tesseract);
+      s.onerror = () => reject(new Error("OCR library failed to load (check internet)"));
+      document.head.appendChild(s);
+    });
+
+    const parseOcrBill = (text) => {
+      const rawLines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 2);
+      let customerName = "";
+      let customerPhone = "";
+      const items = [];
+      const noiseRe = /^(sub\s*total|total|grand\s*total|gst|cgst|sgst|igst|discount|paid|balance|due|thank\s*you|terms|authorised|signature|invoice|bill\s*no|date|due\s*date|bank|a\/?c|account|ifsc|upi|gstin|phone|mobile|address|payment\s*info)/i;
+
+      for (const line of rawLines) {
+        if (!customerPhone) {
+          const pm = line.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
+          if (pm) customerPhone = pm[1];
+        }
+        if (!customerName) {
+          const nm = line.match(/^(?:bill\s*to|customer|name|m\/s|party|to)\s*[:\-]\s*(.+)$/i);
+          if (nm && nm[1].trim().length >= 2) {
+            customerName = nm[1].replace(/[\d()+-]+/g, "").trim().slice(0, 80);
+            continue;
+          }
+        }
+        if (noiseRe.test(line)) continue;
+        // Extract optional sheet size like 8x4, 8×4, 6x3, 7x4
+        const sizeMatch = line.match(/(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)/);
+        const strippedForNums = sizeMatch ? line.replace(sizeMatch[0], " ") : line;
+        const nums = strippedForNums.match(/\d+(?:\.\d+)?/g) || [];
+        const cleanName = strippedForNums
+          .replace(/(?:rs\.?|inr|₹|pcs?|sheets?|sqft|sq\.?ft)/gi, " ")
+          .replace(/[\d,.:₹*|#]+/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+        if (!cleanName || cleanName.length < 2) continue;
+        if (/^(sr|no|item|product|qty|rate|amount)$/i.test(cleanName)) continue;
+
+        let qty = 1;
+        let rate = "";
+        if (nums.length >= 2) {
+          const n1 = Number(nums[nums.length - 2]);
+          const n2 = Number(nums[nums.length - 1]);
+          if (nums.length >= 3 && n2 > n1 * 5) {
+            // Looks like [qty, rate, amount] -> pick qty & rate!
+            qty = Number(nums[nums.length - 3]) > 0 ? Number(nums[nums.length - 3]) : 1;
+            rate = n1 > 0 ? n1 : "";
+          } else {
+            qty = n1 > 0 ? n1 : 1;
+            rate = n2 > 0 ? n2 : "";
+          }
+        } else if (nums.length === 1) {
+          const n = Number(nums[0]);
+          if (n > 0) rate = n;
+        }
+        const isSheet = Boolean(sizeMatch) || /ply|mdf|sheet|blockboard|bwp|bwr|flush\s*door/i.test(line);
+        const length = sizeMatch ? Number(sizeMatch[1]) : (isSheet ? 8 : 1);
+        const width = sizeMatch ? Number(sizeMatch[2]) : (isSheet ? 4 : 1);
+        items.push({
+          id: uid(),
+          name: cleanName.slice(0, 80),
+          hsn: guessHsn(cleanName),
+          unit: isSheet ? "sheet" : "piece",
+          length: length > 0 ? length : 8,
+          width: width > 0 ? width : 4,
+          qty: qty > 0 ? qty : 1,
+          rate
+        });
+      }
+      return { customerName, customerPhone, items: items.slice(0, 40) };
+    };
+
     function App() {
       const [data, setDataState] = useState(() => {
         try {
@@ -1881,10 +1973,14 @@
                   <FilesView
                     t={t}
                     lang={data.lang || "en"}
+                    data={data}
+                    setData={setData}
                     files={files}
                     cloudUser={cloudUser}
                     activeShopId={activeShopId}
                     onCloudSignIn={handleCloudSignIn}
+                    onOpenInBillEditor={(draft) => { setEditingBill({ ...draft, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); }}
+                    onBillCreated={(billId) => { setEditingBill(null); setSelectedBillId(billId); setTab("bills"); }}
                     notify={notify}
                   />
                 )}
@@ -2008,39 +2104,6 @@
       const [ocrRows, setOcrRows] = useState([]);
       const [showOcrModal, setShowOcrModal] = useState(false);
 
-      const loadTesseract = () => new Promise((resolve, reject) => {
-        if (window.Tesseract) { resolve(window.Tesseract); return; }
-        const s = document.createElement("script");
-        s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-        s.async = true;
-        s.onload = () => resolve(window.Tesseract);
-        s.onerror = () => reject(new Error("OCR library failed to load (check internet)"));
-        document.head.appendChild(s);
-      });
-
-      const parseOcrLines = (text) => {
-        const lines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 2);
-        const rows = [];
-        for (const line of lines) {
-          const nums = line.match(/\d+(?:\.\d+)?/g) || [];
-          const cleanName = line.replace(/[\d₹,.:xX×*-]+/g, " ").replace(/\s+/g, " ").trim();
-          if (!cleanName || cleanName.length < 2) continue;
-          const qty = nums.length >= 2 ? Number(nums[nums.length - 2]) || 1 : 1;
-          const rate = nums.length >= 1 ? Number(nums[nums.length - 1]) || "" : "";
-          const isSheet = /ply|mdf|sheet|board|8\s*[x×]\s*4/i.test(line);
-          rows.push({
-            id: uid(),
-            name: cleanName.slice(0, 80),
-            unit: isSheet ? "sheet" : "piece",
-            length: isSheet ? 8 : 1,
-            width: isSheet ? 4 : 1,
-            qty: qty > 0 ? qty : 1,
-            rate: rate !== "" && Number(rate) > 0 ? rate : ""
-          });
-        }
-        return rows.slice(0, 30);
-      };
-
       const handleOcrFile = async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -2061,7 +2124,10 @@
           });
           const text = (res?.data?.text || "").trim();
           setOcrText(text);
-          setOcrRows(parseOcrLines(text));
+          const parsed = parseOcrBill(text);
+          setOcrRows(parsed.items);
+          if (parsed.customerName && !customName.trim()) setCustomName(parsed.customerName);
+          if (parsed.customerPhone && !customPhone.trim()) setCustomPhone(parsed.customerPhone);
           setOcrProgress(100);
         } catch (err) {
           notify(data.lang === "hi" ? "स्कैन नहीं हो पाया — मैन्युअल टाइप करें" : "Scan failed — edit manually");
@@ -2070,6 +2136,8 @@
           setOcrBusy(false);
         }
       };
+
+      const parseOcrLines = (txt) => parseOcrBill(txt).items;
 
       const applyOcrRows = () => {
         const valid = ocrRows.filter((r) => r.name.trim());
@@ -2803,7 +2871,7 @@
       );
     }
 
-    function FilesView({ t, lang, files, cloudUser, activeShopId, onCloudSignIn, notify }) {
+    function FilesView({ t, lang, data, setData, files, cloudUser, activeShopId, onCloudSignIn, onOpenInBillEditor, onBillCreated, notify }) {
       const isHi = lang === "hi";
       const [q, setQ] = useState("");
       const [catFilter, setCatFilter] = useState("all");
@@ -2816,6 +2884,7 @@
       const [errMsg, setErrMsg] = useState("");
       const [preview, setPreview] = useState(null); // { meta, dataUrl, loading }
       const [editing, setEditing] = useState(null); // { meta, name, category, note }
+      const [billModal, setBillModal] = useState(null); // { busy, progress, rawText, customerName, customerPhone, gstPercent, discount, paidAmount, items }
 
       const CATS = [
         { id: "all", en: "All", hi: "सभी" },
@@ -2836,6 +2905,148 @@
         return (b / (1024 * 1024)).toFixed(2) + " MB";
       };
 
+      const calcBillRow = (it) => {
+        const qty = Number(it.qty || 0), rate = Number(it.rate || 0);
+        if (it.unit === "sheet") {
+          const sqft = Number(it.length || 0) * Number(it.width || 0);
+          return { sqft, amount: sqft * qty * rate, cost: 0 };
+        }
+        return { sqft: 0, amount: qty * rate, cost: 0 };
+      };
+
+      const scanIntoDigitalBill = async (sourceBlobOrDataUrl) => {
+        setBillModal({
+          busy: true, progress: 5, rawText: "",
+          customerName: "", customerPhone: "",
+          gstPercent: Number(data?.settings?.defaultGst ?? 18),
+          discount: 0, paidAmount: "",
+          items: []
+        });
+        try {
+          const Tesseract = await loadTesseract();
+          const res = await Tesseract.recognize(sourceBlobOrDataUrl, "eng", {
+            logger: (m) => {
+              if (m.status === "recognizing text" && typeof m.progress === "number") {
+                setBillModal((prev) => prev ? { ...prev, progress: Math.round(15 + m.progress * 85) } : prev);
+              }
+            }
+          });
+          const text = (res?.data?.text || "").trim();
+          const parsed = parseOcrBill(text);
+          const rows = parsed.items.length > 0
+            ? parsed.items
+            : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }];
+          setBillModal((prev) => prev ? {
+            ...prev, busy: false, progress: 100, rawText: text,
+            customerName: parsed.customerName || "",
+            customerPhone: parsed.customerPhone || "",
+            items: rows
+          } : prev);
+        } catch (err) {
+          setBillModal((prev) => prev ? {
+            ...prev, busy: false, progress: 0, rawText: err?.message || "Scan failed.",
+            items: [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
+          } : prev);
+          notify(isHi ? "स्कैन नहीं हो पाया — मैन्युअल लिखें" : "Scan failed — edit manually");
+        }
+      };
+
+      const convertSavedFileToBill = async (meta, existingUrl) => {
+        try {
+          setErrMsg("");
+          notify(isHi ? "फ़ोटो पढ़ी जा रही है..." : "Reading photo...");
+          const url = existingUrl || await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+          setPreview(null);
+          await scanIntoDigitalBill(url);
+        } catch (err) {
+          setErrMsg(err?.message || String(err));
+          notify(isHi ? "फ़ाइल नहीं खुल पाई" : "Failed to load file");
+        }
+      };
+
+      const buildDraftFromModal = () => {
+        if (!billModal) return null;
+        const validItems = billModal.items
+          .filter((it) => String(it.name || "").trim() && Number(it.qty) > 0 && Number(it.rate) > 0)
+          .map((it) => {
+            const c = calcBillRow(it);
+            return {
+              id: it.id || uid(),
+              stockId: "",
+              name: String(it.name).trim(),
+              hsn: String(it.hsn || guessHsn(it.name)).trim(),
+              unit: it.unit === "piece" ? "piece" : "sheet",
+              length: it.unit === "piece" ? 1 : Number(it.length || 8),
+              width: it.unit === "piece" ? 1 : Number(it.width || 4),
+              qty: Number(it.qty || 1),
+              rate: Number(it.rate || 0),
+              buyRate: 0,
+              sqft: c.sqft,
+              amount: c.amount,
+              cost: 0
+            };
+          });
+        const subtotal = validItems.reduce((s, it) => s + Number(it.amount || 0), 0);
+        const gstPercent = Number(billModal.gstPercent || 0);
+        const gstAmount = (subtotal * gstPercent) / 100;
+        const discount = Number(billModal.discount || 0);
+        const grandTotal = Math.max(0, Math.round(subtotal + gstAmount - discount));
+        const paidAmount = billModal.paidAmount === "" ? grandTotal : Math.max(0, Number(billModal.paidAmount || 0));
+        const balance = Math.max(0, grandTotal - paidAmount);
+        return {
+          customerId: "",
+          customerName: String(billModal.customerName || "").trim() || t.walkIn,
+          customerPhone: String(billModal.customerPhone || "").trim(),
+          customerAddress: "",
+          items: validItems,
+          subtotal,
+          totalCost: 0,
+          gstPercent,
+          gstAmount,
+          discount,
+          grandTotal,
+          paidAmount,
+          balance
+        };
+      };
+
+      const saveDigitalBillDirect = () => {
+        const draft = buildDraftFromModal();
+        if (!draft || draft.items.length === 0) {
+          notify(isHi ? "कम से कम 1 सही आइटम (नाम + रेट) डालें" : "Add at least 1 valid item (name + rate)");
+          return;
+        }
+        const billId = uid();
+        const billNo = `RC-${String((data?.bills?.length || 0) + 1).padStart(3, "0")}`;
+        const newBill = {
+          id: billId,
+          billNo,
+          date: todayStr(),
+          dueDate: addDaysStr(todayStr(), 3),
+          ...draft
+        };
+        setData((d) => ({ ...d, bills: [newBill, ...(d.bills || [])] }));
+        setBillModal(null);
+        notify(isHi ? `${billNo} डिजिटल बिल सेव हो गया ✓` : `${billNo} Digital Bill Saved ✓`);
+        onBillCreated && onBillCreated(billId);
+      };
+
+      const openDraftInFullForm = () => {
+        const draft = buildDraftFromModal();
+        if (!draft) return;
+        if (draft.items.length === 0 && billModal?.items?.length > 0) {
+          draft.items = billModal.items.map((it) => ({
+            id: it.id || uid(), stockId: "", name: String(it.name || ""), hsn: String(it.hsn || guessHsn(it.name)),
+            unit: it.unit === "piece" ? "piece" : "sheet",
+            length: it.unit === "piece" ? 1 : Number(it.length || 8),
+            width: it.unit === "piece" ? 1 : Number(it.width || 4),
+            qty: Number(it.qty || 1), rate: it.rate === "" ? "" : Number(it.rate || 0), buyRate: ""
+          }));
+        }
+        setBillModal(null);
+        onOpenInBillEditor && onOpenInBillEditor(draft);
+      };
+
       const onPickFile = (e) => {
         const f = e.target.files?.[0];
         e.target.value = "";
@@ -2847,9 +3058,10 @@
         setUpNote("");
       };
 
-      const doUpload = async (e) => {
-        e.preventDefault();
+      const doUpload = async (e, andMakeBill = false) => {
+        if (e && e.preventDefault) e.preventDefault();
         if (!pendingFile || !cloudUser || !activeShopId || !window.__RC_CLOUD__) return;
+        const fileToProcess = pendingFile;
         setUploading(true);
         setUpPct(5);
         setErrMsg("");
@@ -2857,14 +3069,17 @@
           await window.__RC_CLOUD__.uploadShopFile(
             activeShopId,
             cloudUser,
-            pendingFile,
-            { name: upName.trim() || pendingFile.name, category: upCat, note: upNote.trim(), date: todayStr() },
+            fileToProcess,
+            { name: upName.trim() || fileToProcess.name, category: upCat, note: upNote.trim(), date: todayStr() },
             (pct) => setUpPct(pct)
           );
           setPendingFile(null);
           setUpName("");
           setUpNote("");
           notify(isHi ? "फ़ाइल क्लाउड में सेव ✓" : "File saved to Cloud ✓");
+          if (andMakeBill && String(fileToProcess.type || "").startsWith("image/")) {
+            await scanIntoDigitalBill(fileToProcess);
+          }
         } catch (err) {
           setErrMsg(err?.message || String(err));
           notify(isHi ? "अपलोड विफल" : "Upload failed");
@@ -3016,9 +3231,14 @@
                   <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${upPct}%` }} /></div>
                 </div>
               ) : (
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => setPendingFile(null)} className="ios-btn-glass px-4 py-2 rounded-2xl text-xs font-bold">{t.cancel}</button>
-                  <button type="submit" className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs">{isHi ? "सेव और सिंक करें" : "Upload & Sync"}</button>
+                  <button type="submit" className="flex-1 min-w-[120px] ios-btn-glass border border-amber-400/35 text-amber-200 py-2 rounded-2xl text-xs font-bold">{isHi ? "सिर्फ सेव करें" : "Upload & Sync"}</button>
+                  {String(pendingFile.type || "").startsWith("image/") && (
+                    <button type="button" onClick={() => doUpload(null, true)} className="flex-1 min-w-[165px] ios-btn-gold py-2 px-3 rounded-2xl text-xs flex items-center justify-center gap-1.5">
+                      <Icon name="bill" size={14} /> {isHi ? "सेव + डिजिटल बिल बनाएं" : "Save + Make Digital Bill"}
+                    </button>
+                  )}
                 </div>
               )}
             </form>
@@ -3061,6 +3281,11 @@
                     </div>
                     <div className="flex flex-wrap gap-1.5 pt-1 border-t border-white/10">
                       <button onClick={() => openPreview(f)} className="ios-btn-gold px-3 py-1 rounded-full text-[11px]">{isHi ? "देखें" : "View"}</button>
+                      {isImg && (
+                        <button onClick={() => convertSavedFileToBill(f)} className="ios-btn-glass border border-amber-400/40 px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-200 inline-flex items-center gap-1">
+                          <Icon name="bill" size={11} /> {isHi ? "बिल बनाएं" : "Bill"}
+                        </button>
+                      )}
                       <button onClick={() => shareFile(f)} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-300">Share</button>
                       <button onClick={() => downloadFile(f)} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px]"><Icon name="download" size={12} /></button>
                       <button onClick={() => setEditing({ meta: f, name: f.name, category: f.category, note: f.note || "" })} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px]"><Icon name="edit" size={12} /></button>
@@ -3097,8 +3322,13 @@
                   )}
                 </div>
                 {!preview.loading && (
-                  <div className="flex gap-2">
-                    <button onClick={() => downloadFile(preview.meta, preview.dataUrl)} className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs">{isHi ? "डाउनलोड" : "Download"}</button>
+                  <div className="flex flex-wrap gap-2">
+                    {String(preview.meta.mimeType || "").startsWith("image/") && (
+                      <button onClick={() => convertSavedFileToBill(preview.meta, preview.dataUrl)} className="w-full sm:w-auto sm:flex-1 ios-btn-gold py-2 px-3 rounded-2xl text-xs flex items-center justify-center gap-1.5">
+                        <Icon name="bill" size={14} /> {isHi ? "डिजिटल बिल बनाएं" : "Make Digital Bill"}
+                      </button>
+                    )}
+                    <button onClick={() => downloadFile(preview.meta, preview.dataUrl)} className="flex-1 ios-btn-glass border border-amber-400/35 text-amber-200 py-2 rounded-2xl text-xs font-bold">{isHi ? "डाउनलोड" : "Download"}</button>
                     <button onClick={() => shareFile(preview.meta, preview.dataUrl)} className="flex-1 ios-btn-glass py-2 rounded-2xl text-xs font-bold text-emerald-300">{isHi ? "शेयर करें" : "Share"}</button>
                   </div>
                 )}
@@ -3119,6 +3349,164 @@
               </form>
             </div>
           )}
+
+          {billModal && (() => {
+            const draft = buildDraftFromModal();
+            const updateRow = (idx, patch) => setBillModal((prev) => prev ? {
+              ...prev,
+              items: prev.items.map((it, i) => i === idx ? { ...it, ...patch } : it)
+            } : prev);
+            const removeRow = (idx) => setBillModal((prev) => prev ? {
+              ...prev,
+              items: prev.items.filter((_, i) => i !== idx)
+            } : prev);
+            const addRow = () => setBillModal((prev) => prev ? {
+              ...prev,
+              items: [...prev.items, { id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
+            } : prev);
+            const reParse = () => {
+              const parsed = parseOcrBill(billModal.rawText || "");
+              setBillModal((prev) => prev ? {
+                ...prev,
+                customerName: parsed.customerName || prev.customerName,
+                customerPhone: parsed.customerPhone || prev.customerPhone,
+                items: parsed.items.length > 0
+                  ? parsed.items
+                  : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
+              } : prev);
+              notify(isHi ? `${parsed.items.length} आइटम पढ़े गए` : `Parsed ${parsed.items.length} item(s)`);
+            };
+            return (
+              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4">
+                <div className="ios-glass-sheet border border-amber-400/40 rounded-[28px] p-4 w-full max-w-3xl max-h-[92vh] flex flex-col gap-3">
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                    <div className="min-w-0">
+                      <div className="font-extrabold text-sm text-amber-300 flex items-center gap-1.5">
+                        <Icon name="bill" size={16} />
+                        {isHi ? "फ़ोटो से डिजिटल बिल" : "Photo → Digital Bill"}
+                      </div>
+                      <div className="text-[10px] text-white/60">
+                        {isHi ? "जाँच लें, सुधार करें, फिर डिजिटल बिल के रूप में सेव करें" : "Review & edit extracted details, then save as Digital Bill"}
+                      </div>
+                    </div>
+                    <button type="button" onClick={() => setBillModal(null)} className="p-1.5 rounded-full ios-btn-glass"><Icon name="close" size={16} /></button>
+                  </div>
+
+                  {billModal.busy ? (
+                    <div className="py-12 px-4 text-center space-y-3">
+                      <div className="text-sm font-bold text-amber-300">{isHi ? `फ़ोटो से बिल पढ़ा जा रहा है... ${billModal.progress}%` : `Scanning bill photo... ${billModal.progress}%`}</div>
+                      <div className="max-w-sm mx-auto h-2.5 rounded-full bg-white/10 overflow-hidden">
+                        <div className="h-full bg-amber-400 transition-all" style={{ width: `${billModal.progress}%` }} />
+                      </div>
+                      <div className="text-[11px] text-white/55">{isHi ? "कृपया कुछ सेकंड रुकें (Tesseract OCR)" : "Please wait a few seconds (Tesseract OCR)"}</div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">{isHi ? "ग्राहक का नाम" : "Customer Name"}</label>
+                            <input value={billModal.customerName} onChange={(e) => setBillModal((p) => ({ ...p, customerName: e.target.value }))} placeholder={t.walkIn} className="w-full ios-input rounded-xl px-3 py-2 text-xs" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">{isHi ? "फ़ोन नंबर" : "Phone Number"}</label>
+                            <input value={billModal.customerPhone} onChange={(e) => setBillModal((p) => ({ ...p, customerPhone: e.target.value }))} placeholder="10-digit mobile" className="w-full ios-input rounded-xl px-3 py-2 text-xs" />
+                          </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[10px] text-white/60">{isHi ? "स्कैन किया गया टेक्स्ट (जरूरत हो तो सुधारें)" : "Scanned Raw Text (edit if needed)"}</label>
+                            <button type="button" onClick={reParse} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-200 inline-flex items-center gap-1">
+                              <Icon name="sync" size={11} /> {isHi ? "दोबारा पढ़ें" : "Re-Parse Lines"}
+                            </button>
+                          </div>
+                          <textarea rows={3} value={billModal.rawText} onChange={(e) => setBillModal((p) => ({ ...p, rawText: e.target.value }))} className="w-full ios-input rounded-xl px-3 py-2 text-[11px] font-mono" placeholder={isHi ? "स्कैन टेक्स्ट यहाँ दिखेगा..." : "OCR text appears here..."} />
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <div className="text-xs font-bold text-white">{isHi ? `बिल आइटम (${billModal.items.length})` : `Bill Items (${billModal.items.length})`}</div>
+                            <button type="button" onClick={addRow} className="ios-btn-glass px-2.5 py-1 rounded-full text-[11px] font-bold text-emerald-300 inline-flex items-center gap-1">
+                              <Icon name="plus" size={12} /> {isHi ? "आइटम जोड़ें" : "Row"}
+                            </button>
+                          </div>
+
+                          <div className="space-y-2">
+                            {billModal.items.map((it, idx) => {
+                              const calc = calcBillRow(it);
+                              return (
+                                <div key={it.id || idx} className="rounded-2xl bg-white/[0.04] border border-white/10 p-2.5 space-y-2">
+                                  <div className="flex gap-2 items-center">
+                                    <input value={it.name} onChange={(e) => { const v = e.target.value; updateRow(idx, { name: v, hsn: it.hsn || guessHsn(v) }); }} placeholder={isHi ? "आइटम नाम (जैसे 18mm Marine Ply)" : "Item name"} className="flex-1 min-w-0 ios-input rounded-xl px-2.5 py-1.5 text-xs" />
+                                    <input value={it.hsn || ""} onChange={(e) => updateRow(idx, { hsn: e.target.value })} placeholder="HSN" className="w-20 ios-input rounded-xl px-2 py-1.5 text-[11px]" />
+                                    <button type="button" onClick={() => removeRow(idx)} className="p-1.5 rounded-xl bg-rose-500/20 text-rose-300"><Icon name="trash" size={13} /></button>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5 items-center">
+                                    <select value={it.unit === "piece" ? "piece" : "sheet"} onChange={(e) => updateRow(idx, { unit: e.target.value })} className="ios-input rounded-xl px-2 py-1.5 text-[11px]">
+                                      <option value="sheet">{isHi ? "वर्ग फुट (शीट)" : "Sq.Ft (Sheet)"}</option>
+                                      <option value="piece">{isHi ? "पीस" : "Piece"}</option>
+                                    </select>
+                                    {it.unit !== "piece" ? (
+                                      <>
+                                        <input type="number" step="0.01" min="0" value={it.length} onChange={(e) => updateRow(idx, { length: e.target.value })} placeholder="L (ft)" className="ios-input rounded-xl px-2 py-1.5 text-[11px]" />
+                                        <input type="number" step="0.01" min="0" value={it.width} onChange={(e) => updateRow(idx, { width: e.target.value })} placeholder="W (ft)" className="ios-input rounded-xl px-2 py-1.5 text-[11px]" />
+                                      </>
+                                    ) : (
+                                      <div className="hidden sm:block sm:col-span-2 text-[10px] text-white/40 text-center">{isHi ? "सीधे पीस × रेट" : "Pcs × Rate"}</div>
+                                    )}
+                                    <input type="number" step="0.01" min="0" value={it.qty} onChange={(e) => updateRow(idx, { qty: e.target.value })} placeholder={isHi ? "संख्या" : "Qty"} className="ios-input rounded-xl px-2 py-1.5 text-[11px]" />
+                                    <input type="number" step="0.01" min="0" value={it.rate} onChange={(e) => updateRow(idx, { rate: e.target.value })} placeholder={isHi ? "रेट ₹" : "Rate ₹"} className="ios-input rounded-xl px-2 py-1.5 text-[11px]" />
+                                    <div className="text-right font-bold text-xs text-amber-300 pr-1">{fmtINR(calc.amount)}</div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 pt-1">
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">GST %</label>
+                            <select value={billModal.gstPercent} onChange={(e) => setBillModal((p) => ({ ...p, gstPercent: Number(e.target.value) }))} className="w-full ios-input rounded-xl px-2.5 py-1.5 text-xs">
+                              {[0, 5, 12, 18].map((g) => <option key={g} value={g}>{g}%</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">{isHi ? "छूट ₹" : "Discount ₹"}</label>
+                            <input type="number" min="0" value={billModal.discount} onChange={(e) => setBillModal((p) => ({ ...p, discount: e.target.value }))} className="w-full ios-input rounded-xl px-2.5 py-1.5 text-xs" />
+                          </div>
+                          <div>
+                            <label className="block text-[10px] text-white/60 mb-1">{isHi ? "जमा ₹ (खाली=पूरा)" : "Paid ₹ (blank=full)"}</label>
+                            <input type="number" min="0" value={billModal.paidAmount} onChange={(e) => setBillModal((p) => ({ ...p, paidAmount: e.target.value }))} placeholder={String(draft?.grandTotal || 0)} className="w-full ios-input rounded-xl px-2.5 py-1.5 text-xs" />
+                          </div>
+                        </div>
+
+                        {draft && (
+                          <div className="rounded-2xl bg-black/35 border border-amber-400/25 p-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                            <div><div className="text-[10px] text-white/55">{isHi ? "सबटोटल" : "Subtotal"}</div><div className="font-bold">{fmtINR(draft.subtotal)}</div></div>
+                            <div><div className="text-[10px] text-white/55">GST ({draft.gstPercent}%)</div><div className="font-bold">{fmtINR(draft.gstAmount)}</div></div>
+                            <div><div className="text-[10px] text-amber-200/80">{isHi ? "कुल राशि" : "Grand Total"}</div><div className="font-extrabold text-amber-300 text-sm">{fmtINR(draft.grandTotal)}</div></div>
+                            <div><div className="text-[10px] text-white/55">{isHi ? "बाकी" : "Balance Due"}</div><div className={`font-bold ${draft.balance > 0 ? "text-rose-300" : "text-emerald-300"}`}>{fmtINR(draft.balance)}</div></div>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                        <button type="button" onClick={() => setBillModal(null)} className="ios-btn-glass px-4 py-2.5 rounded-2xl text-xs font-bold">{t.cancel}</button>
+                        <button type="button" onClick={openDraftInFullForm} className="flex-1 min-w-[140px] ios-btn-glass border border-amber-400/40 text-amber-200 py-2.5 px-3 rounded-2xl text-xs font-bold">
+                          {isHi ? "पूरे फॉर्म में खोलें" : "Edit in Full Form"}
+                        </button>
+                        <button type="button" onClick={saveDigitalBillDirect} className="flex-1 min-w-[160px] ios-btn-gold py-2.5 px-3 rounded-2xl text-xs flex items-center justify-center gap-1.5">
+                          <Icon name="bill" size={14} /> {isHi ? "डिजिटल बिल सेव करें" : "Save Digital Bill"}
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       );
     }
