@@ -1256,81 +1256,428 @@
       return "";
     };
 
+    const normalizeOcrDigits = (s) =>
+      String(s || "")
+        .replace(/[\u0966-\u096F]/g, (ch) => String(ch.charCodeAt(0) - 0x0966))
+        .replace(/[\uFF10-\uFF19]/g, (ch) => String(ch.charCodeAt(0) - 0xFF10));
+
+    const dataUrlToBlob = (dataUrl) => {
+      const m = String(dataUrl || "").match(/^data:([^;,]+)?(?:;base64)?,(.*)$/s);
+      if (!m) throw new Error("Invalid image data");
+      const mime = m[1] || "image/jpeg";
+      const bin = atob(m[2]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    };
+
+    const loadImageSourceForOcr = async (source) => {
+      const blob = typeof source === "string"
+        ? (source.startsWith("data:") ? dataUrlToBlob(source) : await fetch(source).then((r) => r.blob()))
+        : source;
+      if (!blob || !blob.size) throw new Error("Image file is empty");
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
+          return { img: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
+        } catch {
+          try {
+            const bmp = await createImageBitmap(blob);
+            return { img: bmp, w: bmp.width, h: bmp.height, close: () => bmp.close && bmp.close() };
+          } catch {}
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error("Could not decode image"));
+          el.src = url;
+        });
+        return {
+          img,
+          w: img.naturalWidth || img.width,
+          h: img.naturalHeight || img.height,
+          close: () => URL.revokeObjectURL(url)
+        };
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        throw err;
+      }
+    };
+
+    const preprocessImageForOcr = async (source, { rotation = 0, mode = "auto", maxDim = 1800 } = {}) => {
+      const loaded = await loadImageSourceForOcr(source);
+      try {
+        const rot = ((Number(rotation) % 360) + 360) % 360;
+        const swap = rot === 90 || rot === 270;
+        const srcW = Math.max(1, loaded.w);
+        const srcH = Math.max(1, loaded.h);
+        let scale = 1;
+        const longest = Math.max(srcW, srcH);
+        const shortest = Math.min(srcW, srcH);
+        if (longest > maxDim) scale = maxDim / longest;
+        else if (shortest < 650 && longest < 1200) scale = Math.min(2.2, 1200 / longest);
+
+        const drawW = Math.max(1, Math.round(srcW * scale));
+        const drawH = Math.max(1, Math.round(srcH * scale));
+        const cw = swap ? drawH : drawW;
+        const ch = swap ? drawW : drawH;
+
+        const canvas = document.createElement("canvas");
+        canvas.width = cw;
+        canvas.height = ch;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.save();
+        ctx.translate(cw / 2, ch / 2);
+        ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(loaded.img, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+
+        // Upright thumbnail for user review (max 960px)
+        let previewUrl = "";
+        try {
+          const pScale = Math.min(1, 960 / Math.max(cw, ch));
+          const pCanvas = document.createElement("canvas");
+          pCanvas.width = Math.max(1, Math.round(cw * pScale));
+          pCanvas.height = Math.max(1, Math.round(ch * pScale));
+          pCanvas.getContext("2d").drawImage(canvas, 0, 0, pCanvas.width, pCanvas.height);
+          previewUrl = pCanvas.toDataURL("image/jpeg", 0.72);
+        } catch {}
+
+        let inverted = false;
+        let avgLuma = 255;
+        if (mode !== "original") {
+          const imgData = ctx.getImageData(0, 0, cw, ch);
+          const d = imgData.data;
+          const total = cw * ch;
+          const gray = new Uint8Array(total);
+          const hist = new Uint32Array(256);
+          let sum = 0;
+          for (let i = 0, p = 0; i < total; i++, p += 4) {
+            const g = Math.round(0.299 * d[p] + 0.587 * d[p + 1] + 0.114 * d[p + 2]);
+            gray[i] = g;
+            sum += g;
+          }
+          avgLuma = sum / total;
+          // Auto-invert dark-mode screenshots (white text on dark navy/black)
+          if (avgLuma < 105) {
+            inverted = true;
+            for (let i = 0; i < total; i++) gray[i] = 255 - gray[i];
+          }
+          for (let i = 0; i < total; i++) hist[gray[i]]++;
+          let lo = 0, hi = 255, acc = 0;
+          const loTarget = total * 0.015;
+          const hiTarget = total * 0.985;
+          for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= loTarget) { lo = v; break; } }
+          acc = 0;
+          for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= hiTarget) { hi = v; break; } }
+          const range = Math.max(25, hi - lo);
+          for (let i = 0; i < total; i++) {
+            let v = Math.round(((gray[i] - lo) * 255) / range);
+            gray[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+          }
+
+          if (mode === "bw") {
+            // Integral-image adaptive threshold (handles shadows across paper bills)
+            const W1 = cw + 1;
+            const integ = new Uint32Array(W1 * (ch + 1));
+            for (let y = 1; y <= ch; y++) {
+              let rowSum = 0;
+              const yOff = (y - 1) * cw;
+              const iOff = y * W1;
+              const pOff = (y - 1) * W1;
+              for (let x = 1; x <= cw; x++) {
+                rowSum += gray[yOff + x - 1];
+                integ[iOff + x] = integ[pOff + x] + rowSum;
+              }
+            }
+            const r = Math.max(12, Math.min(28, Math.round(Math.min(cw, ch) / 40)));
+            const C = 14;
+            for (let y = 0; y < ch; y++) {
+              const y0 = Math.max(0, y - r);
+              const y1 = Math.min(ch, y + r + 1);
+              for (let x = 0; x < cw; x++) {
+                const x0 = Math.max(0, x - r);
+                const x1 = Math.min(cw, x + r + 1);
+                const count = (x1 - x0) * (y1 - y0);
+                const boxSum = integ[y1 * W1 + x1] - integ[y0 * W1 + x1] - integ[y1 * W1 + x0] + integ[y0 * W1 + x0];
+                const out = gray[y * cw + x] < (boxSum / count) - C ? 0 : 255;
+                const p = (y * cw + x) * 4;
+                d[p] = out; d[p + 1] = out; d[p + 2] = out; d[p + 3] = 255;
+              }
+            }
+          } else {
+            // Crisp grayscale stretch + slight paper-white push
+            for (let i = 0, p = 0; i < total; i++, p += 4) {
+              const v = gray[i] > 218 ? 255 : gray[i];
+              d[p] = v; d[p + 1] = v; d[p + 2] = v; d[p + 3] = 255;
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+        }
+
+        return { canvas, previewUrl, width: cw, height: ch, inverted, avgLuma };
+      } finally {
+        loaded.close && loaded.close();
+      }
+    };
+
     const loadTesseract = () => new Promise((resolve, reject) => {
-      if (window.Tesseract) { resolve(window.Tesseract); return; }
+      if (window.Tesseract && typeof window.Tesseract.createWorker === "function") {
+        resolve(window.Tesseract);
+        return;
+      }
       const existing = document.querySelector('script[src*="tesseract.js"]');
       if (existing) {
-        existing.addEventListener("load", () => resolve(window.Tesseract));
-        existing.addEventListener("error", () => reject(new Error("OCR library failed to load")));
+        const timer = setTimeout(() => reject(new Error("OCR library timed out loading")), 25000);
+        existing.addEventListener("load", () => { clearTimeout(timer); resolve(window.Tesseract); }, { once: true });
+        existing.addEventListener("error", () => { clearTimeout(timer); reject(new Error("OCR library failed to load (check internet)")); }, { once: true });
         return;
       }
       const s = document.createElement("script");
-      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+      s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      s.crossOrigin = "anonymous";
       s.async = true;
-      s.onload = () => resolve(window.Tesseract);
-      s.onerror = () => reject(new Error("OCR library failed to load (check internet)"));
+      const timer = setTimeout(() => reject(new Error("OCR library timed out (slow/no internet)")), 25000);
+      s.onload = () => { clearTimeout(timer); resolve(window.Tesseract); };
+      s.onerror = () => { clearTimeout(timer); s.remove(); reject(new Error("OCR library failed to load (check internet)")); };
       document.head.appendChild(s);
     });
 
+    const getOcrWorker = async (lang, onProgress) => {
+      const store = window.__RC_OCR_STORE__ || (window.__RC_OCR_STORE__ = { worker: null, lang: "", loggerCb: null });
+      store.loggerCb = onProgress;
+      if (store.worker && store.lang === lang) return store.worker;
+      if (store.worker) {
+        try { await store.worker.terminate(); } catch {}
+        store.worker = null;
+        store.lang = "";
+      }
+      const Tesseract = await loadTesseract();
+      const worker = await Tesseract.createWorker(lang, 1, {
+        workerPath: "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js",
+        logger: (m) => { store.loggerCb && store.loggerCb(m); }
+      });
+      try {
+        await worker.setParameters({ preserve_interword_spaces: "1" });
+      } catch {}
+      store.worker = worker;
+      store.lang = lang;
+      return worker;
+    };
+
+    const resetOcrWorker = async () => {
+      const store = window.__RC_OCR_STORE__;
+      if (store?.worker) {
+        try { await store.worker.terminate(); } catch {}
+        store.worker = null;
+        store.lang = "";
+      }
+    };
+
+    const runBillOcr = async (source, { lang = "eng", rotation = 0, mode = "auto", isHi = false, onStatus } = {}) => {
+      const emit = (progress, status) => onStatus && onStatus(progress, status);
+      const safeLang = lang === "eng+hin" ? "eng+hin" : "eng";
+      const safeMode = mode === "bw" || mode === "original" ? mode : "auto";
+
+      emit(4, isHi ? "फ़ोटो साफ़ की जा रही है..." : "Preparing photo...");
+      const prep = await preprocessImageForOcr(source, { rotation, mode: safeMode, maxDim: 1800 });
+
+      const mapLogger = (passLabel) => (m) => {
+        const st = String(m?.status || "");
+        const p = typeof m?.progress === "number" ? m.progress : 0;
+        if (st.includes("loading tesseract core")) {
+          emit(Math.round(8 + p * 18), isHi ? "OCR इंजन लोड हो रहा है..." : "Loading OCR engine...");
+        } else if (st.includes("initializing tesseract")) {
+          emit(Math.round(26 + p * 8), isHi ? "OCR तैयार हो रहा है..." : "Initializing OCR...");
+        } else if (st.includes("loading language")) {
+          emit(
+            Math.round(34 + p * 26),
+            isHi
+              ? `भाषा डेटा लोड (${safeLang === "eng+hin" ? "हिंदी+Eng" : "Eng"}) ${Math.round(p * 100)}%`
+              : `Downloading language data (${safeLang}) ${Math.round(p * 100)}%`
+          );
+        } else if (st.includes("initializing api")) {
+          emit(60, isHi ? "स्कैन शुरू हो रहा है..." : "Starting scan...");
+        } else if (st.includes("recognizing text")) {
+          emit(
+            Math.round(62 + p * 36),
+            isHi ? `${passLabel}टेक्स्ट पढ़ा जा रहा है ${Math.round(p * 100)}%` : `${passLabel}Reading text ${Math.round(p * 100)}%`
+          );
+        }
+      };
+
+      const runWithTimeout = async (canvas, passLabel) => {
+        let timerId;
+        try {
+          const timeoutP = new Promise((_, rej) => {
+            timerId = setTimeout(() => rej(new Error(isHi ? "स्कैन टाइमआउट — इंटरनेट चेक करके दोबारा कोशिश करें" : "Scan timed out — check internet and retry")), 90000);
+          });
+          const workP = (async () => {
+            let worker;
+            try {
+              worker = await getOcrWorker(safeLang, mapLogger(passLabel));
+              return await worker.recognize(canvas);
+            } catch (firstErr) {
+              await resetOcrWorker();
+              worker = await getOcrWorker(safeLang, mapLogger(passLabel));
+              return await worker.recognize(canvas);
+            }
+          })();
+          return await Promise.race([workP, timeoutP]);
+        } finally {
+          clearTimeout(timerId);
+        }
+      };
+
+      const countReadable = (txt) => (String(txt || "").match(/[A-Za-z0-9\u0900-\u097F]/g) || []).length;
+      const res1 = await runWithTimeout(prep.canvas, "");
+      let bestText = String(res1?.data?.text || "").trim();
+      let bestConf = Math.round(Number(res1?.data?.confidence || 0));
+      let usedMode = safeMode;
+
+      // Auto second pass with adaptive B&W when lighting/shadows caused weak OCR
+      if (safeMode === "auto" && countReadable(bestText) < 10) {
+        emit(65, isHi ? "हाई-कंट्रास्ट फ़िल्टर से दोबारा स्कैन..." : "Retrying with High-Contrast B&W...");
+        const prep2 = await preprocessImageForOcr(source, { rotation, mode: "bw", maxDim: 1800 });
+        const res2 = await runWithTimeout(prep2.canvas, isHi ? "B&W: " : "B&W: ");
+        const txt2 = String(res2?.data?.text || "").trim();
+        const conf2 = Math.round(Number(res2?.data?.confidence || 0));
+        if (countReadable(txt2) > countReadable(bestText) || (countReadable(txt2) >= 10 && conf2 > bestConf)) {
+          bestText = txt2;
+          bestConf = conf2;
+          usedMode = "bw";
+        }
+      }
+
+      emit(100, isHi ? "स्कैन पूरा हुआ" : "Scan complete");
+      return {
+        text: bestText,
+        confidence: bestConf,
+        previewUrl: prep.previewUrl,
+        usedMode,
+        inverted: prep.inverted,
+        width: prep.width,
+        height: prep.height
+      };
+    };
+
     const parseOcrBill = (text) => {
-      const rawLines = String(text || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length >= 2);
+      const norm = normalizeOcrDigits(text);
+      const rawLines = norm.split(/\r?\n/).map((l) => l.replace(/[|¦]+/g, " ").replace(/\s+/g, " ").trim()).filter((l) => l.length >= 2);
       let customerName = "";
       let customerPhone = "";
       const items = [];
-      const noiseRe = /^(sub\s*total|total|grand\s*total|gst|cgst|sgst|igst|discount|paid|balance|due|thank\s*you|terms|authorised|signature|invoice|bill\s*no|date|due\s*date|bank|a\/?c|account|ifsc|upi|gstin|phone|mobile|address|payment\s*info)/i;
+      const noiseRe = /^(sub\s*total|subtotal|total|grand\s*total|net\s*total|amount\s*in\s*words|taxable|gst|cgst|sgst|igst|round\s*off|discount|paid|balance|due|thank\s*you|terms|authorised|authorized|signature|invoice|tax\s*invoice|estimate|quotation|bill\s*no|inv\s*no|date|due\s*date|bank|a\/?c|account|ifsc|upi|gstin|pan\s*no|phone|mobile|mob\.?|tel|address|payment\s*info|e\.?\s*&?\s*o\.?e|कुल|योग|जमा|बाकी|छूट|दिनांक|बिल\s*नं)/i;
+      const headerRe = /^(sr\.?|s\.?\s*no\.?|sno|no\.?|item|description|particulars|product|name|hsn|sac|size|sqft|qty|quantity|nos|pcs|rate|price|amount|amt|\s|[-–—/])+$/i;
 
-      for (const line of rawLines) {
+      for (const origLine of rawLines) {
+        const line = origLine.replace(/^\d{1,2}\s*[.):-]\s*/, "").trim();
+        if (!line) continue;
+
         if (!customerPhone) {
           const pm = line.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
           if (pm) customerPhone = pm[1];
         }
-        if (!customerName) {
-          const nm = line.match(/^(?:bill\s*to|customer|name|m\/s|party|to)\s*[:\-]\s*(.+)$/i);
-          if (nm && nm[1].trim().length >= 2) {
+        if (/^(?:bill\s*to|customer|name|m\/s|party|to|नाम|ग्राहक)\s*[:\-]\s*(.+)$/i.test(line)) {
+          const nm = line.match(/^(?:bill\s*to|customer|name|m\/s|party|to|नाम|ग्राहक)\s*[:\-]\s*(.+)$/i);
+          if (!customerName && nm && nm[1].trim().length >= 2) {
             customerName = nm[1].replace(/[\d()+-]+/g, "").trim().slice(0, 80);
-            continue;
           }
+          continue;
         }
-        if (noiseRe.test(line)) continue;
-        // Extract optional sheet size like 8x4, 8×4, 6x3, 7x4
-        const sizeMatch = line.match(/(\d+(?:\.\d+)?)\s*[xX×]\s*(\d+(?:\.\d+)?)/);
-        const strippedForNums = sizeMatch ? line.replace(sizeMatch[0], " ") : line;
-        const nums = strippedForNums.match(/\d+(?:\.\d+)?/g) || [];
-        const cleanName = strippedForNums
-          .replace(/(?:rs\.?|inr|₹|pcs?|sheets?|sqft|sq\.?ft)/gi, " ")
-          .replace(/[\d,.:₹*|#]+/g, " ")
+        if (noiseRe.test(line) || headerRe.test(line)) continue;
+        if (/gstin|ifsc|@ybl|@ok|@paytm|@upi/i.test(line)) continue;
+
+        // Extract optional sheet size like 8x4, 8×4, 7*4
+        const sizeMatch = line.match(/(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)/);
+        let working = sizeMatch ? line.replace(sizeMatch[0], " ") : line;
+
+        // Temporarily mask spec tokens (18mm, 5kg, 2 inch, 1ltr, 250gm) with PUA markers so regexes never strip them
+        const specTokens = [];
+        working = working.replace(/\b(\d+(?:\.\d+)?\s*(?:mm|cm|ft|inch|in|kg|gm|g|ltr|ml|ply|guage|gauge|mtr))\b/gi, (m) => {
+          const code = "S" + String(specTokens.length).split("").map((d) => String.fromCharCode(65 + Number(d))).join("");
+          const key = ` \uE000${code}\uE001 `;
+          specTokens.push(m.replace(/\s+/g, ""));
+          return key;
+        });
+
+        // Strip currency noise and commas inside numbers (1,250.00 -> 1250.00)
+        working = working
+          .replace(/(?:rs\.?|inr|₹|\/-)/gi, " ")
+          .replace(/(\d),(\d{2,3}\b)/g, "$1$2")
+          .replace(/(\d),(\d{3}\b)/g, "$1$2");
+
+        // Extract trailing/remaining standalone numbers
+        const nums = (working.match(/\b\d+(?:\.\d+)?\b/g) || []).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+        // Ignore 4-digit HSN codes (e.g. 4412, 4411, 3506, 4811, 4823) if present in the middle
+        const hsnCandidate = nums.find((n) => /^(4411|4412|4413|3506|4811|4823|3920|8302)$/.test(String(Math.round(n))));
+        const priceNums = hsnCandidate ? nums.filter((n) => n !== hsnCandidate) : nums;
+
+        let cleanName = working
+          .replace(/\b(?:pcs?|nos?|sheets?|sqft|sq\.?\s*ft|qty|rate|amt|amount|@)\b/gi, " ")
+          .replace(/\b\d+(?:\.\d+)?\b/g, " ")
+          .replace(/[,:;₹@()\[\]{}_\-–—=+]+/g, " ")
           .replace(/\s+/g, " ")
           .trim();
+        specTokens.forEach((tok, i) => {
+          const code = "S" + String(i).split("").map((d) => String.fromCharCode(65 + Number(d))).join("");
+          cleanName = cleanName.replace(new RegExp(`\uE000${code}\uE001`, "g"), tok);
+        });
+        cleanName = cleanName.replace(/\s+/g, " ").trim();
         if (!cleanName || cleanName.length < 2) continue;
-        if (/^(sr|no|item|product|qty|rate|amount)$/i.test(cleanName)) continue;
+        if (!/[A-Za-z\u0900-\u097F]{2,}/.test(cleanName)) continue;
+
+        let isSheet = Boolean(sizeMatch) || /ply|mdf|sheet|blockboard|bwp|bwr|flush\s*door|पला[ईय]/i.test(line);
+        const length = sizeMatch ? Number(sizeMatch[1]) : (isSheet ? 8 : 1);
+        const width = sizeMatch ? Number(sizeMatch[2]) : (isSheet ? 4 : 1);
+        const sqft = isSheet ? length * width : 1;
 
         let qty = 1;
         let rate = "";
-        if (nums.length >= 2) {
-          const n1 = Number(nums[nums.length - 2]);
-          const n2 = Number(nums[nums.length - 1]);
-          if (nums.length >= 3 && n2 > n1 * 5) {
-            // Looks like [qty, rate, amount] -> pick qty & rate!
-            qty = Number(nums[nums.length - 3]) > 0 ? Number(nums[nums.length - 3]) : 1;
-            rate = n1 > 0 ? n1 : "";
+        if (priceNums.length >= 3) {
+          const [a, b, c] = priceNums.slice(-3);
+          const close = (x, y) => y > 0 && Math.abs(x - y) / y < 0.08;
+          if (isSheet && close(sqft * a * b, c)) {
+            qty = a;
+            rate = b;
+          } else if (close(a * b, c)) {
+            // Amount matches qty * rate directly (per-piece/per-sheet rate, NOT per-sqft)
+            qty = a;
+            rate = b;
+            isSheet = false;
+          } else if (b > 0 && c > b * 4) {
+            qty = a;
+            rate = b;
           } else {
-            qty = n1 > 0 ? n1 : 1;
-            rate = n2 > 0 ? n2 : "";
+            qty = b;
+            rate = c;
           }
-        } else if (nums.length === 1) {
-          const n = Number(nums[0]);
-          if (n > 0) rate = n;
+        } else if (priceNums.length === 2) {
+          const [a, b] = priceNums;
+          if (a > b && b < 200) {
+            // e.g. "85  10" -> rate first, qty second
+            qty = b;
+            rate = a;
+          } else {
+            qty = a;
+            rate = b;
+          }
+        } else if (priceNums.length === 1) {
+          rate = priceNums[0];
         }
-        const isSheet = Boolean(sizeMatch) || /ply|mdf|sheet|blockboard|bwp|bwr|flush\s*door/i.test(line);
-        const length = sizeMatch ? Number(sizeMatch[1]) : (isSheet ? 8 : 1);
-        const width = sizeMatch ? Number(sizeMatch[2]) : (isSheet ? 4 : 1);
+
         items.push({
           id: uid(),
-          name: cleanName.slice(0, 80),
-          hsn: guessHsn(cleanName),
+          name: (isSheet ? cleanName : (sizeMatch ? `${cleanName} (${sizeMatch[1]}x${sizeMatch[2]})` : cleanName)).slice(0, 80),
+          hsn: hsnCandidate ? String(Math.round(hsnCandidate)) : guessHsn(cleanName),
           unit: isSheet ? "sheet" : "piece",
-          length: length > 0 ? length : 8,
-          width: width > 0 ? width : 4,
+          length: isSheet && length > 0 ? length : 1,
+          width: isSheet && width > 0 ? width : 1,
           qty: qty > 0 ? qty : 1,
           rate
         });
@@ -2100,41 +2447,58 @@
       );
       const [ocrBusy, setOcrBusy] = useState(false);
       const [ocrProgress, setOcrProgress] = useState(0);
+      const [ocrStatus, setOcrStatus] = useState("");
       const [ocrText, setOcrText] = useState("");
       const [ocrRows, setOcrRows] = useState([]);
+      const [ocrError, setOcrError] = useState("");
+      const [ocrMeta, setOcrMeta] = useState({ source: null, previewUrl: "", lang: "eng", rotation: 0, mode: "auto", confidence: 0, usedMode: "auto" });
       const [showOcrModal, setShowOcrModal] = useState(false);
 
-      const handleOcrFile = async (e) => {
-        const file = e.target.files?.[0];
-        e.target.value = "";
-        if (!file) return;
+      const runNewBillOcr = async (source, opts = {}) => {
+        if (!source) return;
+        const lang = opts.lang || ocrMeta.lang || "eng";
+        const rotation = opts.rotation !== undefined ? opts.rotation : ocrMeta.rotation;
+        const mode = opts.mode || ocrMeta.mode || "auto";
+        const isHi = data.lang === "hi";
         setOcrBusy(true);
-        setOcrProgress(5);
+        setOcrProgress(4);
+        setOcrStatus(isHi ? "फ़ोटो तैयार हो रही है..." : "Preparing photo...");
+        setOcrError("");
         setShowOcrModal(true);
-        setOcrText("");
-        setOcrRows([]);
+        setOcrMeta((prev) => ({ ...prev, source, lang, rotation, mode }));
         try {
-          const Tesseract = await loadTesseract();
-          const res = await Tesseract.recognize(file, "eng", {
-            logger: (m) => {
-              if (m.status === "recognizing text" && typeof m.progress === "number") {
-                setOcrProgress(Math.round(15 + m.progress * 85));
-              }
-            }
+          const result = await runBillOcr(source, {
+            lang, rotation, mode, isHi,
+            onStatus: (p, st) => { setOcrProgress(p); setOcrStatus(st); }
           });
-          const text = (res?.data?.text || "").trim();
-          setOcrText(text);
-          const parsed = parseOcrBill(text);
+          setOcrText(result.text);
+          setOcrMeta((prev) => ({
+            ...prev, source, lang, rotation, mode,
+            previewUrl: result.previewUrl || prev.previewUrl,
+            confidence: result.confidence, usedMode: result.usedMode
+          }));
+          const parsed = parseOcrBill(result.text);
           setOcrRows(parsed.items);
           if (parsed.customerName && !customName.trim()) setCustomName(parsed.customerName);
           if (parsed.customerPhone && !customPhone.trim()) setCustomPhone(parsed.customerPhone);
           setOcrProgress(100);
         } catch (err) {
-          notify(data.lang === "hi" ? "स्कैन नहीं हो पाया — मैन्युअल टाइप करें" : "Scan failed — edit manually");
-          setOcrText(err?.message || "Could not scan image.");
+          const msg = err?.message || "Could not scan image.";
+          setOcrError(msg);
+          setOcrText("");
+          notify(isHi ? "स्कैन नहीं हो पाया — कारण देखें या मैन्युअल लिखें" : "Scan failed — check reason or edit manually");
         } finally {
           setOcrBusy(false);
         }
+      };
+
+      const handleOcrFile = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        if (!file) return;
+        setOcrText("");
+        setOcrRows([]);
+        await runNewBillOcr(file, { lang: "eng", rotation: 0, mode: "auto" });
       };
 
       const parseOcrLines = (txt) => parseOcrBill(txt).items;
@@ -2143,7 +2507,7 @@
         const valid = ocrRows.filter((r) => r.name.trim());
         if (valid.length === 0) { setShowOcrModal(false); return; }
         const mapped = valid.map((r) => ({
-          id: uid(), stockId: "", name: r.name.trim(), hsn: /mdf/i.test(r.name) ? "4411" : /ply/i.test(r.name) ? "4412" : "",
+          id: uid(), stockId: "", name: r.name.trim(), hsn: r.hsn || guessHsn(r.name),
           unit: r.unit === "piece" ? "piece" : "sheet",
           length: r.unit === "piece" ? 1 : Number(r.length || 8),
           width: r.unit === "piece" ? 1 : Number(r.width || 4),
@@ -2271,23 +2635,51 @@
               </div>
             </div>
             {showOcrModal && (
-              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-                <div className="ios-glass-sheet rounded-[30px] p-5 w-full max-w-lg max-h-[85vh] overflow-y-auto space-y-3.5">
-                  <div className="flex items-center justify-between">
+              <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3">
+                <div className="ios-glass-sheet border border-amber-400/35 rounded-[28px] p-4 w-full max-w-lg max-h-[90vh] overflow-y-auto space-y-3">
+                  <div className="flex items-center justify-between gap-2">
                     <h3 className="font-bold text-sm text-amber-300">{data.lang === "hi" ? "फ़ोटो से टेक्स्ट स्कैन (एडिट करें)" : "Photo-to-Text Scan (Editable)"}</h3>
                     <button type="button" onClick={() => setShowOcrModal(false)}><Icon name="close" size={18} /></button>
                   </div>
                   {ocrBusy ? (
-                    <div className="py-6 text-center space-y-2">
-                      <div className="text-xs text-white/80">{data.lang === "hi" ? `स्कैन हो रहा है... ${ocrProgress}%` : `Scanning... ${ocrProgress}%`}</div>
-                      <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${ocrProgress}%` }} /></div>
+                    <div className="py-8 text-center space-y-2.5">
+                      <div className="text-xs font-bold text-amber-300">{ocrStatus || (data.lang === "hi" ? `स्कैन हो रहा है... ${ocrProgress}%` : `Scanning... ${ocrProgress}%`)}</div>
+                      <div className="h-2.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${ocrProgress}%` }} /></div>
+                      <div className="text-[10px] text-white/55">{data.lang === "hi" ? "पहली बार भाषा डेटा डाउनलोड होता है (लगभग 3–4 MB)।" : "First scan caches language data (~3–4 MB) for fast future scans."}</div>
                     </div>
                   ) : (
                     <>
+                      {ocrMeta.previewUrl && (
+                        <div className="rounded-2xl bg-black/45 border border-white/10 p-2 space-y-2">
+                          <img src={ocrMeta.previewUrl} alt="Bill preview" className="w-full max-h-40 object-contain rounded-xl bg-black/30" />
+                          <div className="flex flex-wrap gap-1.5 items-center justify-between">
+                            <div className="flex flex-wrap gap-1">
+                              <button type="button" onClick={() => runNewBillOcr(ocrMeta.source, { rotation: (ocrMeta.rotation + 90) % 360 })} className="ios-btn-glass px-2.5 py-1 rounded-full text-[10px] font-bold">↻ 90°</button>
+                              <button type="button" onClick={() => runNewBillOcr(ocrMeta.source, { mode: ocrMeta.mode === "bw" ? "auto" : "bw" })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${ocrMeta.mode === "bw" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>B&amp;W</button>
+                              <button type="button" onClick={() => runNewBillOcr(ocrMeta.source, { lang: ocrMeta.lang === "eng+hin" ? "eng" : "eng+hin" })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${ocrMeta.lang === "eng+hin" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>{ocrMeta.lang === "eng+hin" ? "हिंदी+Eng" : "Eng"}</button>
+                            </div>
+                            <button type="button" onClick={() => runNewBillOcr(ocrMeta.source)} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-200 inline-flex items-center gap-1"><Icon name="sync" size={10} /> {data.lang === "hi" ? "फिर स्कैन" : "Re-Scan"}</button>
+                          </div>
+                        </div>
+                      )}
+                      {ocrError && (
+                        <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-2.5 text-[11px] text-rose-200">
+                          <b>{data.lang === "hi" ? "स्कैन एरर:" : "Scan Error:"}</b> {ocrError}
+                        </div>
+                      )}
+                      {!ocrError && !ocrText.trim() && (
+                        <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 p-2.5 text-[11px] text-amber-100">
+                          {data.lang === "hi"
+                            ? "फ़ोटो से साफ़ टेक्स्ट नहीं मिला। अगर फ़ोटो तिरछी, धुंधली, कम रोशनी या हाथ से लिखी है तो ऊपर ↻ 90°, B&W, या हिंदी+Eng दबाकर फिर स्कैन करें — वरना फ़ोटो देखकर नीचे लिख लें।"
+                            : "No readable text found. If the photo is sideways, dark, blurry, or handwritten, try ↻ 90°, B&W, or हिंदी+Eng above — or enter items manually while viewing the photo."}
+                        </div>
+                      )}
                       <div>
-                        <label className="text-[11px] text-white/60 block mb-1">{data.lang === "hi" ? "स्कैन किया गया टेक्स्ट (मैन्युअली बदल सकते हैं)" : "Raw Scanned Text (editable)"}</label>
-                        <textarea value={ocrText} onChange={(e) => setOcrText(e.target.value)} rows={3} className="w-full ios-input rounded-2xl p-2.5 text-xs" />
-                        <button type="button" onClick={() => setOcrRows(parseOcrLines(ocrText))} className="mt-1.5 ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-sky-300">{data.lang === "hi" ? "टेक्स्ट से आइटम बनाएं" : "Re-Parse Lines"}</button>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] text-white/60">{data.lang === "hi" ? "स्कैन किया गया टेक्स्ट (बदल सकते हैं)" : "Raw Scanned Text (editable)"} {ocrMeta.confidence > 0 && <span className="text-emerald-300">• {ocrMeta.confidence}%</span>}</label>
+                          <button type="button" onClick={() => setOcrRows(parseOcrLines(ocrText))} className="ios-btn-glass px-2.5 py-0.5 rounded-full text-[10px] font-bold text-sky-300">{data.lang === "hi" ? "टेक्स्ट से आइटम बनाएं" : "Re-Parse Lines"}</button>
+                        </div>
+                        <textarea value={ocrText} onChange={(e) => setOcrText(e.target.value)} rows={3} className="w-full ios-input rounded-2xl p-2.5 text-xs font-mono" />
                       </div>
                       <div className="space-y-2">
                         {ocrRows.map((r) => (
@@ -2300,7 +2692,7 @@
                         ))}
                       </div>
                       <div className="flex gap-2 pt-1">
-                        <button type="button" onClick={() => setOcrRows((prev) => [...prev, { id: uid(), name: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }])} className="ios-btn-glass px-3 py-2 rounded-2xl text-xs font-bold">+ Row</button>
+                        <button type="button" onClick={() => setOcrRows((prev) => [...prev, { id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }])} className="ios-btn-glass px-3 py-2 rounded-2xl text-xs font-bold">+ Row</button>
                         <button type="button" onClick={applyOcrRows} className="flex-1 ios-btn-gold py-2 rounded-2xl text-xs font-extrabold">{data.lang === "hi" ? "बिल में जोड़ें" : "Add to Bill"}</button>
                       </div>
                     </>
@@ -2914,40 +3306,64 @@
         return { sqft: 0, amount: qty * rate, cost: 0 };
       };
 
-      const scanIntoDigitalBill = async (sourceBlobOrDataUrl) => {
-        setBillModal({
-          busy: true, progress: 5, rawText: "",
-          customerName: "", customerPhone: "",
-          gstPercent: Number(data?.settings?.defaultGst ?? 18),
-          discount: 0, paidAmount: "",
-          items: []
-        });
+      const scanIntoDigitalBill = async (sourceBlobOrDataUrl, opts = {}) => {
+        const lang = opts.lang || "eng";
+        const rotation = opts.rotation || 0;
+        const mode = opts.mode || "auto";
+        setBillModal((prev) => ({
+          busy: true,
+          progress: 4,
+          status: isHi ? "फ़ोटो साफ़ की जा रही है..." : "Preparing photo...",
+          errorMsg: "",
+          source: sourceBlobOrDataUrl,
+          previewUrl: opts.keepPrev && prev?.previewUrl ? prev.previewUrl : "",
+          lang,
+          rotation,
+          mode,
+          confidence: 0,
+          usedMode: mode,
+          rawText: opts.keepPrev && prev?.rawText ? prev.rawText : "",
+          customerName: opts.keepPrev && prev?.customerName ? prev.customerName : "",
+          customerPhone: opts.keepPrev && prev?.customerPhone ? prev.customerPhone : "",
+          gstPercent: opts.keepPrev && prev ? prev.gstPercent : Number(data?.settings?.defaultGst ?? 18),
+          discount: opts.keepPrev && prev ? prev.discount : 0,
+          paidAmount: opts.keepPrev && prev ? prev.paidAmount : "",
+          items: opts.keepPrev && prev?.items?.length ? prev.items : []
+        }));
         try {
-          const Tesseract = await loadTesseract();
-          const res = await Tesseract.recognize(sourceBlobOrDataUrl, "eng", {
-            logger: (m) => {
-              if (m.status === "recognizing text" && typeof m.progress === "number") {
-                setBillModal((prev) => prev ? { ...prev, progress: Math.round(15 + m.progress * 85) } : prev);
-              }
-            }
+          const result = await runBillOcr(sourceBlobOrDataUrl, {
+            lang, rotation, mode, isHi,
+            onStatus: (p, st) => setBillModal((prev) => prev ? { ...prev, progress: p, status: st } : prev)
           });
-          const text = (res?.data?.text || "").trim();
-          const parsed = parseOcrBill(text);
+          const parsed = parseOcrBill(result.text);
           const rows = parsed.items.length > 0
             ? parsed.items
             : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }];
           setBillModal((prev) => prev ? {
-            ...prev, busy: false, progress: 100, rawText: text,
-            customerName: parsed.customerName || "",
-            customerPhone: parsed.customerPhone || "",
+            ...prev,
+            busy: false,
+            progress: 100,
+            status: isHi ? "स्कैन पूरा हुआ" : "Scan complete",
+            errorMsg: "",
+            previewUrl: result.previewUrl || prev.previewUrl,
+            confidence: result.confidence,
+            usedMode: result.usedMode,
+            rawText: result.text,
+            customerName: parsed.customerName || prev.customerName || "",
+            customerPhone: parsed.customerPhone || prev.customerPhone || "",
             items: rows
           } : prev);
         } catch (err) {
+          const msg = err?.message || "Scan failed.";
           setBillModal((prev) => prev ? {
-            ...prev, busy: false, progress: 0, rawText: err?.message || "Scan failed.",
-            items: [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
+            ...prev,
+            busy: false,
+            progress: 0,
+            status: "",
+            errorMsg: msg,
+            items: prev.items.length ? prev.items : [{ id: uid(), name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "" }]
           } : prev);
-          notify(isHi ? "स्कैन नहीं हो पाया — मैन्युअल लिखें" : "Scan failed — edit manually");
+          notify(isHi ? "स्कैन नहीं हो पाया — कारण देखें या मैन्युअल लिखें" : "Scan failed — see error or edit manually");
         }
       };
 
@@ -3393,16 +3809,51 @@
                   </div>
 
                   {billModal.busy ? (
-                    <div className="py-12 px-4 text-center space-y-3">
-                      <div className="text-sm font-bold text-amber-300">{isHi ? `फ़ोटो से बिल पढ़ा जा रहा है... ${billModal.progress}%` : `Scanning bill photo... ${billModal.progress}%`}</div>
+                    <div className="py-10 px-4 text-center space-y-3">
+                      <div className="text-sm font-bold text-amber-300">{billModal.status || (isHi ? `फ़ोटो से बिल पढ़ा जा रहा है... ${billModal.progress}%` : `Scanning bill photo... ${billModal.progress}%`)}</div>
                       <div className="max-w-sm mx-auto h-2.5 rounded-full bg-white/10 overflow-hidden">
                         <div className="h-full bg-amber-400 transition-all" style={{ width: `${billModal.progress}%` }} />
                       </div>
-                      <div className="text-[11px] text-white/55">{isHi ? "कृपया कुछ सेकंड रुकें (Tesseract OCR)" : "Please wait a few seconds (Tesseract OCR)"}</div>
+                      <div className="text-[11px] text-white/55">{isHi ? "पहली बार भाषा डेटा डाउनलोड होता है (~3–4 MB)। इसके बाद स्कैन तुरंत होगा।" : "First scan caches language data (~3–4 MB) for fast future scans."}</div>
                     </div>
                   ) : (
                     <>
                       <div className="flex-1 overflow-y-auto space-y-3 pr-0.5">
+                        {billModal.previewUrl && (
+                          <div className="rounded-2xl bg-black/45 border border-white/10 p-2.5 space-y-2">
+                            <img src={billModal.previewUrl} alt="Bill photo" className="w-full max-h-44 object-contain rounded-xl bg-black/30" />
+                            <div className="flex flex-wrap gap-1.5 items-center justify-between">
+                              <div className="flex flex-wrap gap-1">
+                                <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, mode: billModal.mode, rotation: (billModal.rotation + 90) % 360, keepPrev: true })} className="ios-btn-glass px-2.5 py-1 rounded-full text-[10px] font-bold">↻ 90°</button>
+                                <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: "auto", keepPrev: true })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${billModal.mode === "auto" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>Auto</button>
+                                <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: "bw", keepPrev: true })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${billModal.mode === "bw" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>B&amp;W</button>
+                                <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: "original", keepPrev: true })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${billModal.mode === "original" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>{isHi ? "मूल" : "Orig"}</button>
+                                <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang === "eng+hin" ? "eng" : "eng+hin", rotation: billModal.rotation, mode: billModal.mode, keepPrev: true })} className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${billModal.lang === "eng+hin" ? "ios26-pill-active" : "ios-btn-glass text-white/80"}`}>{billModal.lang === "eng+hin" ? "हिंदी+Eng" : "Eng"}</button>
+                              </div>
+                              <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: billModal.mode, keepPrev: true })} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-200 inline-flex items-center gap-1">
+                                <Icon name="sync" size={10} /> {isHi ? "फिर स्कैन" : "Re-Scan"}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {billModal.errorMsg && (
+                          <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 p-2.5 text-[11px] text-rose-200 flex items-center justify-between gap-2">
+                            <span><b>{isHi ? "स्कैन एरर:" : "Scan Error:"}</b> {billModal.errorMsg}</span>
+                            {billModal.source && (
+                              <button type="button" onClick={() => scanIntoDigitalBill(billModal.source, { lang: billModal.lang, rotation: billModal.rotation, mode: billModal.mode, keepPrev: true })} className="shrink-0 ios-btn-glass px-2.5 py-1 rounded-full text-[10px] font-bold text-white">{isHi ? "दोबारा" : "Retry"}</button>
+                            )}
+                          </div>
+                        )}
+
+                        {!billModal.errorMsg && !String(billModal.rawText || "").trim() && (
+                          <div className="rounded-xl bg-amber-500/15 border border-amber-400/35 p-2.5 text-[11px] text-amber-100">
+                            {isHi
+                              ? "इस फ़ोटो से साफ़ टेक्स्ट नहीं निकल पाया। अगर फ़ोटो तिरछी, कम रोशनी, धुंधली या हाथ से लिखी (कच्ची पर्ची) है, तो ऊपर ↻ 90°, B&W, या हिंदी+Eng दबाकर फिर स्कैन करें — वरना ऊपर फ़ोटो देखकर नीचे आइटम आसानी से भर लें।"
+                              : "No readable text found in this photo. If the photo is sideways, dark, blurry, or handwritten, try ↻ 90°, B&W, or हिंदी+Eng above and tap Re-Scan — or read the photo above and fill the items below."}
+                          </div>
+                        )}
+
                         <div className="grid sm:grid-cols-2 gap-2.5">
                           <div>
                             <label className="block text-[10px] text-white/60 mb-1">{isHi ? "ग्राहक का नाम" : "Customer Name"}</label>
@@ -3416,7 +3867,10 @@
 
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2">
-                            <label className="text-[10px] text-white/60">{isHi ? "स्कैन किया गया टेक्स्ट (जरूरत हो तो सुधारें)" : "Scanned Raw Text (edit if needed)"}</label>
+                            <label className="text-[10px] text-white/60">
+                              {isHi ? "स्कैन किया गया टेक्स्ट (सुधार सकते हैं)" : "Scanned Raw Text (edit if needed)"}
+                              {billModal.confidence > 0 && <span className="ml-1.5 text-emerald-300 font-bold">• {billModal.confidence}% ({billModal.usedMode})</span>}
+                            </label>
                             <button type="button" onClick={reParse} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1 rounded-full text-[10px] font-bold text-amber-200 inline-flex items-center gap-1">
                               <Icon name="sync" size={11} /> {isHi ? "दोबारा पढ़ें" : "Re-Parse Lines"}
                             </button>
