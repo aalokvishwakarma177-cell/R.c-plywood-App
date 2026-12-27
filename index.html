@@ -169,6 +169,9 @@
     import {
       getFirestore,
       doc,
+      getDoc,
+      getDocs,
+      setDoc,
       collection,
       query,
       where,
@@ -207,7 +210,7 @@
     const safeUrl = (v) => {
       const s = clampStr(v, 500).trim();
       if (!s) return "";
-      return /^https:\/\//.test(s) ? s : "";
+      return /^https:\/\/[^\s/]+(\/\S*)?$/.test(s) ? s : "";
     };
 
     function handleFirestoreError(error, operationType, path) {
@@ -378,7 +381,8 @@
       return res.user;
     }
 
-    const safeDocId = (rawId) => clampStr(rawId || "", 80);
+    const safeDocId = (rawId) => clampStr(String(rawId || "").trim(), 80).replace(/[\\/]/g, "_").replace(/^\.+$/, "id").replace(/^__(.*)__$/, "id_$1");
+    const normEmail = (raw) => String(raw || "").trim().toLowerCase();
 
     const remoteState = {
       settings: false,
@@ -396,7 +400,229 @@
       remoteState.expenses.clear();
     }
 
-    function subscribeUserData(uid, handlers) {
+    const shopDocRef = (shopId) => doc(db, "shops", shopId);
+    const shopSettingsRef = (shopId) => doc(db, "shops", shopId, "settings", "main");
+    const shopColRef = (shopId, colName) => collection(db, "shops", shopId, colName);
+    const shopItemRef = (shopId, colName, id) => doc(db, "shops", shopId, colName, id);
+
+    async function migrateLegacyToShop(uid) {
+      try {
+        const existingSettings = await getDoc(shopSettingsRef(uid));
+        if (existingSettings.exists()) return 0;
+
+        const ops = [];
+        const oldSetSnap = await getDoc(doc(db, "shop_settings", uid));
+        if (oldSetSnap.exists()) {
+          const raw = oldSetSnap.data();
+          const { ownerId, updatedAt, lang, ...restSettings } = raw;
+          ops.push({ type: "set", ref: shopSettingsRef(uid), data: sanitizeSettings(uid, { lang, settings: restSettings }) });
+        }
+
+        const copyCol = async (colName, sanitizeFn) => {
+          const q = query(collection(db, colName), where("ownerId", "==", uid));
+          const snap = await getDocs(q);
+          for (const d of snap.docs) {
+            const id = safeDocId(d.data().id || d.id);
+            if (!id) continue;
+            ops.push({ type: "set", ref: shopItemRef(uid, colName, id), data: sanitizeFn(uid, { ...d.data(), id }) });
+          }
+        };
+
+        await copyCol("bills", sanitizeBill);
+        await copyCol("customers", sanitizeCustomer);
+        await copyCol("stock", sanitizeStock);
+        await copyCol("expenses", sanitizeExpense);
+
+        if (ops.length === 0) return 0;
+        await commitOps(ops);
+        return ops.length;
+      } catch (err) {
+        console.warn("Legacy migration skipped:", err?.message || err);
+        return 0;
+      }
+    }
+
+    async function ensureUserShopAndResolve(user, defaultShopName) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      if (!uid || !email) throw new Error("Google account email is required.");
+
+      const userShopRef = doc(db, "user_shops", uid);
+      let userShopData = null;
+      try {
+        const usSnap = await getDoc(userShopRef);
+        if (usSnap.exists()) userShopData = usSnap.data();
+      } catch (err) {
+        throw handleFirestoreError(err, "get", `user_shops/${uid}`);
+      }
+
+      let ownShop = null;
+      try {
+        const osSnap = await getDoc(shopDocRef(uid));
+        if (osSnap.exists()) ownShop = { id: osSnap.id, ...osSnap.data() };
+      } catch (err) {
+        throw handleFirestoreError(err, "get", `shops/${uid}`);
+      }
+
+      let invitedShops = [];
+      try {
+        const invQ = query(collection(db, "shops"), where("partnerEmail", "==", email));
+        const invSnap = await getDocs(invQ);
+        invitedShops = invSnap.docs
+          .filter((d) => d.id !== uid)
+          .map((d) => ({ id: d.id, ...d.data() }));
+      } catch (err) {
+        console.warn("Invite lookup warning:", err?.message || err);
+      }
+
+      let activeShopId = userShopData?.activeShopId || "";
+      const validInviteIds = new Set(invitedShops.map((s) => s.id));
+      if (activeShopId && activeShopId !== uid && !validInviteIds.has(activeShopId)) {
+        activeShopId = "";
+      }
+      if (!activeShopId) {
+        if (!ownShop && invitedShops.length > 0) {
+          activeShopId = invitedShops[0].id;
+        } else {
+          activeShopId = uid;
+        }
+      }
+
+      if (!ownShop && activeShopId === uid) {
+        const shopPayload = {
+          ownerId: uid,
+          shopName: clampStr(defaultShopName || "R.C. Plywood", 120) || "R.C. Plywood",
+          ownerEmail: email,
+          partnerEmail: "",
+          updatedAt: serverTimestamp()
+        };
+        try {
+          await setDoc(shopDocRef(uid), shopPayload);
+          ownShop = { id: uid, ownerId: uid, shopName: shopPayload.shopName, ownerEmail: email, partnerEmail: "" };
+        } catch (err) {
+          throw handleFirestoreError(err, "create", `shops/${uid}`);
+        }
+      }
+
+      if (!userShopData || userShopData.activeShopId !== activeShopId) {
+        try {
+          await setDoc(userShopRef, {
+            ownerId: uid,
+            email,
+            activeShopId,
+            updatedAt: serverTimestamp()
+          });
+        } catch (err) {
+          throw handleFirestoreError(err, "write", `user_shops/${uid}`);
+        }
+      }
+
+      if (activeShopId === uid) {
+        await migrateLegacyToShop(uid);
+      }
+
+      const activeShop = activeShopId === uid
+        ? ownShop
+        : invitedShops.find((s) => s.id === activeShopId) || null;
+
+      return { activeShopId, ownShop, invitedShops, activeShop };
+    }
+
+    function subscribeShopMeta(user, onMeta, onError) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      let ownShop = null;
+      let invitedShops = [];
+      const emit = () => onMeta({ ownShop, invitedShops });
+
+      const unsubs = [];
+      unsubs.push(
+        onSnapshot(
+          shopDocRef(uid),
+          (snap) => {
+            ownShop = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+            emit();
+          },
+          (err) => onError && onError(handleFirestoreError(err, "get", `shops/${uid}`))
+        )
+      );
+
+      if (email) {
+        const invQ = query(collection(db, "shops"), where("partnerEmail", "==", email));
+        unsubs.push(
+          onSnapshot(
+            invQ,
+            (snap) => {
+              invitedShops = snap.docs
+                .filter((d) => d.id !== uid)
+                .map((d) => ({ id: d.id, ...d.data() }));
+              emit();
+            },
+            (err) => onError && onError(handleFirestoreError(err, "list", "shops"))
+          )
+        );
+      }
+
+      return () => unsubs.forEach((u) => { try { u(); } catch {} });
+    }
+
+    async function setPartnerEmail(user, shopName, partnerEmailRaw) {
+      const uid = user.uid;
+      const ownerEmail = normEmail(user.email);
+      const partnerEmail = normEmail(partnerEmailRaw);
+      if (partnerEmail) {
+        if (!safeEmail(partnerEmail)) {
+          throw new Error("Please enter a valid Gmail / email address.");
+        }
+        if (partnerEmail === ownerEmail) {
+          throw new Error("2nd Google ID must be different from your own Google ID.");
+        }
+      }
+      const ref = shopDocRef(uid);
+      const snap = await getDoc(ref);
+      const payload = {
+        ownerId: uid,
+        shopName: clampStr((snap.exists() && snap.data().shopName) || shopName || "R.C. Plywood", 120) || "R.C. Plywood",
+        ownerEmail: (snap.exists() && snap.data().ownerEmail) || ownerEmail,
+        partnerEmail,
+        updatedAt: serverTimestamp()
+      };
+      try {
+        await setDoc(ref, payload);
+        return { id: uid, ownerId: uid, shopName: payload.shopName, ownerEmail: payload.ownerEmail, partnerEmail };
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `shops/${uid}`);
+      }
+    }
+
+    async function switchActiveShop(user, targetShopId, defaultShopName) {
+      const uid = user.uid;
+      const email = normEmail(user.email);
+      if (targetShopId === uid) {
+        const osSnap = await getDoc(shopDocRef(uid));
+        if (!osSnap.exists()) {
+          await setDoc(shopDocRef(uid), {
+            ownerId: uid,
+            shopName: clampStr(defaultShopName || "R.C. Plywood", 120) || "R.C. Plywood",
+            ownerEmail: email,
+            partnerEmail: "",
+            updatedAt: serverTimestamp()
+          });
+        }
+      }
+      try {
+        await setDoc(doc(db, "user_shops", uid), {
+          ownerId: uid,
+          email,
+          activeShopId: targetShopId,
+          updatedAt: serverTimestamp()
+        });
+      } catch (err) {
+        throw handleFirestoreError(err, "write", `user_shops/${uid}`);
+      }
+    }
+
+    function subscribeShopData(shopId, handlers) {
       resetRemoteState();
       const unsubs = [];
       const errCb = (op, path) => (err) => {
@@ -406,7 +632,7 @@
 
       unsubs.push(
         onSnapshot(
-          doc(db, "shop_settings", uid),
+          shopSettingsRef(shopId),
           (snap) => {
             remoteState.settings = snap.exists();
             if (snap.exists()) {
@@ -417,15 +643,14 @@
               handlers.onSettings && handlers.onSettings({ exists: false });
             }
           },
-          errCb("get", `shop_settings/${uid}`)
+          errCb("get", `shops/${shopId}/settings/main`)
         )
       );
 
       const bindList = (colName, cb) => {
-        const q = query(collection(db, colName), where("ownerId", "==", uid));
         unsubs.push(
           onSnapshot(
-            q,
+            shopColRef(shopId, colName),
             (snap) => {
               const nextIds = new Set();
               const rows = snap.docs.map((d) => {
@@ -437,7 +662,7 @@
               remoteState[colName] = nextIds;
               cb(rows);
             },
-            errCb("list", colName)
+            errCb("list", `shops/${shopId}/${colName}`)
           )
         );
       };
@@ -455,13 +680,13 @@
       };
     }
 
-    async function syncDiff(uid, prevData, nextData) {
-      if (!uid || !nextData) return 0;
+    async function syncDiff(shopId, prevData, nextData) {
+      if (!shopId || !nextData) return 0;
       const ops = [];
       const prevSettingsSig = stableJson({ lang: prevData?.lang, settings: prevData?.settings });
       const nextSettingsSig = stableJson({ lang: nextData?.lang, settings: nextData?.settings });
       if (prevSettingsSig !== nextSettingsSig) {
-        ops.push({ type: "set", ref: doc(db, "shop_settings", uid), data: sanitizeSettings(uid, nextData) });
+        ops.push({ type: "set", ref: shopSettingsRef(shopId), data: sanitizeSettings(shopId, nextData) });
       }
 
       const diffCol = (colName, prevArr, nextArr, sanitizeFn) => {
@@ -471,12 +696,12 @@
           if (!id) continue;
           const old = pMap.get(id);
           if (!old || stableJson(old) !== stableJson(item)) {
-            ops.push({ type: "set", ref: doc(db, colName, id), data: sanitizeFn(uid, { ...item, id }) });
+            ops.push({ type: "set", ref: shopItemRef(shopId, colName, id), data: sanitizeFn(shopId, { ...item, id }) });
           }
         }
         for (const id of pMap.keys()) {
           if (id && !nMap.has(id) && remoteState[colName].has(id)) {
-            ops.push({ type: "delete", ref: doc(db, colName, id) });
+            ops.push({ type: "delete", ref: shopItemRef(shopId, colName, id) });
           }
         }
       };
@@ -491,55 +716,55 @@
         await commitOps(ops);
         return ops.length;
       } catch (err) {
-        throw handleFirestoreError(err, "write", "rc-plywood-db");
+        throw handleFirestoreError(err, "write", `shops/${shopId}`);
       }
     }
 
-    async function uploadAllLocal(uid, localData) {
-      if (!uid || !localData) return 0;
+    async function uploadAllLocal(shopId, localData) {
+      if (!shopId || !localData) return 0;
       const ops = [
-        { type: "set", ref: doc(db, "shop_settings", uid), data: sanitizeSettings(uid, localData) }
+        { type: "set", ref: shopSettingsRef(shopId), data: sanitizeSettings(shopId, localData) }
       ];
       for (const b of (localData.bills || []).filter((x) => x && x.id)) {
         const id = safeDocId(b.id);
-        if (id) ops.push({ type: "set", ref: doc(db, "bills", id), data: sanitizeBill(uid, { ...b, id }) });
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "bills", id), data: sanitizeBill(shopId, { ...b, id }) });
       }
       for (const c of (localData.customers || []).filter((x) => x && x.id)) {
         const id = safeDocId(c.id);
-        if (id) ops.push({ type: "set", ref: doc(db, "customers", id), data: sanitizeCustomer(uid, { ...c, id }) });
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "customers", id), data: sanitizeCustomer(shopId, { ...c, id }) });
       }
       for (const st of (localData.stock || []).filter((x) => x && x.id)) {
         const id = safeDocId(st.id);
-        if (id) ops.push({ type: "set", ref: doc(db, "stock", id), data: sanitizeStock(uid, { ...st, id }) });
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "stock", id), data: sanitizeStock(shopId, { ...st, id }) });
       }
       for (const ex of (localData.expenses || []).filter((x) => x && x.id)) {
         const id = safeDocId(ex.id);
-        if (id) ops.push({ type: "set", ref: doc(db, "expenses", id), data: sanitizeExpense(uid, { ...ex, id }) });
+        if (id) ops.push({ type: "set", ref: shopItemRef(shopId, "expenses", id), data: sanitizeExpense(shopId, { ...ex, id }) });
       }
       try {
         await commitOps(ops);
         return ops.length;
       } catch (err) {
-        throw handleFirestoreError(err, "write", "rc-plywood-db");
+        throw handleFirestoreError(err, "write", `shops/${shopId}`);
       }
     }
 
-    async function clearAllCloud(uid) {
-      if (!uid) return;
+    async function clearAllCloud(shopId) {
+      if (!shopId) return;
       const ops = [];
       if (remoteState.settings) {
-        ops.push({ type: "delete", ref: doc(db, "shop_settings", uid) });
+        ops.push({ type: "delete", ref: shopSettingsRef(shopId) });
       }
       for (const colName of ["bills", "customers", "stock", "expenses"]) {
         for (const id of remoteState[colName]) {
-          ops.push({ type: "delete", ref: doc(db, colName, id) });
+          ops.push({ type: "delete", ref: shopItemRef(shopId, colName, id) });
         }
       }
       if (ops.length === 0) return;
       try {
         await commitOps(ops);
       } catch (err) {
-        throw handleFirestoreError(err, "delete", "rc-plywood-db");
+        throw handleFirestoreError(err, "delete", `shops/${shopId}`);
       }
     }
 
@@ -550,7 +775,11 @@
       onAuthChange: (cb) => onAuthStateChanged(auth, cb),
       signInWithGoogle,
       signOutCloud: () => signOut(auth),
-      subscribeUserData,
+      ensureUserShopAndResolve,
+      subscribeShopMeta,
+      setPartnerEmail,
+      switchActiveShop,
+      subscribeShopData,
       syncDiff,
       uploadAllLocal,
       clearAllCloud,
@@ -620,6 +849,19 @@
         cloudConnect: "Sign in with Google", cloudSignOut: "Sign Out", cloudConnected: "Cloud Synced", cloudSyncing: "Syncing...", cloudOffline: "Local Only", cloudError: "Cloud Error",
         cloudUploadLocal: "Upload Local Data to Cloud", cloudEmptyBanner: "Your Google Cloud storage is empty, but you have local data on this device. Upload it to back up everything safely.",
         cloudBrowserFallback: "Open in Browser to Sign In",
+        jointTitle: "Joint Account (2 Google IDs)",
+        jointBadgeLinked: "2 IDs Linked ✓",
+        jointBadgeSingle: "1 ID (Single)",
+        jointOwnerLabel: "ID 1 (Primary Owner)",
+        jointPartnerLabel: "ID 2 (Linked Google ID)",
+        jointPartnerPlaceholder: "Enter 2nd Gmail (e.g. papa@gmail.com)",
+        jointLinkBtn: "Link 2nd ID",
+        jointUnlinkBtn: "Unlink",
+        jointOwnerHint: "Once linked, when the 2nd Gmail signs in with Google on another phone, both phones automatically share and sync the exact same bills, khata, stock & expenses in real time.",
+        jointPartnerActive: "Linked to Joint Shop",
+        jointSwitchOwn: "Switch to My Own Shop",
+        jointJoinInvite: "Join Joint Shop",
+        jointInviteTitle: "Joint Shop Invite Available",
         syncTitle: "Papa App Cloud Sync", syncCode: "Link / Sync Code", workerUrl: "Cloudflare Worker URL",
         pushData: "Push to Papa", pullData: "Pull from Papa",
         backupRestore: "Backup & Restore", exportJson: "Export JSON", importJson: "Import JSON", clearAll: "Reset All Data",
@@ -651,6 +893,19 @@
         cloudConnect: "Google से साइन इन करें", cloudSignOut: "साइन आउट", cloudConnected: "क्लाउड से जुड़ा ✓", cloudSyncing: "सिंक हो रहा है...", cloudOffline: "सिर्फ़ लोकल", cloudError: "क्लाउड त्रुटि",
         cloudUploadLocal: "लोकल डेटा क्लाउड पर भेजें", cloudEmptyBanner: "आपके Google Cloud में अभी कोई डेटा नहीं है, लेकिन इस डिवाइस के लोकल स्टोरेज में डेटा मौजूद है। सुरक्षित बैकअप के लिए अभी अपलोड करें।",
         cloudBrowserFallback: "ब्राउज़र में खोलकर साइन इन करें",
+        jointTitle: "जॉइंट अकाउंट (2 Google ID लिंक)",
+        jointBadgeLinked: "2 ID जुड़ी हैं ✓",
+        jointBadgeSingle: "1 ID (सिंगल)",
+        jointOwnerLabel: "ID 1 (मुख्य ओनर / Primary)",
+        jointPartnerLabel: "ID 2 (जॉइंट जुड़ी हुई Google ID)",
+        jointPartnerPlaceholder: "दूसरा Gmail डालें (जैसे papa@gmail.com)",
+        jointLinkBtn: "दूसरी ID जोड़ें",
+        jointUnlinkBtn: "हटाएं",
+        jointOwnerHint: "लिंक होने के बाद जब दूसरा Gmail दूसरे फ़ोन पर Google से साइन इन करेगा, तो दोनों फ़ोन पर बिल्स, खाता, स्टॉक और खर्च अपने आप रीयल-टाइम सिंक होंगे।",
+        jointPartnerActive: "जॉइंट दुकान से जुड़ा हुआ",
+        jointSwitchOwn: "अपनी अलग दुकान पर जाएं",
+        jointJoinInvite: "जॉइंट दुकान से जुड़ें",
+        jointInviteTitle: "जॉइंट दुकान का न्योता मौजूद है",
         syncTitle: "आपका और पापा का ऐप सिंक", syncCode: "लिंक / सिंक कोड", workerUrl: "Cloudflare Worker URL",
         pushData: "डेटा भेजें (Push)", pullData: "डेटा लाएं (Pull)",
         backupRestore: "बैकअप और रीस्टोर", exportJson: "बैकअप डाउनलोड", importJson: "बैकअप रीस्टोर", clearAll: "सारा डेटा रीसेट करें",
@@ -804,6 +1059,12 @@
       const cloudUserRef = useRef(null);
       useEffect(() => { cloudUserRef.current = cloudUser; }, [cloudUser]);
 
+      const [activeShopId, setActiveShopId] = useState("");
+      const activeShopIdRef = useRef("");
+      useEffect(() => { activeShopIdRef.current = activeShopId; }, [activeShopId]);
+      const [ownShop, setOwnShop] = useState(null);
+      const [invitedShops, setInvitedShops] = useState([]);
+
       const [cloudStatus, setCloudStatus] = useState("offline");
       const [cloudError, setCloudError] = useState("");
       const [showBrowserSignIn, setShowBrowserSignIn] = useState(() => {
@@ -834,101 +1095,146 @@
         (d?.bills?.length || 0) > 0 || (d?.customers?.length || 0) > 0 ||
         (d?.stock?.length || 0) > 0 || (d?.expenses?.length || 0) > 0;
 
+      // 1) Auth listener: resolve activeShopId & subscribe to shop meta (live invites/link state)
       useEffect(() => {
         if (!cloudReady || !window.__RC_CLOUD__) return;
-        let unsubSnap = null;
+        let unsubMeta = null;
+        let cancelled = false;
         const unsubAuth = window.__RC_CLOUD__.onAuthChange((user) => {
-          if (unsubSnap) { unsubSnap(); unsubSnap = null; }
+          if (unsubMeta) { unsubMeta(); unsubMeta = null; }
           setCloudUser(user || null);
           setCloudError("");
           setCloudEmptyWithLocal(false);
           if (!user) {
+            setActiveShopId("");
+            setOwnShop(null);
+            setInvitedShops([]);
             setCloudStatus("offline");
             return;
           }
           setCloudStatus("syncing");
-          const tracker = {
-            settings: false, bills: false, customers: false, stock: false, expenses: false,
-            anyRemote: false
-          };
-          const checkEmpty = () => {
-            if (tracker.settings && tracker.bills && tracker.customers && tracker.stock && tracker.expenses) {
-              if (!tracker.anyRemote && hasLocalItems(dataRef.current)) {
-                setCloudEmptyWithLocal(true);
-              } else {
-                setCloudEmptyWithLocal(false);
-              }
-              setCloudStatus("synced");
-            }
-          };
-          const sortByDateDesc = (rows) => [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.billNo || b.id || "").localeCompare(String(a.billNo || a.id || "")));
-          unsubSnap = window.__RC_CLOUD__.subscribeUserData(user.uid, {
-            onSettings: (res) => {
-              tracker.settings = true;
-              if (res.exists) {
-                tracker.anyRemote = true;
-                setCloudEmptyWithLocal(false);
-                setDataState((d) => ({
-                  ...d,
-                  lang: res.lang || d.lang,
-                  settings: { ...DEFAULT_STATE.settings, ...(res.settings || {}) }
-                }));
-              }
-              checkEmpty();
-            },
-            onBills: (rows) => {
-              tracker.bills = true;
-              if (rows.length > 0 || tracker.anyRemote) {
-                if (rows.length > 0) tracker.anyRemote = true;
-                setDataState((d) => ({ ...d, bills: sortByDateDesc(rows) }));
-              }
-              checkEmpty();
-            },
-            onCustomers: (rows) => {
-              tracker.customers = true;
-              if (rows.length > 0 || tracker.anyRemote) {
-                if (rows.length > 0) tracker.anyRemote = true;
-                setDataState((d) => ({ ...d, customers: rows }));
-              }
-              checkEmpty();
-            },
-            onStock: (rows) => {
-              tracker.stock = true;
-              if (rows.length > 0 || tracker.anyRemote) {
-                if (rows.length > 0) tracker.anyRemote = true;
-                setDataState((d) => ({ ...d, stock: rows }));
-              }
-              checkEmpty();
-            },
-            onExpenses: (rows) => {
-              tracker.expenses = true;
-              if (rows.length > 0 || tracker.anyRemote) {
-                if (rows.length > 0) tracker.anyRemote = true;
-                setDataState((d) => ({ ...d, expenses: sortByDateDesc(rows) }));
-              }
-              checkEmpty();
-            },
-            onError: (err) => {
+          window.__RC_CLOUD__.ensureUserShopAndResolve(user, dataRef.current?.settings?.shopName)
+            .then((resolved) => {
+              if (cancelled || cloudUserRef.current?.uid !== user.uid) return;
+              setOwnShop(resolved.ownShop || null);
+              setInvitedShops(resolved.invitedShops || []);
+              setActiveShopId(resolved.activeShopId);
+              unsubMeta = window.__RC_CLOUD__.subscribeShopMeta(
+                user,
+                ({ ownShop: nextOwn, invitedShops: nextInv }) => {
+                  setOwnShop(nextOwn || null);
+                  setInvitedShops(nextInv || []);
+                  const curShop = activeShopIdRef.current;
+                  if (curShop && curShop !== user.uid && !(nextInv || []).some((s) => s.id === curShop)) {
+                    // Partner was unlinked by owner -> persist switch safely back to own shop
+                    setActiveShopId(user.uid);
+                    window.__RC_CLOUD__.switchActiveShop(user, user.uid, dataRef.current?.settings?.shopName).catch(() => {});
+                    notify(dataRef.current.lang === "hi" ? "जॉइंट लिंक हट गया — आपकी दुकान लोड हो रही है" : "Joint link removed — switched to your shop");
+                  }
+                },
+                (err) => {
+                  setCloudStatus("error");
+                  setCloudError(err?.message || String(err));
+                }
+              );
+            })
+            .catch((err) => {
               setCloudStatus("error");
               setCloudError(err?.message || String(err));
-            }
-          });
+            });
         });
         return () => {
+          cancelled = true;
           unsubAuth && unsubAuth();
-          if (unsubSnap) unsubSnap();
+          if (unsubMeta) unsubMeta();
         };
       }, [cloudReady]);
+
+      // 2) Active shop data listener
+      useEffect(() => {
+        if (!cloudReady || !window.__RC_CLOUD__ || !cloudUser || !activeShopId) return;
+        setCloudStatus("syncing");
+        const tracker = {
+          settings: false, bills: false, customers: false, stock: false, expenses: false,
+          anyRemote: false
+        };
+        const isPartnerView = activeShopId !== cloudUser.uid;
+        const checkEmpty = () => {
+          if (tracker.settings && tracker.bills && tracker.customers && tracker.stock && tracker.expenses) {
+            if (!tracker.anyRemote && !isPartnerView && hasLocalItems(dataRef.current)) {
+              setCloudEmptyWithLocal(true);
+            } else {
+              setCloudEmptyWithLocal(false);
+            }
+            setCloudStatus("synced");
+          }
+        };
+        const sortByDateDesc = (rows) => [...rows].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.billNo || b.id || "").localeCompare(String(a.billNo || a.id || "")));
+        const unsubSnap = window.__RC_CLOUD__.subscribeShopData(activeShopId, {
+          onSettings: (res) => {
+            tracker.settings = true;
+            if (res.exists) {
+              tracker.anyRemote = true;
+              setCloudEmptyWithLocal(false);
+              setDataState((d) => ({
+                ...d,
+                lang: res.lang || d.lang,
+                settings: { ...DEFAULT_STATE.settings, ...(res.settings || {}) }
+              }));
+            } else if (isPartnerView) {
+              setDataState((d) => ({ ...d, settings: { ...DEFAULT_STATE.settings } }));
+            }
+            checkEmpty();
+          },
+          onBills: (rows) => {
+            tracker.bills = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, bills: sortByDateDesc(rows) }));
+            }
+            checkEmpty();
+          },
+          onCustomers: (rows) => {
+            tracker.customers = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, customers: rows }));
+            }
+            checkEmpty();
+          },
+          onStock: (rows) => {
+            tracker.stock = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, stock: rows }));
+            }
+            checkEmpty();
+          },
+          onExpenses: (rows) => {
+            tracker.expenses = true;
+            if (rows.length > 0 || tracker.anyRemote || isPartnerView) {
+              if (rows.length > 0) tracker.anyRemote = true;
+              setDataState((d) => ({ ...d, expenses: sortByDateDesc(rows) }));
+            }
+            checkEmpty();
+          },
+          onError: (err) => {
+            setCloudStatus("error");
+            setCloudError(err?.message || String(err));
+          }
+        });
+        return () => { unsubSnap && unsubSnap(); };
+      }, [cloudReady, cloudUser, activeShopId]);
 
       const setData = (updater) => {
         const prev = dataRef.current;
         const next = typeof updater === "function" ? updater(prev) : updater;
         dataRef.current = next;
         setDataState(next);
-        const u = cloudUserRef.current;
-        if (u && window.__RC_CLOUD__) {
+        const sid = activeShopIdRef.current;
+        if (cloudUserRef.current && sid && window.__RC_CLOUD__) {
           setCloudStatus("syncing");
-          window.__RC_CLOUD__.syncDiff(u.uid, prev, next)
+          window.__RC_CLOUD__.syncDiff(sid, prev, next)
             .then(() => { setCloudStatus("synced"); setCloudError(""); setCloudEmptyWithLocal(false); })
             .catch((err) => { setCloudStatus("error"); setCloudError(err?.message || String(err)); });
         }
@@ -968,12 +1274,12 @@
       };
 
       const handleUploadLocalToCloud = async () => {
-        const u = cloudUserRef.current;
-        if (!u || !window.__RC_CLOUD__) return;
+        const sid = activeShopIdRef.current;
+        if (!cloudUserRef.current || !sid || !window.__RC_CLOUD__) return;
         setCloudStatus("syncing");
         setCloudError("");
         try {
-          const count = await window.__RC_CLOUD__.uploadAllLocal(u.uid, dataRef.current);
+          const count = await window.__RC_CLOUD__.uploadAllLocal(sid, dataRef.current);
           setCloudEmptyWithLocal(false);
           setCloudStatus("synced");
           notify(dataRef.current.lang === "hi" ? `${count} रिकॉर्ड क्लाउड पर सेव ✓` : `Uploaded ${count} items to Cloud ✓`);
@@ -984,16 +1290,74 @@
         }
       };
 
-      const handleResetAllData = async () => {
+      const handleLinkPartner = async (emailInput) => {
         const u = cloudUserRef.current;
-        const snapshot = dataRef.current;
+        if (!u || !window.__RC_CLOUD__) return;
+        setCloudError("");
+        try {
+          const updated = await window.__RC_CLOUD__.setPartnerEmail(u, dataRef.current?.settings?.shopName, emailInput);
+          setOwnShop(updated);
+          notify(dataRef.current.lang === "hi" ? "दूसरी Google ID जुड़ गई ✓" : "2nd Google ID linked ✓");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+          notify(dataRef.current.lang === "hi" ? "ID जोड़ने में समस्या" : "Could not link ID");
+        }
+      };
+
+      const handleUnlinkPartner = async () => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__) return;
+        setCloudError("");
+        try {
+          const updated = await window.__RC_CLOUD__.setPartnerEmail(u, dataRef.current?.settings?.shopName, "");
+          setOwnShop(updated);
+          notify(dataRef.current.lang === "hi" ? "दूसरी Google ID हटा दी गई" : "2nd Google ID unlinked");
+        } catch (err) {
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleSwitchShop = async (targetShopId) => {
+        const u = cloudUserRef.current;
+        if (!u || !window.__RC_CLOUD__ || !targetShopId) return;
+        setCloudStatus("syncing");
+        setCloudError("");
+        try {
+          await window.__RC_CLOUD__.switchActiveShop(u, targetShopId, dataRef.current?.settings?.shopName);
+          setActiveShopId(targetShopId);
+          notify(dataRef.current.lang === "hi" ? "दुकान बदल गई ✓" : "Switched shop ✓");
+        } catch (err) {
+          setCloudStatus("error");
+          setCloudError(err?.message || String(err));
+        }
+      };
+
+      const handleResetAllData = async () => {
+        const sid = activeShopIdRef.current;
         dataRef.current = DEFAULT_STATE;
         setDataState(DEFAULT_STATE);
-        if (u && window.__RC_CLOUD__) {
-          try { await window.__RC_CLOUD__.clearAllCloud(u.uid, snapshot); } catch {}
+        if (cloudUserRef.current && sid && window.__RC_CLOUD__) {
+          try {
+            await window.__RC_CLOUD__.clearAllCloud(sid);
+          } catch (err) {
+            setCloudStatus("error");
+            setCloudError(err?.message || String(err));
+            notify(dataRef.current.lang === "hi" ? "क्लाउड रीसेट विफल" : "Cloud reset failed");
+            return;
+          }
         }
         notify("Reset Done");
       };
+
+      const isJointLinked = Boolean(
+        cloudUser && (
+          (activeShopId && activeShopId !== cloudUser.uid) ||
+          (ownShop && ownShop.partnerEmail)
+        )
+      );
+      const activeShopMeta = cloudUser && activeShopId && activeShopId !== cloudUser.uid
+        ? invitedShops.find((s) => s.id === activeShopId) || null
+        : ownShop;
 
       const stats = useMemo(() => {
         const totalSales = data.bills.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
@@ -1184,7 +1548,7 @@
                   >
                     <Icon name={cloudStatus === "synced" ? "cloudCheck" : "cloud"} size={13} />
                     <span className="hidden sm:inline">
-                      {cloudStatus === "synced" ? t.cloudConnected : cloudStatus === "syncing" ? t.cloudSyncing : cloudUser ? t.cloudError : t.cloudOffline}
+                      {cloudStatus === "synced" ? (isJointLinked ? t.jointBadgeLinked : t.cloudConnected) : cloudStatus === "syncing" ? t.cloudSyncing : cloudUser ? t.cloudError : t.cloudOffline}
                     </span>
                   </button>
                   <button onClick={toggleLang} className="ios-btn-glass px-3 py-1 rounded-full text-[11px] font-bold text-amber-300">{data.lang === "en" ? "हिंदी" : "EN"}</button>
@@ -1218,9 +1582,17 @@
                     cloudStatus={cloudStatus}
                     cloudError={cloudError}
                     showBrowserSignIn={showBrowserSignIn}
+                    activeShopId={activeShopId}
+                    activeShopMeta={activeShopMeta}
+                    ownShop={ownShop}
+                    invitedShops={invitedShops}
+                    isJointLinked={isJointLinked}
                     onCloudSignIn={handleCloudSignIn}
                     onCloudSignOut={handleCloudSignOut}
                     onUploadLocalToCloud={handleUploadLocalToCloud}
+                    onLinkPartner={handleLinkPartner}
+                    onUnlinkPartner={handleUnlinkPartner}
+                    onSwitchShop={handleSwitchShop}
                     onResetAllData={handleResetAllData}
                   />
                 )}
@@ -1748,10 +2120,18 @@
       );
     }
 
-    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onResetAllData }) {
+    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData }) {
       const [s, setS] = useState(data.settings);
+      const [partnerInput, setPartnerInput] = useState("");
       useEffect(() => { setS(data.settings); }, [data.settings]);
       const standaloneUrl = window.__RC_CLOUD__ ? window.__RC_CLOUD__.getStandaloneUrl() : window.location.href;
+      const isPartnerMode = Boolean(cloudUser && activeShopId && activeShopId !== cloudUser.uid);
+      const submitLinkPartner = async (e) => {
+        e.preventDefault();
+        if (!partnerInput.trim()) return;
+        await onLinkPartner(partnerInput.trim());
+        setPartnerInput("");
+      };
       const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
       const exportData = () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `rc-plywood-backup-${todayStr()}.json`; a.click(); };
       const importData = (e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { setData({ ...DEFAULT_STATE, ...JSON.parse(reader.result) }); notify("Restored ✓"); } catch { notify("Invalid JSON file"); } }; reader.readAsText(file); };
@@ -1799,14 +2179,85 @@
             </div>
             <p className="text-xs text-white/70 leading-relaxed">{t.cloudDesc}</p>
             {cloudUser ? (
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div className="ios-glass-tile rounded-2xl px-3.5 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="font-bold text-white">{cloudUser.displayName || "Google Account"}</div>
                     <div className="text-white/60">{cloudUser.email}</div>
                   </div>
-                  <div className="text-[10px] text-emerald-300 font-semibold">Firestore: rc-plywood-db</div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${isJointLinked ? "bg-emerald-500/20 text-emerald-300" : "bg-white/10 text-white/70"}`}>
+                    {isJointLinked ? t.jointBadgeLinked : t.jointBadgeSingle}
+                  </span>
                 </div>
+
+                <div className="rounded-2xl bg-white/5 border border-white/15 p-3.5 space-y-3">
+                  <div className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                    <Icon name="khata" size={14} /> {t.jointTitle}
+                  </div>
+
+                  {isPartnerMode ? (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2.5 text-emerald-100">
+                        <div className="font-bold">{t.jointPartnerActive}: {activeShopMeta?.shopName || "R.C. Plywood"}</div>
+                        <div className="text-[11px] text-emerald-200/90 mt-0.5">{t.jointOwnerLabel}: {activeShopMeta?.ownerEmail || ""}</div>
+                        <div className="text-[11px] text-emerald-200/90">{t.jointPartnerLabel}: {cloudUser.email}</div>
+                      </div>
+                      <button type="button" onClick={() => onSwitchShop(cloudUser.uid)} className="ios-btn-glass px-3.5 py-2 rounded-full text-[11px] font-bold">
+                        {t.jointSwitchOwn}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="text-[11px] text-white/75">
+                        <span className="font-semibold text-white/90">{t.jointOwnerLabel}:</span> {cloudUser.email}
+                      </div>
+                      {ownShop && ownShop.partnerEmail ? (
+                        <div className="rounded-xl bg-emerald-500/15 border border-emerald-400/35 px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-[10px] font-bold text-emerald-300">{t.jointPartnerLabel}</div>
+                            <div className="font-bold text-white">{ownShop.partnerEmail}</div>
+                          </div>
+                          <button type="button" onClick={onUnlinkPartner} className="px-3 py-1.5 rounded-full bg-rose-500/25 text-rose-200 text-[11px] font-bold">
+                            {t.jointUnlinkBtn}
+                          </button>
+                        </div>
+                      ) : (
+                        <form onSubmit={submitLinkPartner} className="flex flex-wrap gap-2">
+                          <input
+                            type="email"
+                            required
+                            value={partnerInput}
+                            onChange={(e) => setPartnerInput(e.target.value)}
+                            placeholder={t.jointPartnerPlaceholder}
+                            className="flex-1 min-w-[180px] ios-input rounded-2xl px-3.5 py-2 text-xs"
+                          />
+                          <button type="submit" className="ios-btn-gold px-4 py-2 rounded-full text-xs shrink-0">
+                            {t.jointLinkBtn}
+                          </button>
+                        </form>
+                      )}
+                      <p className="text-[11px] text-white/60 leading-relaxed">{t.jointOwnerHint}</p>
+                    </div>
+                  )}
+
+                  {!isPartnerMode && invitedShops && invitedShops.length > 0 && (
+                    <div className="pt-2 border-t border-white/10 space-y-2">
+                      <div className="text-[11px] font-bold text-sky-300">{t.jointInviteTitle}</div>
+                      {invitedShops.map((inv) => (
+                        <div key={inv.id} className="rounded-xl bg-sky-500/15 border border-sky-400/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div>
+                            <div className="font-bold text-white">{inv.shopName || "R.C. Plywood"}</div>
+                            <div className="text-[10px] text-sky-200">{inv.ownerEmail}</div>
+                          </div>
+                          <button type="button" onClick={() => onSwitchShop(inv.id)} className="px-3 py-1.5 rounded-full bg-sky-400 text-slate-950 font-extrabold text-[11px]">
+                            {t.jointJoinInvite}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap gap-2.5">
                   <button type="button" onClick={onUploadLocalToCloud} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="upload" size={14} /> {t.cloudUploadLocal}</button>
                   <button type="button" onClick={onCloudSignOut} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.cloudSignOut}</button>

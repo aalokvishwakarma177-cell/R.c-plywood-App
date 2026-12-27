@@ -1,33 +1,45 @@
 rules_version = '2';
 
 // Assumed Data Model:
-// - Collection shop_settings (ID: userId) -> fields: ownerId (string, immutable, == userId), lang ('en'|'hi'),
-//   shopName, ownerName, phone, email, address, gstin, bankName, accountNo, ifscCode, upiId, payPhone,
-//   defaultGst (number 0..100), syncCode, workerUrl, lastSynced, updatedAt (timestamp).
-// - Collection bills (ID: billId) -> fields: ownerId (string, immutable), id (string, immutable, == billId),
-//   billNo, date, dueDate, customerId, customerName, customerPhone, customerAddress, items (list <= 100),
-//   subtotal, totalCost, gstPercent (0..100), gstAmount, discount, grandTotal, paidAmount, balance (numbers >= 0),
-//   updatedAt (timestamp).
-// - Collection customers (ID: customerId) -> fields: ownerId (string, immutable), id (string, immutable, == customerId),
-//   name, phone, balance (number >= 0), ledger (list <= 500), updatedAt (timestamp).
-// - Collection stock (ID: stockId) -> fields: ownerId (string, immutable), id (string, immutable, == stockId),
-//   name, category, hsn, unit ('sheet'|'piece'), buyRate, sellRate, qty, minAlert (numbers >= 0),
-//   swatch, updatedAt (timestamp).
-// - Collection expenses (ID: expenseId) -> fields: ownerId (string, immutable), id (string, immutable, == expenseId),
-//   date, title, amount (number >= 0), updatedAt (timestamp).
+// - Collection user_shops (ID: userId) -> ownerId (immutable == userId), email (immutable verified lowercase),
+//   activeShopId (string <= 128), updatedAt (== request.time).
+// - Collection shops (ID: shopId, created with shopId == owner uid) -> ownerId (immutable),
+//   shopName (<= 120), ownerEmail (immutable verified lowercase), partnerEmail ('' or valid lowercase email != ownerEmail),
+//   updatedAt (== request.time). Max 2 Google IDs per shop: primary owner + 1 linked partner.
+// - Subcollections under /shops/{shopId}:
+//   - /settings/main -> ShopSettings (ownerId immutable == shopId)
+//   - /bills/{billId} -> Bill (ownerId immutable == shopId, id immutable == billId)
+//   - /customers/{customerId} -> Customer (ownerId immutable == shopId, id immutable == customerId)
+//   - /stock/{stockId} -> StockItem (ownerId immutable == shopId, id immutable == stockId)
+//   - /expenses/{expenseId} -> Expense (ownerId immutable == shopId, id immutable == expenseId)
+// - Legacy single-owner top-level collections (/shop_settings, /bills, /customers, /stock, /expenses)
+//   retained strictly owner-only for seamless migration of earlier data.
 //
 // Access Matrix:
-// - shop_settings/{userId}: get/delete: owner (uid == userId); list: denied; create/update: owner + schema check.
-// - bills/{billId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
-// - customers/{customerId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
-// - stock/{stockId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
-// - expenses/{expenseId}: get/list/delete: owner (resource.data.ownerId == uid); create/update: owner + schema check + immutable ownerId/id.
+// - user_shops/{userId}: get/delete: owner; list: denied; create/update: owner + verified email + schema check.
+// - shops/{shopId}: get: owner or verified partner; list: owner or verified partner matching email;
+//   create: verified owner (shopId == uid); update: owner only (can link/unlink partnerEmail, ownerId/ownerEmail immutable);
+//   delete: owner only.
+// - shops/{shopId}/{settings|bills|customers|stock|expenses}: get/list/create/update/delete: owner OR verified partner of shopId
+//   with full schema validation + updatedAt == request.time + immutable ownerId/id.
+// - Legacy top-level collections: strictly owner-only.
 // - All other paths: denied.
 
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function isVerified() {
+      return isAuthenticated()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.size() > 0;
+    }
+
+    function callerEmail() {
+      return request.auth.token.email.lower();
     }
 
     function isOwner(userId) {
@@ -58,8 +70,52 @@ service cloud.firestore {
       return email is string && (email == '' || (email.size() <= 320 && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+[.][a-zA-Z]{2,}$")));
     }
 
+    function isValidLowerEmailOrEmpty(email) {
+      return isValidEmailOrEmpty(email) && email == email.lower();
+    }
+
     function isValidUrlOrEmpty(url) {
-      return url is string && (url == '' || (url.size() <= 500 && url.matches("^https://.*")));
+      return url is string && (url == '' || (url.size() <= 500 && url.matches("^https://[^\\s/]+(/\\S*)?$")));
+    }
+
+    function isShopOwnerData(d) {
+      return isAuthenticated() && d.ownerId == request.auth.uid;
+    }
+
+    function isShopPartnerData(d) {
+      return isVerified() && d.partnerEmail is string && d.partnerEmail != '' && d.partnerEmail == callerEmail();
+    }
+
+    function isShopMemberData(d) {
+      return isShopOwnerData(d) || isShopPartnerData(d);
+    }
+
+    function isShopMember(shopId) {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/shops/$(shopId))
+        && isShopMemberData(get(/databases/$(database)/documents/shops/$(shopId)).data);
+    }
+
+    function isValidUserShop(data, userId) {
+      let allowed = ['ownerId', 'email', 'activeShopId', 'updatedAt'];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128) && data.ownerId == userId
+        && isValidLowerEmailOrEmpty(data.email) && data.email.size() > 0
+        && isBoundedString(data.activeShopId, 128) && data.activeShopId.size() > 0 && data.activeShopId.matches("^[^/]+$")
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidShop(data) {
+      let allowed = ['ownerId', 'shopName', 'ownerEmail', 'partnerEmail', 'updatedAt'];
+      return hasRequiredFields(allowed)
+        && hasOnlyAllowedFields(allowed)
+        && isBoundedString(data.ownerId, 128)
+        && isBoundedString(data.shopName, 120) && data.shopName.size() >= 1
+        && isValidLowerEmailOrEmpty(data.ownerEmail) && data.ownerEmail.size() > 0
+        && isValidLowerEmailOrEmpty(data.partnerEmail)
+        && (data.partnerEmail == '' || data.partnerEmail != data.ownerEmail)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
     function isValidShopSettings(data) {
@@ -165,6 +221,89 @@ service cloud.firestore {
         && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
+    match /user_shops/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isVerified()
+        && isValidUserShop(request.resource.data, userId)
+        && request.resource.data.email == callerEmail()
+        && (request.resource.data.activeShopId == userId || isShopMember(request.resource.data.activeShopId));
+      allow update: if isOwner(userId)
+        && isVerified()
+        && areImmutableFieldsUnchanged(['ownerId', 'email'])
+        && isValidUserShop(request.resource.data, userId)
+        && (request.resource.data.activeShopId == userId || isShopMember(request.resource.data.activeShopId));
+    }
+
+    match /shops/{shopId} {
+      allow get: if isOwner(shopId) || (resource != null && isShopMemberData(resource.data));
+      allow list: if isShopMemberData(resource.data);
+      allow create: if isVerified()
+        && shopId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerEmail == callerEmail()
+        && isValidShop(request.resource.data);
+      allow update: if isShopOwnerData(resource.data)
+        && areImmutableFieldsUnchanged(['ownerId', 'ownerEmail'])
+        && isValidShop(request.resource.data);
+      allow delete: if isShopOwnerData(resource.data);
+
+      match /settings/{settingId} {
+        allow get, delete: if settingId == 'main' && isShopMember(shopId);
+        allow list: if false;
+        allow create: if settingId == 'main'
+          && isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidShopSettings(request.resource.data);
+        allow update: if settingId == 'main'
+          && isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId'])
+          && isValidShopSettings(request.resource.data);
+      }
+
+      match /bills/{billId} {
+        allow get, list, delete: if isShopMember(shopId);
+        allow create: if isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidBill(request.resource.data, billId);
+        allow update: if isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id'])
+          && isValidBill(request.resource.data, billId);
+      }
+
+      match /customers/{customerId} {
+        allow get, list, delete: if isShopMember(shopId);
+        allow create: if isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidCustomer(request.resource.data, customerId);
+        allow update: if isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id'])
+          && isValidCustomer(request.resource.data, customerId);
+      }
+
+      match /stock/{stockId} {
+        allow get, list, delete: if isShopMember(shopId);
+        allow create: if isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidStockItem(request.resource.data, stockId);
+        allow update: if isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id'])
+          && isValidStockItem(request.resource.data, stockId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get, list, delete: if isShopMember(shopId);
+        allow create: if isShopMember(shopId)
+          && request.resource.data.ownerId == shopId
+          && isValidExpense(request.resource.data, expenseId);
+        allow update: if isShopMember(shopId)
+          && areImmutableFieldsUnchanged(['ownerId', 'id'])
+          && isValidExpense(request.resource.data, expenseId);
+      }
+    }
+
+    // Legacy single-owner collections (strictly owner-only for seamless migration)
     match /shop_settings/{userId} {
       allow get, delete: if isOwner(userId);
       allow list: if false;

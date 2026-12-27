@@ -1,8 +1,33 @@
 {
   "entities": {
+    "UserShop": {
+      "title": "User Shop Preference",
+      "description": "Tracks the active shopId for a signed-in Google account.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 320 },
+        "activeShopId": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["ownerId", "email", "activeShopId", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shared Shop",
+      "description": "Joint shop record linking a primary Google ID owner and an optional 2nd Google ID partner.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 320 },
+        "partnerEmail": { "type": "string", "maxLength": 320 },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["ownerId", "shopName", "ownerEmail", "partnerEmail", "updatedAt"]
+    },
     "ShopSettings": {
       "title": "Shop Settings",
-      "description": "Per-user shop profile, payment details, preferences, and sync settings for R.C. Plywood.",
+      "description": "Shared shop profile, payment details, preferences, and sync settings.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -25,29 +50,14 @@
         "updatedAt": { "type": "timestamp" }
       },
       "required": [
-        "ownerId",
-        "lang",
-        "shopName",
-        "ownerName",
-        "phone",
-        "email",
-        "address",
-        "gstin",
-        "bankName",
-        "accountNo",
-        "ifscCode",
-        "upiId",
-        "payPhone",
-        "defaultGst",
-        "syncCode",
-        "workerUrl",
-        "lastSynced",
-        "updatedAt"
+        "ownerId", "lang", "shopName", "ownerName", "phone", "email", "address",
+        "gstin", "bankName", "accountNo", "ifscCode", "upiId", "payPhone",
+        "defaultGst", "syncCode", "workerUrl", "lastSynced", "updatedAt"
       ]
     },
     "Bill": {
       "title": "Bill",
-      "description": "Sales invoice belonging to a single shop owner.",
+      "description": "Sales invoice belonging to a shop.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -71,25 +81,9 @@
         "updatedAt": { "type": "timestamp" }
       },
       "required": [
-        "ownerId",
-        "id",
-        "billNo",
-        "date",
-        "dueDate",
-        "customerId",
-        "customerName",
-        "customerPhone",
-        "customerAddress",
-        "items",
-        "subtotal",
-        "totalCost",
-        "gstPercent",
-        "gstAmount",
-        "discount",
-        "grandTotal",
-        "paidAmount",
-        "balance",
-        "updatedAt"
+        "ownerId", "id", "billNo", "date", "dueDate", "customerId", "customerName",
+        "customerPhone", "customerAddress", "items", "subtotal", "totalCost",
+        "gstPercent", "gstAmount", "discount", "grandTotal", "paidAmount", "balance", "updatedAt"
       ]
     },
     "Customer": {
@@ -109,7 +103,7 @@
     },
     "StockItem": {
       "title": "Stock Item",
-      "description": "Plywood, MDF, hardware, or adhesive inventory item.",
+      "description": "Inventory item belonging to a shop.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "maxLength": 128 },
@@ -126,18 +120,8 @@
         "updatedAt": { "type": "timestamp" }
       },
       "required": [
-        "ownerId",
-        "id",
-        "name",
-        "category",
-        "hsn",
-        "unit",
-        "buyRate",
-        "sellRate",
-        "qty",
-        "minAlert",
-        "swatch",
-        "updatedAt"
+        "ownerId", "id", "name", "category", "hsn", "unit",
+        "buyRate", "sellRate", "qty", "minAlert", "swatch", "updatedAt"
       ]
     },
     "Expense": {
@@ -156,25 +140,53 @@
     }
   },
   "firestore": {
+    "/user_shops/{userId}": {
+      "schema": "UserShop",
+      "description": "Private active shop pointer per signed-in user."
+    },
+    "/shops/{shopId}": {
+      "schema": "Shop",
+      "description": "Joint shop document linking primary owner Google ID and optional 2nd partner Google ID."
+    },
+    "/shops/{shopId}/settings/main": {
+      "schema": "ShopSettings",
+      "description": "Shared shop settings accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/bills/{billId}": {
+      "schema": "Bill",
+      "description": "Shared sales invoices accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/customers/{customerId}": {
+      "schema": "Customer",
+      "description": "Shared customer khata records accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/stock/{stockId}": {
+      "schema": "StockItem",
+      "description": "Shared stock inventory accessible to both linked Google IDs."
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Shared shop expenses accessible to both linked Google IDs."
+    },
     "/shop_settings/{userId}": {
       "schema": "ShopSettings",
-      "description": "Private shop configuration document owned by userId."
+      "description": "Legacy single-owner shop settings (kept for seamless migration)."
     },
     "/bills/{billId}": {
       "schema": "Bill",
-      "description": "Private sales invoices filtered by ownerId."
+      "description": "Legacy single-owner bills (kept for seamless migration)."
     },
     "/customers/{customerId}": {
       "schema": "Customer",
-      "description": "Private customer khata records filtered by ownerId."
+      "description": "Legacy single-owner customers (kept for seamless migration)."
     },
     "/stock/{stockId}": {
       "schema": "StockItem",
-      "description": "Private stock inventory items filtered by ownerId."
+      "description": "Legacy single-owner stock (kept for seamless migration)."
     },
     "/expenses/{expenseId}": {
       "schema": "Expense",
-      "description": "Private daily shop expenses filtered by ownerId."
+      "description": "Legacy single-owner expenses (kept for seamless migration)."
     }
   }
 }
