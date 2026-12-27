@@ -1,4 +1,4 @@
-const CACHE_NAME = "rc-plywood-shell-v5";
+const CACHE_NAME = "rc-plywood-shell-v6";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
@@ -21,7 +21,6 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Stale-while-revalidate for instant cold launches on Android TWA
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -31,6 +30,32 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/.well-known/") || url.pathname === "/healthz") return;
 
+  // HTML navigations: network-first (2.5s fallback to cache) so users ALWAYS get fresh fixes on 1st load
+  const isHtml = req.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html";
+  if (isHtml) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then(async (cache) => {
+        const cached = await cache.match("/") || await cache.match(req);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 2500);
+        try {
+          const res = await fetch(req, { signal: controller.signal, cache: "no-cache" });
+          clearTimeout(timer);
+          if (res && res.status === 200 && res.type === "basic") {
+            cache.put("/", res.clone()).catch(() => {});
+          }
+          return res;
+        } catch {
+          clearTimeout(timer);
+          if (cached) return cached;
+          return fetch(req);
+        }
+      })
+    );
+    return;
+  }
+
+  // Static assets (icons, manifest): stale-while-revalidate for instant loads
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(req);
