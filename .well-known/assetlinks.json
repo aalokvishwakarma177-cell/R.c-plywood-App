@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.rcplywood.app",
+      "sha256_cert_fingerprints": [
+        "24:0D:5A:9D:66:53:5C:79:39:7F:3B:74:92:BC:97:5D:04:FF:F2:BF:26:CE:48:CE:06:21:5D:A8:BE:07:FC:3F"
+      ]
+    }
+  }
+]

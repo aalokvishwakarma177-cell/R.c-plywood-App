@@ -1,0 +1,53 @@
+{
+  "packageId": "com.rcplywood.app",
+  "host": "rc-plywood-bill.cloud.run",
+  "name": "R.C. Plywood",
+  "launcherName": "R.C. Plywood",
+  "display": "standalone",
+  "themeColor": "#030712",
+  "themeColorDark": "#02050f",
+  "navigationColor": "#02050f",
+  "navigationColorDark": "#02050f",
+  "navigationDividerColor": "#02050f",
+  "navigationDividerColorDark": "#02050f",
+  "backgroundColor": "#02050f",
+  "enableNotifications": false,
+  "startUrl": "/",
+  "iconUrl": "https://rc-plywood-bill.cloud.run/icons/icon-512.png",
+  "maskableIconUrl": "https://rc-plywood-bill.cloud.run/icons/icon-maskable-512.png",
+  "monochromeIconUrl": "https://rc-plywood-bill.cloud.run/icons/icon-192.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./rc-plywood-release.jks",
+    "alias": "rcplywood"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://rc-plywood-bill.cloud.run/manifest.json",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://rc-plywood-bill.cloud.run/",
+  "minSdkVersion": 21,
+  "orientation": "portrait",
+  "fingerprints": [
+    {
+      "name": "Release Keystore",
+      "value": "24:0D:5A:9D:66:53:5C:79:39:7F:3B:74:92:BC:97:5D:04:FF:F2:BF:26:CE:48:CE:06:21:5D:A8:BE:07:FC:3F"
+    }
+  ],
+  "additionalTrustedOrigins": [],
+  "retainedBundles": [],
+  "protocolHandlers": [],
+  "fileHandlers": [],
+  "launchHandlerClientMode": "",
+  "displayOverride": [],
+  "appVersion": "1.0.0"
+}
