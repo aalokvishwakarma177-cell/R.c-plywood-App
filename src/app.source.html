@@ -1019,7 +1019,10 @@
         cloudCheck: <><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><path d="m9 15 2 2 4-4"/></>,
         camera: <><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></>,
         folder: <><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></>,
-        fileDoc: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></>
+        fileDoc: <><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></>,
+        mic: <><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></>,
+        volume: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></>,
+        volumeOff: <><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></>
       };
       return (
         <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
@@ -4647,16 +4650,75 @@
       const [open, setOpen] = useState(false);
       const [busy, setBusy] = useState(false);
       const [input, setInput] = useState("");
+      const [listening, setListening] = useState(false);
+      const [voiceLang, setVoiceLang] = useState(() => (lang === "hi" ? "hi-IN" : "en-IN"));
+      const [autoSpeak, setAutoSpeak] = useState(true);
+      const [speakingId, setSpeakingId] = useState("");
+      const [voiceNote, setVoiceNote] = useState("");
+      const recRef = useRef(null);
+      const finalTranscriptRef = useRef("");
+      const anyTranscriptRef = useRef("");
+      const sendMessageRef = useRef(null);
       const hasAiKey = Boolean(getGeminiKey());
       const welcomeText = isHi
-        ? "नमस्ते! मैं आपका **R.C. AI सहायक** हूँ। आज की बिक्री, बकाया/उधार, कम स्टॉक, 8x4 कैल्कुलेटर या पेमेंट मैसेज के बारे में कुछ भी पूछें।"
-        : "Hi! I'm your **R.C. AI Helper**. Ask me about today's sales, pending dues, low stock, 8x4 calculations, or WhatsApp reminders.";
+        ? "नमस्ते! मैं आपका **R.C. AI सहायक** हूँ। माइक दबाकर बोलें या लिखकर पूछें — आज की बिक्री, बकाया/उधार, कम स्टॉक, 8x4 कैल्कुलेटर या पेमेंट मैसेज।"
+        : "Hi! I'm your **R.C. AI Helper**. Tap the mic to speak or type — today's sales, pending dues, low stock, 8x4 calculations, or WhatsApp reminders.";
       const [messages, setMessages] = useState([{ id: "w0", role: "assistant", text: welcomeText }]);
       const endRef = useRef(null);
 
       useEffect(() => {
         if (open) endRef.current?.scrollIntoView({ behavior: "smooth" });
-      }, [messages, open, busy]);
+      }, [messages, open, busy, listening]);
+
+      const stopSpeaking = () => {
+        try {
+          if (typeof window !== "undefined" && "speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+          }
+        } catch {}
+        setSpeakingId("");
+      };
+
+      const stopListening = () => {
+        try { recRef.current?.stop(); } catch {}
+        setListening(false);
+      };
+
+      useEffect(() => {
+        if (!open) {
+          stopListening();
+          stopSpeaking();
+          setVoiceNote("");
+        }
+        return () => {
+          stopListening();
+          stopSpeaking();
+        };
+      }, [open]);
+
+      const speakText = (rawText, msgId = "") => {
+        try {
+          if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+          window.speechSynthesis.cancel();
+          const cleaned = String(rawText || "")
+            .replace(/\*\*/g, "")
+            .replace(/_/g, " ")
+            .replace(/₹/g, voiceLang === "hi-IN" ? " रुपये " : " rupees ")
+            .replace(/[📊💰📦📈📐🧾📸🤖🎉✓✕⚠🙏•]+/g, " ")
+            .replace(/\n+/g, ". ")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 600);
+          if (!cleaned) return;
+          const utter = new SpeechSynthesisUtterance(cleaned);
+          utter.lang = /[\u0900-\u097F]/.test(cleaned) ? "hi-IN" : voiceLang;
+          utter.rate = 1.02;
+          utter.onstart = () => setSpeakingId(msgId);
+          utter.onend = () => setSpeakingId((cur) => (cur === msgId ? "" : cur));
+          utter.onerror = () => setSpeakingId((cur) => (cur === msgId ? "" : cur));
+          window.speechSynthesis.speak(utter);
+        } catch {}
+      };
 
       const quickChips = isHi
         ? [
@@ -4674,13 +4736,21 @@
             { label: "Scan Help", q: "how to scan bill photo" }
           ];
 
-      const sendMessage = async (rawText) => {
+      const pushAssistantReply = (replyObj, speakNow) => {
+        const id = uid();
+        setMessages((prev) => [...prev, { id, role: "assistant", ...replyObj }]);
+        if (speakNow && autoSpeak) speakText(replyObj.text, id);
+      };
+
+      const sendMessage = async (rawText, opts = {}) => {
         const text = String(rawText ?? input).trim();
         if (!text || busy) return;
+        const fromVoice = Boolean(opts.fromVoice);
         setInput("");
+        setVoiceNote("");
+        stopSpeaking();
         const userMsg = { id: uid(), role: "user", text };
-        const nextHistory = [...messages, userMsg];
-        setMessages(nextHistory);
+        setMessages((prev) => [...prev, userMsg]);
 
         if (getGeminiKey()) {
           setBusy(true);
@@ -4688,22 +4758,16 @@
             const ai = await runGeminiChatAssistant(messages, text, data, files, stats, isHi);
             if (ai?.text) {
               const localHint = runLocalShopAssistant(text, data, files, stats, isHi);
-              setMessages((prev) => [...prev, { id: uid(), role: "assistant", text: ai.text, badge: "AI", action: localHint?.action }]);
+              pushAssistantReply({ text: ai.text, badge: "AI", action: localHint?.action }, fromVoice);
               setBusy(false);
               return;
             }
           } catch {
-            // Gracefully fall back to instant local helper
             const fallback = runLocalShopAssistant(text, data, files, stats, isHi);
-            setMessages((prev) => [
-              ...prev,
-              {
-                id: uid(),
-                role: "assistant",
-                text: fallback.text + (isHi ? "\n\n_(AI अभी व्यस्त था, इसलिए ऑफ़लाइन डेटा से जवाब दिया)_" : "\n\n_(AI busy — answered from live offline data)_"),
-                action: fallback.action
-              }
-            ]);
+            pushAssistantReply({
+              text: fallback.text + (isHi ? "\n\n_(AI अभी व्यस्त था, इसलिए ऑफ़लाइन डेटा से जवाब दिया)_" : "\n\n_(AI busy — answered from live offline data)_"),
+              action: fallback.action
+            }, fromVoice);
             setBusy(false);
             return;
           }
@@ -4711,7 +4775,78 @@
         }
 
         const local = runLocalShopAssistant(text, data, files, stats, isHi);
-        setMessages((prev) => [...prev, { id: uid(), role: "assistant", text: local.text, action: local.action }]);
+        pushAssistantReply({ text: local.text, action: local.action }, fromVoice);
+      };
+      sendMessageRef.current = sendMessage;
+
+      const toggleMic = () => {
+        setVoiceNote("");
+        if (listening) {
+          stopListening();
+          return;
+        }
+        const SpeechRec = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+        if (!SpeechRec) {
+          const msg = isHi
+            ? "इस ब्राउज़र में माइक उपलब्ध नहीं है — Chrome या अपडेटेड ऐप में खोलें।"
+            : "Voice mic is not supported in this browser — try Chrome or the updated app.";
+          setVoiceNote(msg);
+          notify(isHi ? "माइक सपोर्ट नहीं है" : "Mic not supported");
+          return;
+        }
+        stopSpeaking();
+        try {
+          const rec = new SpeechRec();
+          rec.lang = voiceLang;
+          rec.continuous = false;
+          rec.interimResults = true;
+          rec.maxAlternatives = 1;
+          finalTranscriptRef.current = "";
+          anyTranscriptRef.current = "";
+
+          rec.onstart = () => {
+            setListening(true);
+            setVoiceNote("");
+          };
+          rec.onresult = (event) => {
+            let interim = "";
+            let fin = "";
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const t = event.results[i][0]?.transcript || "";
+              if (event.results[i].isFinal) fin += t;
+              else interim += t;
+            }
+            if (fin) finalTranscriptRef.current = (finalTranscriptRef.current + " " + fin).trim();
+            const combined = (finalTranscriptRef.current + " " + interim).trim();
+            anyTranscriptRef.current = combined;
+            setInput(combined);
+          };
+          rec.onerror = (event) => {
+            const err = event?.error || "";
+            if (err === "not-allowed" || err === "service-not-allowed") {
+              setVoiceNote(isHi ? "माइक परमिशन बंद है — फ़ोन/ब्राउज़र Settings में Mic Allow करें।" : "Mic permission denied — allow Microphone in browser/app settings.");
+            } else if (err === "no-speech") {
+              setVoiceNote(isHi ? "आवाज़ सुनाई नहीं दी — फिर से माइक दबाकर बोलें।" : "Didn't catch any speech — tap mic and try again.");
+            } else if (err && err !== "aborted") {
+              setVoiceNote(isHi ? `माइक एरर: ${err}` : `Mic error: ${err}`);
+            }
+            setListening(false);
+          };
+          rec.onend = () => {
+            setListening(false);
+            const spoken = (finalTranscriptRef.current || anyTranscriptRef.current).trim();
+            finalTranscriptRef.current = "";
+            anyTranscriptRef.current = "";
+            if (spoken) {
+              sendMessageRef.current && sendMessageRef.current(spoken, { fromVoice: true });
+            }
+          };
+          recRef.current = rec;
+          rec.start();
+        } catch (err) {
+          setListening(false);
+          setVoiceNote(isHi ? "माइक शुरू नहीं हो पाया — दोबारा कोशिश करें।" : "Could not start mic — please retry.");
+        }
       };
 
       const copyReply = async (txt) => {
@@ -4745,14 +4880,14 @@
 
           {open && (
             <div
-              className="print:hidden fixed left-3 right-3 sm:left-auto sm:right-5 sm:w-[365px] z-50 ios-glass-sheet border border-amber-400/45 rounded-[26px] flex flex-col overflow-hidden shadow-2xl"
+              className="print:hidden fixed left-3 right-3 sm:left-auto sm:right-5 sm:w-[372px] z-50 ios-glass-sheet border border-amber-400/45 rounded-[26px] flex flex-col overflow-hidden shadow-2xl"
               style={{
                 bottom: window.innerWidth < 768 ? "calc(136px + env(safe-area-inset-bottom, 0px))" : "84px",
-                maxHeight: "64vh",
+                maxHeight: "66vh",
                 background: "linear-gradient(165deg, rgba(14, 24, 54, 0.96) 0%, rgba(4, 9, 24, 0.98) 100%)"
               }}
             >
-              <div className="px-3.5 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
+              <div className="px-3 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
                     <span>🤖 {isHi ? "R.C. AI सहायक" : "R.C. AI Helper"}</span>
@@ -4761,8 +4896,24 @@
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button type="button" onClick={() => setMessages([{ id: uid(), role: "assistant", text: welcomeText }])} className="px-2 py-1 rounded-full bg-white/10 text-[10px] text-white/80 font-bold">{isHi ? "साफ़" : "Clear"}</button>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    title={isHi ? "बोलने की भाषा बदलें" : "Switch voice language"}
+                    onClick={() => setVoiceLang((v) => (v === "hi-IN" ? "en-IN" : "hi-IN"))}
+                    className="px-1.5 py-1 rounded-full bg-white/10 text-[9px] text-amber-200 font-bold"
+                  >
+                    {voiceLang === "hi-IN" ? "HI" : "EN"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={autoSpeak ? "Mute AI voice" : "Enable AI voice"}
+                    onClick={() => { if (autoSpeak) stopSpeaking(); setAutoSpeak((v) => !v); }}
+                    className={`p-1 rounded-full ${autoSpeak ? "bg-emerald-500/25 text-emerald-300" : "bg-white/10 text-white/55"}`}
+                  >
+                    <Icon name={autoSpeak ? "volume" : "volumeOff"} size={13} />
+                  </button>
+                  <button type="button" onClick={() => { stopSpeaking(); setMessages([{ id: uid(), role: "assistant", text: welcomeText }]); }} className="px-2 py-1 rounded-full bg-white/10 text-[10px] text-white/80 font-bold">{isHi ? "साफ़" : "Clear"}</button>
                   <button type="button" onClick={() => setOpen(false)} className="p-1 rounded-full bg-white/10 text-white"><Icon name="close" size={14} /></button>
                 </div>
               </div>
@@ -4775,36 +4926,68 @@
                 ))}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[170px]">
-                {messages.map((m) => (
-                  <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-                    <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-amber-400 text-[#050b18] font-semibold" : "bg-white/10 text-white/95 border border-white/10"}`}>
-                      {m.text.replace(/\*\*/g, "")}
-                    </div>
-                    {m.role === "assistant" && (
-                      <div className="flex flex-wrap gap-1.5 mt-1 pl-1">
-                        <button type="button" onClick={() => copyReply(m.text.replace(/\*\*/g, ""))} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
-                        {m.action && (
-                          <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
-                        )}
+              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[165px]">
+                {messages.map((m) => {
+                  const cleanText = m.text.replace(/\*\*/g, "");
+                  return (
+                    <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                      <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-amber-400 text-[#050b18] font-semibold" : "bg-white/10 text-white/95 border border-white/10"}`}>
+                        {cleanText}
                       </div>
-                    )}
+                      {m.role === "assistant" && (
+                        <div className="flex flex-wrap items-center gap-2 mt-1 pl-1">
+                          <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
+                          <button
+                            type="button"
+                            onClick={() => (speakingId === m.id ? stopSpeaking() : speakText(cleanText, m.id))}
+                            className={`text-[10px] font-bold inline-flex items-center gap-0.5 ${speakingId === m.id ? "text-rose-300" : "text-emerald-300/90 hover:text-emerald-200"}`}
+                          >
+                            <Icon name={speakingId === m.id ? "volumeOff" : "volume"} size={11} />
+                            {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
+                          </button>
+                          {m.action && (
+                            <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {listening && (
+                  <div className="text-[11px] text-rose-300 font-bold animate-pulse pl-1 flex items-center gap-1.5">
+                    <span className="inline-block w-2 h-2 rounded-full bg-rose-400" />
+                    {isHi ? `सुन रहा हूँ (${voiceLang === "hi-IN" ? "हिंदी" : "English"})... बोलिए` : `Listening (${voiceLang === "hi-IN" ? "Hindi" : "English"})... speak now`}
                   </div>
-                ))}
+                )}
                 {busy && (
                   <div className="text-[11px] text-amber-300/90 animate-pulse pl-1">{isHi ? "सोच रहा हूँ..." : "Thinking..."}</div>
                 )}
                 <div ref={endRef} />
               </div>
 
-              <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="p-2.5 border-t border-white/10 flex gap-1.5 items-center bg-black/30">
+              {voiceNote && (
+                <div className="px-3 py-1.5 bg-rose-500/20 border-t border-rose-400/30 text-[10px] text-rose-200 flex items-center justify-between gap-2">
+                  <span>{voiceNote}</span>
+                  <button type="button" onClick={() => setVoiceNote("")} className="shrink-0 font-bold">✕</button>
+                </div>
+              )}
+
+              <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="p-2 border-t border-white/10 flex gap-1.5 items-center bg-black/30">
+                <button
+                  type="button"
+                  aria-label={listening ? (isHi ? "सुनना बंद करें" : "Stop listening") : (isHi ? "बोलकर पूछें" : "Speak to ask")}
+                  onClick={toggleMic}
+                  className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${listening ? "bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-500/40" : "ios-btn-glass border border-amber-400/40 text-amber-300"}`}
+                >
+                  <Icon name="mic" size={16} />
+                </button>
                 <input
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={isHi ? "कुछ भी पूछें... (जैसे आज की बिक्री)" : "Ask anything... (e.g. today sales)"}
-                  className="flex-1 min-w-0 ios-input rounded-full px-3.5 py-2 text-xs"
+                  placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : (isHi ? "बोलें या लिखें..." : "Speak or type...")}
+                  className="flex-1 min-w-0 ios-input rounded-full px-3 py-2 text-xs"
                 />
-                <button type="submit" disabled={busy || !input.trim()} className="ios-btn-gold px-3.5 py-2 rounded-full text-xs shrink-0 disabled:opacity-45">
+                <button type="submit" disabled={busy || !input.trim()} className="ios-btn-gold px-3 py-2 rounded-full text-xs shrink-0 disabled:opacity-45">
                   {isHi ? "भेजें" : "Send"}
                 </button>
               </form>
