@@ -163,6 +163,126 @@
     @keyframes viewSpringIn { 0% { opacity: 0; transform: translateY(10px) scale(0.99); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
     .ios-view-enter { animation: viewSpringIn 0.34s var(--spring) forwards; }
 
+    /* ===== Liquid Glass AI Studio ===== */
+    @keyframes aiBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes aiModalPop {
+      0% { opacity: 0; transform: translateY(20px) scale(0.91); }
+      65% { opacity: 1; transform: translateY(-2px) scale(1.012); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes aiMsgIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes aiBlobDrift1 {
+      0%, 100% { transform: translate3d(-12%, -10%, 0) scale(1); }
+      50% { transform: translate3d(18%, 14%, 0) scale(1.18); }
+    }
+    @keyframes aiBlobDrift2 {
+      0%, 100% { transform: translate3d(14%, 12%, 0) scale(1.08); }
+      50% { transform: translate3d(-16%, -12%, 0) scale(0.94); }
+    }
+    @keyframes aiOrbSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      50% { transform: rotate(180deg) scale(1.06); }
+      100% { transform: rotate(360deg) scale(1); }
+    }
+    @keyframes aiWave {
+      0%, 100% { transform: scaleY(0.32); opacity: 0.72; }
+      50% { transform: scaleY(1); opacity: 1; }
+    }
+    @keyframes aiFabGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(228, 185, 76, 0.42), 0 12px 28px -6px rgba(0, 0, 0, 0.72), inset 0 1.5px 0 rgba(255, 253, 240, 0.9); }
+      50% { box-shadow: 0 0 0 7px rgba(228, 185, 76, 0), 0 14px 32px -6px rgba(228, 185, 76, 0.55), inset 0 1.5px 0 rgba(255, 253, 240, 0.95); }
+    }
+    .ai-backdrop {
+      background: rgba(2, 6, 18, 0.54);
+      backdrop-filter: blur(10px) saturate(135%);
+      -webkit-backdrop-filter: blur(10px) saturate(135%);
+      animation: aiBackdropIn 0.22s ease-out forwards;
+    }
+    .ai-liquid-shell {
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(15, 28, 60, 0.52) 42%, rgba(6, 12, 28, 0.68) 100%);
+      backdrop-filter: blur(28px) saturate(195%);
+      -webkit-backdrop-filter: blur(28px) saturate(195%);
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      box-shadow:
+        inset 0 1.5px 0 0 rgba(255, 255, 255, 0.48),
+        inset 0 -1px 0 0 rgba(228, 185, 76, 0.26),
+        inset 1px 0 0 0 rgba(255, 255, 255, 0.14),
+        0 30px 70px -18px rgba(0, 0, 0, 0.88),
+        0 0 42px -12px rgba(228, 185, 76, 0.30);
+      animation: aiModalPop 0.38s var(--spring) forwards;
+    }
+    .ai-liquid-specular {
+      position: absolute; top: 0; left: 8%; right: 8%; height: 1.5px; pointer-events: none; z-index: 2;
+      background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.82) 32%, rgba(246, 226, 156, 0.92) 55%, rgba(125, 211, 252, 0.72) 78%, transparent 100%);
+    }
+    .ai-liquid-blob-1 {
+      position: absolute; width: 230px; height: 230px; border-radius: 999px;
+      top: -60px; left: -55px; pointer-events: none; z-index: 0;
+      background: radial-gradient(circle, rgba(228, 185, 76, 0.30) 0%, rgba(228, 185, 76, 0.08) 48%, transparent 72%);
+      animation: aiBlobDrift1 11s ease-in-out infinite;
+    }
+    .ai-liquid-blob-2 {
+      position: absolute; width: 240px; height: 240px; border-radius: 999px;
+      bottom: -70px; right: -60px; pointer-events: none; z-index: 0;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(99, 102, 241, 0.14) 48%, transparent 72%);
+      animation: aiBlobDrift2 13s ease-in-out infinite;
+    }
+    .ai-liquid-orb {
+      position: relative;
+      background: conic-gradient(from 0deg, #f8e5a3, #38bdf8, #34d399, #e4b94c, #f8e5a3);
+      box-shadow: 0 0 18px rgba(228, 185, 76, 0.45), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+      animation: aiOrbSpin 9s linear infinite;
+    }
+    .ai-liquid-orb.is-busy { animation-duration: 2.2s; }
+    .ai-liquid-orb.is-listen {
+      background: conic-gradient(from 0deg, #fb7185, #facc15, #f43f5e, #fb923c, #fb7185);
+      box-shadow: 0 0 22px rgba(244, 63, 94, 0.62), inset 0 1px 2px rgba(255, 255, 255, 0.95);
+      animation-duration: 2.6s;
+    }
+    .ai-liquid-orb.is-speak {
+      background: conic-gradient(from 0deg, #34d399, #38bdf8, #a7f3d0, #e4b94c, #34d399);
+      box-shadow: 0 0 20px rgba(52, 211, 153, 0.58), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+      animation-duration: 3.4s;
+    }
+    .ai-bubble-bot {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.05) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 8px 20px -10px rgba(0, 0, 0, 0.55);
+      animation: aiMsgIn 0.28s var(--spring) forwards;
+    }
+    .ai-bubble-user {
+      background: linear-gradient(145deg, #f8e5a3 0%, #e4b94c 52%, #bc8c20 100%);
+      color: #081020;
+      box-shadow: inset 0 1px 0 rgba(255, 253, 238, 0.85), 0 8px 20px -8px rgba(228, 185, 76, 0.45);
+      animation: aiMsgIn 0.24s var(--spring) forwards;
+    }
+    .ai-chip-glass {
+      background: linear-gradient(150deg, rgba(255, 255, 255, 0.14) 0%, rgba(228, 185, 76, 0.09) 100%);
+      border: 1px solid rgba(246, 226, 156, 0.30);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+      transition: transform 0.16s var(--spring), background 0.18s ease, border-color 0.18s ease;
+    }
+    .ai-chip-glass:hover { background: linear-gradient(150deg, rgba(246, 226, 156, 0.26) 0%, rgba(228, 185, 76, 0.16) 100%); border-color: rgba(246, 226, 156, 0.55); }
+    .ai-chip-glass:active { transform: scale(0.95); }
+    .ai-wave-bar {
+      width: 3px; height: 14px; border-radius: 99px;
+      background: linear-gradient(180deg, #fda4af 0%, #f43f5e 100%);
+      animation: aiWave 0.72s ease-in-out infinite;
+    }
+    .ai-wave-bar.is-emerald { background: linear-gradient(180deg, #a7f3d0 0%, #10b981 100%); }
+    .ai-fab-liquid {
+      background: linear-gradient(145deg, #f8e5a3 0%, #e4b94c 48%, #b3831e 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.78);
+      animation: aiFabGlow 3.2s ease-in-out infinite;
+      transition: transform 0.18s var(--spring);
+    }
+    .ai-fab-liquid:active { transform: scale(0.92); }
+
     .inv-top-wave {
       background: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%);
       border-bottom-right-radius: 72px;
@@ -5227,18 +5347,20 @@
 
       const quickChips = isHi
         ? [
-            { label: "आज की बिक्री", q: "आज की बिक्री कितनी है?" },
-            { label: "किसका बाकी", q: "किसका कितना बाकी है?" },
-            { label: "कम स्टॉक", q: "कम स्टॉक कौन सा है?" },
-            { label: "रिमाइंडर", q: "WhatsApp पेमेंट रिमाइंडर लिखो" },
-            { label: "स्कैन मदद", q: "पर्ची कैसे स्कैन करें?" }
+            { label: "📊 आज की बिक्री", q: "आज की बिक्री कितनी है?" },
+            { label: "💰 किसका बाकी", q: "किसका कितना बाकी है?" },
+            { label: "📦 कम स्टॉक", q: "कम स्टॉक कौन सा है?" },
+            { label: "💬 रिमाइंडर", q: "WhatsApp पेमेंट रिमाइंडर लिखो" },
+            { label: "📐 8×4 कैल्कुलेटर", q: "8x4 10 85" },
+            { label: "📸 स्कैन मदद", q: "पर्ची कैसे स्कैन करें?" }
           ]
         : [
-            { label: "Today Sales", q: "today sales" },
-            { label: "Pending Due", q: "pending due" },
-            { label: "Low Stock", q: "low stock" },
-            { label: "Reminder", q: "Write a WhatsApp payment reminder" },
-            { label: "Scan Help", q: "how to scan bill photo" }
+            { label: "📊 Today Sales", q: "today sales" },
+            { label: "💰 Pending Due", q: "pending due" },
+            { label: "📦 Low Stock", q: "low stock" },
+            { label: "💬 Reminder", q: "Write a WhatsApp payment reminder" },
+            { label: "📐 8×4 Calc", q: "8x4 10 85" },
+            { label: "📸 Scan Help", q: "how to scan bill photo" }
           ];
 
       const pushAssistantReply = (replyObj, speakNow) => {
@@ -5364,159 +5486,239 @@
         }
       };
 
+      const isSpeakingNow = Boolean(speakingId);
+      const orbStateCls = listening ? "is-listen" : isSpeakingNow ? "is-speak" : busy ? "is-busy" : "";
+      const statusSubtitle = listening
+        ? (isHi ? "सुन रहा हूँ... बोलिए" : "Listening... speak now")
+        : isSpeakingNow
+        ? (isHi ? "बोलकर बता रहा हूँ..." : "Speaking aloud...")
+        : busy
+        ? (isHi ? "सोच रहा हूँ..." : "Thinking...")
+        : hasAiKey
+        ? (isHi ? "Gemini AI तैयार है" : "Gemini AI Ready")
+        : (isHi ? "फ़ास्ट ऑफ़लाइन मोड" : "Instant Offline Mode");
+
       return (
         <>
+          {/* Living Liquid Glass Floating AI Launcher Orb */}
           <button
             type="button"
             aria-label={isHi ? "AI सहायक खोलें" : "Open AI Helper"}
             onClick={() => setOpen((v) => !v)}
-            className="print:hidden fixed right-3.5 bottom-[78px] md:bottom-6 md:right-6 z-40 w-12 h-12 rounded-full ios-btn-gold flex flex-col items-center justify-center shadow-2xl border border-white/60"
-            style={{ bottom: undefined }}
-            ref={(el) => {
-              if (!el) return;
-              if (window.innerWidth < 768) {
-                el.style.bottom = "calc(78px + env(safe-area-inset-bottom, 0px))";
-              } else {
-                el.style.bottom = "24px";
-              }
-            }}
+            className="print:hidden fixed right-3.5 md:right-6 z-40 w-[52px] h-[52px] rounded-full ai-fab-liquid flex items-center justify-center shadow-2xl"
+            style={{ bottom: window.innerWidth < 768 ? "calc(78px + env(safe-area-inset-bottom, 0px))" : "24px" }}
           >
-            {open ? <Icon name="close" size={18} /> : <span className="text-[13px] font-black tracking-tight leading-none">AI</span>}
+            {open ? (
+              <Icon name="close" size={19} className="text-[#091020]" />
+            ) : (
+              <div className="relative flex flex-col items-center justify-center">
+                <span className="text-[13.5px] font-black tracking-tight leading-none text-[#091020]">AI</span>
+                <span className="text-[7px] font-extrabold tracking-widest text-[#091020]/75 uppercase mt-0.5 leading-none">LIVE</span>
+                <span className="absolute -top-2.5 -right-2.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border border-white shadow-sm"></span>
+              </div>
+            )}
           </button>
 
+          {/* Centered Liquid Glass AI Studio Modal */}
           {open && (
             <div
-              className="print:hidden fixed left-3 right-3 sm:left-auto sm:right-5 sm:w-[372px] z-50 ios-glass-sheet border border-amber-400/45 rounded-[26px] flex flex-col overflow-hidden shadow-2xl"
-              style={{
-                bottom: window.innerWidth < 768 ? "calc(136px + env(safe-area-inset-bottom, 0px))" : "84px",
-                maxHeight: "66vh",
-                background: "linear-gradient(165deg, rgba(14, 24, 54, 0.96) 0%, rgba(4, 9, 24, 0.98) 100%)"
-              }}
+              className="print:hidden fixed inset-0 z-50 ai-backdrop flex items-center justify-center p-3 sm:p-5"
+              onClick={() => setOpen(false)}
             >
-              <div className="px-3 py-2.5 border-b border-white/10 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
-                    <span>🤖 {isHi ? "R.C. AI सहायक" : "R.C. AI Helper"}</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${hasAiKey ? "bg-emerald-500/25 text-emerald-300" : "bg-white/15 text-white/75"}`}>
-                      {hasAiKey ? "Gemini AI" : "Offline"}
-                    </span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    title={isHi ? "बोलने की भाषा बदलें" : "Switch voice language"}
-                    onClick={() => setVoiceLang((v) => (v === "hi-IN" ? "en-IN" : "hi-IN"))}
-                    className="px-1.5 py-1 rounded-full bg-white/10 text-[9px] text-amber-200 font-bold"
-                  >
-                    {voiceLang === "hi-IN" ? "HI" : "EN"}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={autoSpeak ? "Mute AI voice" : "Enable AI voice"}
-                    onClick={() => { if (autoSpeak) stopSpeaking(); setAutoSpeak((v) => !v); }}
-                    className={`p-1 rounded-full ${autoSpeak ? "bg-emerald-500/25 text-emerald-300" : "bg-white/10 text-white/55"}`}
-                  >
-                    <Icon name={autoSpeak ? "volume" : "volumeOff"} size={13} />
-                  </button>
-                  <button type="button" onClick={() => { stopSpeaking(); setMessages([{ id: uid(), role: "assistant", text: welcomeText }]); }} className="px-2 py-1 rounded-full bg-white/10 text-[10px] text-white/80 font-bold">{isHi ? "साफ़" : "Clear"}</button>
-                  <button type="button" onClick={() => setOpen(false)} className="p-1 rounded-full bg-white/10 text-white"><Icon name="close" size={14} /></button>
-                </div>
-              </div>
+              <div
+                className="ai-liquid-shell w-full max-w-[410px] rounded-[32px] flex flex-col"
+                style={{ maxHeight: "min(78vh, 660px)", minHeight: "min(56vh, 460px)" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="ai-liquid-specular" />
+                <div className="ai-liquid-blob-1" />
+                <div className="ai-liquid-blob-2" />
 
-              <div className="px-2.5 py-2 border-b border-white/10 flex gap-1.5 overflow-x-auto">
-                {quickChips.map((chip) => (
-                  <button key={chip.label} type="button" onClick={() => sendMessage(chip.q)} className="shrink-0 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-[10px] font-bold text-amber-200 hover:bg-amber-400/25">
-                    {chip.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-3 space-y-2.5 min-h-[165px]">
-                {messages.map((m) => {
-                  const cleanText = m.text.replace(/\*\*/g, "");
-                  return (
-                    <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
-                      <div className={`max-w-[88%] rounded-2xl px-3 py-2 text-[11.5px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "bg-amber-400 text-[#050b18] font-semibold" : "bg-white/10 text-white/95 border border-white/10"}`}>
-                        {cleanText}
+                {/* Liquid Glass Header with Living Swirling Orb */}
+                <div className="relative z-10 px-4 py-3.5 border-b border-white/15 flex items-center justify-between gap-2 bg-white/[0.03]">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-10 h-10 rounded-full shrink-0 ai-liquid-orb ${orbStateCls} flex items-center justify-center`}>
+                      <div className="w-[26px] h-[26px] rounded-full bg-[#071024]/75 backdrop-blur-sm flex items-center justify-center border border-white/40">
+                        <span className="text-[9px] font-black text-amber-200 tracking-tight">AI</span>
                       </div>
-                      {m.role === "assistant" && (
-                        <div className="mt-1 pl-1 space-y-1">
-                          {m.whatsapp && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const fn = openWhatsApp || ((ph, msg) => {
-                                  const clean = String(ph || "").replace(/\D/g, "");
-                                  const tgt = clean.length === 10 ? `91${clean}` : clean;
-                                  window.open(tgt ? `https://wa.me/${tgt}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
-                                });
-                                fn(m.whatsapp.phone, m.whatsapp.message);
-                                notify(isHi ? `WhatsApp खुल रहा है (${m.whatsapp.name})...` : `Opening WhatsApp (${m.whatsapp.name})...`);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500 text-[#04140d] font-extrabold text-[10.5px] shadow-md hover:bg-emerald-400 transition-all"
-                            >
-                              <Icon name="whatsapp" size={13} />
-                              {isHi ? `WhatsApp पर भेजें (${m.whatsapp.name})` : `Send on WhatsApp (${m.whatsapp.name})`}
-                            </button>
-                          )}
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/55 hover:text-amber-300 font-bold">Copy</button>
-                            <button
-                              type="button"
-                              onClick={() => (speakingId === m.id ? stopSpeaking() : speakText(cleanText, m.id))}
-                              className={`text-[10px] font-bold inline-flex items-center gap-0.5 ${speakingId === m.id ? "text-rose-300" : "text-emerald-300/90 hover:text-emerald-200"}`}
-                            >
-                              <Icon name={speakingId === m.id ? "volumeOff" : "volume"} size={11} />
-                              {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
-                            </button>
-                            {m.action && (
-                              <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-300 underline font-bold">{m.action.label}</button>
-                            )}
-                          </div>
-                        </div>
-                      )}
                     </div>
-                  );
-                })}
-                {listening && (
-                  <div className="text-[11px] text-rose-300 font-bold animate-pulse pl-1 flex items-center gap-1.5">
-                    <span className="inline-block w-2 h-2 rounded-full bg-rose-400" />
-                    {isHi ? `सुन रहा हूँ (${voiceLang === "hi-IN" ? "हिंदी" : "English"})... बोलिए` : `Listening (${voiceLang === "hi-IN" ? "Hindi" : "English"})... speak now`}
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-extrabold text-white tracking-tight flex items-center gap-1.5">
+                        <span className="truncate">{isHi ? "R.C. AI सहायक" : "R.C. AI Studio"}</span>
+                        <span className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold uppercase tracking-wide ${hasAiKey ? "bg-emerald-400/20 text-emerald-200 border border-emerald-300/30" : "bg-amber-300/20 text-amber-100 border border-amber-200/30"}`}>
+                          {hasAiKey ? "Gemini" : "Free"}
+                        </span>
+                      </div>
+                      <div className={`text-[10.5px] font-semibold truncate ${listening ? "text-rose-300" : isSpeakingNow ? "text-emerald-300" : busy ? "text-amber-200" : "text-white/65"}`}>
+                        {statusSubtitle}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      title={isHi ? "बोलने की भाषा बदलें" : "Switch voice language"}
+                      onClick={() => setVoiceLang((v) => (v === "hi-IN" ? "en-IN" : "hi-IN"))}
+                      className="px-2 py-1 rounded-full bg-white/12 border border-white/18 text-[9.5px] text-amber-200 font-extrabold hover:bg-white/20"
+                    >
+                      {voiceLang === "hi-IN" ? "HI" : "EN"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={autoSpeak ? "Mute AI voice" : "Enable AI voice"}
+                      onClick={() => { if (autoSpeak) stopSpeaking(); setAutoSpeak((v) => !v); }}
+                      className={`p-1.5 rounded-full border ${autoSpeak ? "bg-emerald-400/20 border-emerald-300/35 text-emerald-200" : "bg-white/10 border-white/15 text-white/55"}`}
+                    >
+                      <Icon name={autoSpeak ? "volume" : "volumeOff"} size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { stopSpeaking(); setMessages([{ id: uid(), role: "assistant", text: welcomeText }]); }}
+                      className="px-2 py-1 rounded-full bg-white/10 border border-white/15 text-[9.5px] text-white/85 font-bold hover:bg-white/20"
+                    >
+                      {isHi ? "साफ़" : "Clear"}
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={isHi ? "बंद करें" : "Close"}
+                      onClick={() => setOpen(false)}
+                      className="p-1.5 rounded-full bg-white/12 border border-white/20 text-white hover:bg-rose-500/35"
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Playful Frosted Quick-Action Capsules */}
+                <div className="relative z-10 px-3 py-2.5 border-b border-white/10 flex gap-1.5 overflow-x-auto">
+                  {quickChips.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => sendMessage(chip.q)}
+                      className="ai-chip-glass shrink-0 px-3 py-1.5 rounded-full text-[10.5px] font-bold text-amber-100 whitespace-nowrap"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Chat Stream */}
+                <div className="relative z-10 flex-1 overflow-y-auto px-3.5 py-3.5 space-y-3">
+                  {messages.map((m) => {
+                    const cleanText = m.text.replace(/\*\*/g, "");
+                    return (
+                      <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
+                        <div className={`max-w-[89%] rounded-[20px] px-3.5 py-2.5 text-[12px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "ai-bubble-user font-semibold rounded-br-[6px]" : "ai-bubble-bot text-slate-50 rounded-bl-[6px]"}`}>
+                          {cleanText}
+                        </div>
+                        {m.role === "assistant" && (
+                          <div className="mt-1.5 pl-1 space-y-1.5">
+                            {m.whatsapp && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const fn = openWhatsApp || ((ph, msg) => {
+                                    const clean = String(ph || "").replace(/\D/g, "");
+                                    const tgt = clean.length === 10 ? `91${clean}` : clean;
+                                    window.open(tgt ? `https://wa.me/${tgt}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+                                  });
+                                  fn(m.whatsapp.phone, m.whatsapp.message);
+                                  notify(isHi ? `WhatsApp खुल रहा है (${m.whatsapp.name})...` : `Opening WhatsApp (${m.whatsapp.name})...`);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-[#04140d] font-extrabold text-[11px] shadow-lg shadow-emerald-500/25 hover:brightness-110 active:scale-95 transition-all"
+                              >
+                                <Icon name="whatsapp" size={13} />
+                                {isHi ? `WhatsApp पर भेजें (${m.whatsapp.name})` : `Send on WhatsApp (${m.whatsapp.name})`}
+                              </button>
+                            )}
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/60 hover:text-amber-200 font-bold">Copy</button>
+                              <button
+                                type="button"
+                                onClick={() => (speakingId === m.id ? stopSpeaking() : speakText(cleanText, m.id))}
+                                className={`text-[10px] font-bold inline-flex items-center gap-0.5 ${speakingId === m.id ? "text-rose-300" : "text-emerald-300 hover:text-emerald-200"}`}
+                              >
+                                <Icon name={speakingId === m.id ? "volumeOff" : "volume"} size={11} />
+                                {speakingId === m.id ? (isHi ? "रोकें" : "Stop") : (isHi ? "सुनें" : "Listen")}
+                              </button>
+                              {m.action && (
+                                <button type="button" onClick={() => { setOpen(false); onNavigate(m.action.tab); }} className="text-[10px] text-amber-200 underline underline-offset-2 font-bold">{m.action.label}</button>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {listening && (
+                    <div className="ai-bubble-bot rounded-2xl px-3.5 py-2.5 inline-flex items-center gap-2.5 border-rose-400/40">
+                      <div className="flex items-center gap-1 h-4">
+                        {[0, 0.14, 0.28, 0.12, 0.24].map((d, i) => (
+                          <span key={i} className="ai-wave-bar" style={{ animationDelay: `${d}s` }} />
+                        ))}
+                      </div>
+                      <span className="text-[11px] font-bold text-rose-200">
+                        {isHi ? `सुन रहा हूँ (${voiceLang === "hi-IN" ? "हिंदी" : "English"})...` : `Listening (${voiceLang === "hi-IN" ? "Hindi" : "English"})...`}
+                      </span>
+                    </div>
+                  )}
+
+                  {isSpeakingNow && !listening && (
+                    <div className="inline-flex items-center gap-2 pl-1">
+                      <div className="flex items-center gap-1 h-3.5">
+                        {[0, 0.18, 0.08, 0.22].map((d, i) => (
+                          <span key={i} className="ai-wave-bar is-emerald" style={{ animationDelay: `${d}s`, height: "11px" }} />
+                        ))}
+                      </div>
+                      <span className="text-[10.5px] font-bold text-emerald-300">{isHi ? "बोल रहा हूँ..." : "Speaking..."}</span>
+                    </div>
+                  )}
+
+                  {busy && (
+                    <div className="ai-bubble-bot rounded-2xl px-3.5 py-2 inline-flex items-center gap-2 text-[11px] text-amber-200 font-semibold">
+                      <span className="w-3.5 h-3.5 rounded-full ai-liquid-orb is-busy inline-block" />
+                      {isHi ? "सोच रहा हूँ..." : "Thinking..."}
+                    </div>
+                  )}
+                  <div ref={endRef} />
+                </div>
+
+                {voiceNote && (
+                  <div className="relative z-10 mx-3 mb-2 px-3 py-1.5 rounded-2xl bg-rose-500/20 border border-rose-400/35 text-[10.5px] text-rose-100 flex items-center justify-between gap-2">
+                    <span>{voiceNote}</span>
+                    <button type="button" onClick={() => setVoiceNote("")} className="shrink-0 font-bold">✕</button>
                   </div>
                 )}
-                {busy && (
-                  <div className="text-[11px] text-amber-300/90 animate-pulse pl-1">{isHi ? "सोच रहा हूँ..." : "Thinking..."}</div>
-                )}
-                <div ref={endRef} />
+
+                {/* Liquid Glass Pill Input Dock */}
+                <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="relative z-10 p-3 pt-2 border-t border-white/12 bg-black/20">
+                  <div className="flex gap-1.5 items-center rounded-full p-1 bg-white/[0.08] border border-white/20 shadow-inner">
+                    <button
+                      type="button"
+                      aria-label={listening ? (isHi ? "सुनना बंद करें" : "Stop listening") : (isHi ? "बोलकर पूछें" : "Speak to ask")}
+                      onClick={toggleMic}
+                      className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${listening ? "bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-500/50" : "bg-white/10 border border-amber-300/40 text-amber-200 hover:bg-amber-300/20"}`}
+                    >
+                      <Icon name="mic" size={16} />
+                    </button>
+                    <input
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : (isHi ? "बोलें या लिखकर पूछें..." : "Speak or ask anything...")}
+                      className="flex-1 min-w-0 bg-transparent text-white placeholder:text-slate-300/65 px-2 py-2 text-xs focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={busy || !input.trim()}
+                      className="ios-btn-gold px-3.5 py-2 rounded-full text-xs shrink-0 disabled:opacity-40"
+                    >
+                      {isHi ? "भेजें" : "Send"}
+                    </button>
+                  </div>
+                </form>
               </div>
-
-              {voiceNote && (
-                <div className="px-3 py-1.5 bg-rose-500/20 border-t border-rose-400/30 text-[10px] text-rose-200 flex items-center justify-between gap-2">
-                  <span>{voiceNote}</span>
-                  <button type="button" onClick={() => setVoiceNote("")} className="shrink-0 font-bold">✕</button>
-                </div>
-              )}
-
-              <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="p-2 border-t border-white/10 flex gap-1.5 items-center bg-black/30">
-                <button
-                  type="button"
-                  aria-label={listening ? (isHi ? "सुनना बंद करें" : "Stop listening") : (isHi ? "बोलकर पूछें" : "Speak to ask")}
-                  onClick={toggleMic}
-                  className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${listening ? "bg-rose-500 text-white animate-pulse shadow-lg shadow-rose-500/40" : "ios-btn-glass border border-amber-400/40 text-amber-300"}`}
-                >
-                  <Icon name="mic" size={16} />
-                </button>
-                <input
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : (isHi ? "बोलें या लिखें..." : "Speak or type...")}
-                  className="flex-1 min-w-0 ios-input rounded-full px-3 py-2 text-xs"
-                />
-                <button type="submit" disabled={busy || !input.trim()} className="ios-btn-gold px-3 py-2 rounded-full text-xs shrink-0 disabled:opacity-45">
-                  {isHi ? "भेजें" : "Send"}
-                </button>
-              </form>
             </div>
           )}
         </>
