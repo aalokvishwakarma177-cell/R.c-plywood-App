@@ -41,14 +41,12 @@
     .liquid-blob { display: none; }
 
     .ios-glass-sheet {
-      position: relative;
       background: linear-gradient(150deg, rgba(255, 255, 255, 0.13) 0%, rgba(12, 22, 48, 0.62) 55%, rgba(255, 255, 255, 0.08) 100%);
       backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
       border: 1px solid rgba(255, 255, 255, 0.2);
       box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.36), 0 16px 36px -16px rgba(0, 0, 0, 0.68);
     }
     .ios-glass-tile {
-      position: relative;
       background: linear-gradient(160deg, rgba(255, 255, 255, 0.11) 0%, rgba(10, 18, 40, 0.68) 100%);
       border: 1px solid rgba(255, 255, 255, 0.17);
       box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.28), 0 10px 24px -12px rgba(0, 0, 0, 0.58);
@@ -64,20 +62,24 @@
     }
 
     .ios26-dock {
-      position: relative;
-      background: linear-gradient(180deg, rgba(255, 255, 255, 0.18) 0%, rgba(12, 22, 48, 0.84) 100%);
-      backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
-      border: 1px solid rgba(255, 255, 255, 0.28);
-      box-shadow: inset 0 1.5px 0 0 rgba(255, 255, 255, 0.48), 0 18px 36px -8px rgba(0, 0, 0, 0.8);
+      position: fixed;
+      left: 8px;
+      right: 8px;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      z-index: 50;
+      background: linear-gradient(180deg, rgba(16, 28, 62, 0.94) 0%, rgba(5, 11, 28, 0.97) 100%);
+      backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+      border: 1.5px solid rgba(250, 204, 21, 0.45);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.42), 0 14px 36px rgba(0, 0, 0, 0.92), 0 0 18px rgba(250, 204, 21, 0.16);
       touch-action: none;
       user-select: none;
     }
     .dock-slider-pill {
       position: absolute;
       top: 5px; bottom: 5px;
-      border-radius: 20px;
-      background: linear-gradient(145deg, rgba(253, 224, 71, 0.96) 0%, rgba(234, 179, 8, 0.9) 100%);
-      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.82), 0 6px 16px rgba(234, 179, 8, 0.45);
+      border-radius: 19px;
+      background: linear-gradient(145deg, #fef08a 0%, #facc15 55%, #eab308 100%);
+      box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.9), 0 6px 20px rgba(250, 204, 21, 0.62);
       pointer-events: none;
       transition: transform 0.24s var(--spring), width 0.24s var(--spring);
     }
@@ -1228,15 +1230,16 @@
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={() => setDragging(false)}
-          className="md:hidden fixed bottom-3 left-2 right-2 z-40 ios26-dock rounded-[26px] px-[5px] py-[5px] flex items-center justify-between no-print cursor-grab active:cursor-grabbing"
+          className="md:hidden fixed z-50 ios26-dock rounded-[26px] px-[5px] py-[5px] flex items-center justify-between no-print cursor-grab active:cursor-grabbing"
+          style={{ left: "8px", right: "8px", bottom: "calc(10px + env(safe-area-inset-bottom, 0px))" }}
         >
           {itemW > 0 && (
             <div className={`dock-slider-pill ${dragging ? "dragging" : ""}`} style={{ width: `${itemW}px`, transform: `translate3d(${pillX - 5}px, 0, 0)` }} />
           )}
           {navItems.map((item, idx) => (
-            <div key={item.id} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-colors duration-150 ${currentHighlight === idx ? "text-slate-950 font-extrabold" : "text-white/80 font-medium"}`}>
-              <Icon name={item.icon} size={17} />
-              <span className="text-[9px] leading-none tracking-tight truncate max-w-[46px]">{item.label}</span>
+            <div key={item.id} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-colors duration-150 ${currentHighlight === idx ? "text-slate-950 font-black" : "text-white/90 font-semibold"}`}>
+              <Icon name={item.icon} size={18} />
+              <span className="text-[9.5px] leading-none tracking-tight truncate max-w-[48px]">{item.label}</span>
             </div>
           ))}
         </nav>

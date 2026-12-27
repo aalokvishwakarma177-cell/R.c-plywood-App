@@ -45,10 +45,10 @@ const compiled = babel.transformSync(babelMatch[1], {
 
 if (!compiled || !compiled.code) throw new Error("Babel compilation failed");
 
-// 3. Inject pre-compiled Tailwind CSS right before custom <style> and replace Babel block with plain <script>
+// 3. Inject pre-compiled Tailwind CSS right before </head> (after custom <style>, matching Tailwind CDN cascade order)
 let out = html.replace(
-  "<style>",
-  `<style id="tw-precompiled">${twCss}</style>\n  <style>`
+  "</head>",
+  `  <style id="tw-precompiled">${twCss}</style>\n</head>`
 );
 out = out.replace(
   babelMatch[0],
