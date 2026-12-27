@@ -1713,7 +1713,7 @@
 
     const GEMINI_KEY_STORAGE = "rc_plywood_gemini_key";
     const GEMINI_MODEL_STORAGE = "rc_plywood_gemini_model";
-    const GEMINI_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash-lite"];
+    const GEMINI_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
 
     const getGeminiKey = () => {
       try { return String(localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch { return ""; }
@@ -1736,40 +1736,94 @@
       } catch {}
     };
 
-    const pickBestGeminiModel = (modelsList) => {
-      const usable = (modelsList || [])
+    const parseGeminiError = async (resp) => {
+      const errTxt = await resp.text().catch(() => "");
+      let msg = `HTTP ${resp.status}`;
+      try {
+        const parsed = JSON.parse(errTxt);
+        if (parsed?.error?.message) msg = `HTTP ${resp.status}: ${parsed.error.message}`;
+      } catch {
+        if (errTxt) msg = `HTTP ${resp.status}: ${errTxt.slice(0, 140)}`;
+      }
+      return msg;
+    };
+
+    const listGeminiFlashModels = async (apiKey) => {
+      const key = String(apiKey || "").trim();
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      if (!resp.ok) throw new Error(await parseGeminiError(resp));
+      const json = await resp.json();
+      const usable = (json?.models || [])
         .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
         .map((m) => String(m.name || "").replace(/^models\//, ""))
-        .filter((n) => /flash/i.test(n) && !/image|tts|audio|video|embedding|live/i.test(n));
+        .filter((n) => /flash/i.test(n) && !/image|tts|audio|video|embedding|live|thinking/i.test(n));
+      const ordered = [];
       for (const pref of GEMINI_DEFAULT_MODELS) {
-        if (usable.includes(pref)) return pref;
+        if (usable.includes(pref)) ordered.push(pref);
       }
-      return usable[0] || GEMINI_DEFAULT_MODELS[0];
+      for (const u of usable) {
+        if (!ordered.includes(u)) ordered.push(u);
+      }
+      return ordered.length ? ordered : [...GEMINI_DEFAULT_MODELS];
+    };
+
+    const extractGeminiText = (json) => {
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      return parts
+        .filter((p) => !p?.thought && typeof p?.text === "string")
+        .map((p) => p.text)
+        .join("")
+        .trim();
+    };
+
+    const probeGeminiModel = async (key, model) => {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: "Reply OK" }] }],
+          generationConfig: { maxOutputTokens: 16 }
+        })
+      });
+      if (!resp.ok) {
+        const msg = await parseGeminiError(resp);
+        const err = new Error(msg);
+        err.status = resp.status;
+        throw err;
+      }
+      const json = await resp.json();
+      const txt = extractGeminiText(json);
+      if (!txt && json?.candidates?.[0]?.finishReason) {
+        throw new Error(`Empty response (${json.candidates[0].finishReason})`);
+      }
+      return true;
     };
 
     const testGeminiApiKey = async (apiKey) => {
       const key = String(apiKey || "").trim();
       if (!key) throw new Error("API key is empty");
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
-      if (!resp.ok) {
-        const errBody = await resp.text().catch(() => "");
-        let msg = `HTTP ${resp.status}`;
-        try { msg = JSON.parse(errBody)?.error?.message || msg; } catch {}
-        throw new Error(msg);
+      const candidates = await listGeminiFlashModels(key);
+      let lastErr = null;
+      for (const model of candidates.slice(0, 6)) {
+        try {
+          await probeGeminiModel(key, model);
+          setGeminiModel(model);
+          return model;
+        } catch (err) {
+          lastErr = err;
+          if (err.status === 401 || err.status === 403) throw err;
+        }
       }
-      const json = await resp.json();
-      const model = pickBestGeminiModel(json?.models || []);
-      setGeminiModel(model);
-      return model;
+      throw lastErr || new Error("No working Flash model found for this key");
     };
 
     const runGeminiBillOcr = async (source, { apiKey, rotation = 0, isHi = false, onStatus } = {}) => {
       const key = String(apiKey || getGeminiKey() || "").trim();
-      if (!key) throw new Error("Gemini API key not configured");
+      if (!key) throw new Error("Gemini API key not configured (Settings → AI Scanner)");
       const emit = (p, s) => onStatus && onStatus(p, s);
-      emit(12, isHi ? "फ़ोटो तैयार की जा रही है..." : "Preparing photo for AI...");
+      emit(10, isHi ? "फ़ोटो तैयार की जा रही है..." : "Preparing photo for AI...");
       const prep = await preprocessImageForOcr(source, { rotation, mode: "original", maxDim: 1600 });
-      const dataUrl = prep.canvas.toDataURL("image/jpeg", 0.86);
+      const dataUrl = prep.canvas.toDataURL("image/jpeg", 0.85);
       const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
 
       const prompt = [
@@ -1787,59 +1841,93 @@
       ].join("\n");
 
       const cachedModel = getGeminiModel();
-      const candidates = [cachedModel, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const baseList = [cachedModel, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const tried = new Set();
+      let queue = [...baseList];
+      let listedDynamic = false;
 
       let lastErr = null;
       let usedModel = "";
       let parsedJson = null;
 
-      for (let idx = 0; idx < candidates.length; idx++) {
-        const model = candidates[idx];
-        emit(35 + idx * 12, isHi ? `AI से बिल पढ़ा जा रहा है (${model})...` : `Reading bill with AI (${model})...`);
+      const callModel = async (model, useJsonMime) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 45000);
+        const timer = setTimeout(() => controller.abort(), 50000);
         try {
+          const genCfg = useJsonMime
+            ? { maxOutputTokens: 4096, responseMimeType: "application/json" }
+            : { maxOutputTokens: 4096 };
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{
+                role: "user",
                 parts: [
                   { text: prompt },
-                  { inline_data: { mime_type: "image/jpeg", data: b64 } }
+                  { inlineData: { mimeType: "image/jpeg", data: b64 } }
                 ]
               }],
-              generationConfig: {
-                temperature: 0.1,
-                responseMimeType: "application/json"
-              }
+              generationConfig: genCfg
             })
           });
-          clearTimeout(timer);
           if (!resp.ok) {
-            const errTxt = await resp.text().catch(() => "");
-            let msg = `HTTP ${resp.status}`;
-            try { msg = JSON.parse(errTxt)?.error?.message || msg; } catch {}
-            lastErr = new Error(msg);
-            if (resp.status === 404 || resp.status === 400 && /model/i.test(msg)) continue;
-            if (resp.status === 503 || resp.status === 429) continue;
-            throw lastErr;
+            const msg = await parseGeminiError(resp);
+            const err = new Error(msg);
+            err.status = resp.status;
+            throw err;
           }
           const json = await resp.json();
-          const txtOut = json?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim() || "";
+          const txtOut = extractGeminiText(json);
+          if (!txtOut) {
+            const reason = json?.candidates?.[0]?.finishReason || json?.promptFeedback?.blockReason || "empty";
+            throw new Error(`AI returned empty text (${reason})`);
+          }
           const cleanJson = txtOut.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
           const startIdx = cleanJson.indexOf("{");
           const endIdx = cleanJson.lastIndexOf("}");
-          if (startIdx < 0 || endIdx <= startIdx) throw new Error("AI returned unexpected format");
-          parsedJson = JSON.parse(cleanJson.slice(startIdx, endIdx + 1));
+          if (startIdx < 0 || endIdx <= startIdx) throw new Error(`AI format error: ${cleanJson.slice(0, 120)}`);
+          return JSON.parse(cleanJson.slice(startIdx, endIdx + 1));
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      while (queue.length > 0 && tried.size < 6) {
+        const model = queue.shift();
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+        emit(25 + tried.size * 11, isHi ? `AI से बिल पढ़ा जा रहा है (${model})...` : `Reading bill with AI (${model})...`);
+        try {
+          try {
+            parsedJson = await callModel(model, true);
+          } catch (mimeErr) {
+            // Retry same model without responseMimeType if a model rejects HTTP 400 on JSON mode
+            if (mimeErr?.status === 400) {
+              parsedJson = await callModel(model, false);
+            } else {
+              throw mimeErr;
+            }
+          }
           usedModel = model;
           setGeminiModel(model);
           break;
         } catch (err) {
-          clearTimeout(timer);
-          lastErr = err?.name === "AbortError" ? new Error(isHi ? "AI टाइमआउट — दोबारा कोशिश करें" : "AI request timed out") : err;
-          if (!/404|503|429|model/i.test(String(lastErr?.message || ""))) break;
+          lastErr = err?.name === "AbortError"
+            ? new Error(isHi ? `AI टाइमआउट (${model}) — दोबारा कोशिश करें` : `AI timed out (${model})`)
+            : err;
+          const st = lastErr?.status || 0;
+          if (st === 401 || st === 403) break;
+          if (!listedDynamic && (st === 404 || st === 400 || st === 429 || st === 503)) {
+            listedDynamic = true;
+            try {
+              const dyn = await listGeminiFlashModels(key);
+              for (const d of dyn) {
+                if (!tried.has(d) && !queue.includes(d)) queue.push(d);
+              }
+            } catch {}
+          }
         }
       }
 
@@ -3273,15 +3361,22 @@
         const clean = aiKey.trim();
         if (!clean) { setGeminiKey(""); setGeminiModel(""); setAiMsg(""); notify(isHiS ? "AI कुंजी हटाई गई" : "AI key removed"); return; }
         setAiTesting(true);
-        setAiMsg(isHiS ? "जाँच हो रही है..." : "Testing key...");
+        setAiMsg(isHiS ? "जाँच हो रही है (मॉडल टेस्ट)..." : "Testing key & model...");
         try {
           const model = await testGeminiApiKey(clean);
           setGeminiKey(clean);
           setAiMsg(isHiS ? `✓ चालू है! मॉडल: ${model}` : `✓ Ready! Model: ${model}`);
           notify(isHiS ? "हाथ से लिखे बिल का AI स्कैनर चालू ✓" : "AI Handwritten Bill Scanner Ready ✓");
         } catch (err) {
-          setAiMsg("✕ " + (err?.message || "Invalid key"));
-          notify(isHiS ? "API कुंजी सही नहीं है" : "Invalid API key");
+          const msg = err?.message || "Invalid key";
+          if (err?.status === 429 || err?.status === 503) {
+            setGeminiKey(clean);
+            setAiMsg(isHiS ? `⚠ सेव हो गया (${msg}) — 1 मिनट बाद स्कैन करें` : `⚠ Saved (${msg}) — retry scan shortly`);
+            notify(isHiS ? "कुंजी सेव (सर्वर अभी व्यस्त)" : "Key saved (server busy)");
+          } else {
+            setAiMsg("✕ " + msg);
+            notify(isHiS ? "API कुंजी जाँच विफल — लाल मैसेज देखें" : "API key test failed — see message");
+          }
         } finally {
           setAiTesting(false);
         }
