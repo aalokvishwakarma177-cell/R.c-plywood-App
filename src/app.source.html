@@ -1079,8 +1079,15 @@
       };
     }
 
+    let _syncQueue = Promise.resolve();
     async function syncDiff(shopId, prevData, nextData) {
       if (!shopId || !nextData) return 0;
+      const run = () => _syncDiffImpl(shopId, prevData, nextData);
+      const p = _syncQueue.then(run, run);
+      _syncQueue = p.catch(() => {});
+      return p;
+    }
+    async function _syncDiffImpl(shopId, prevData, nextData) {
       const ops = [];
       const prevSettingsSig = stableJson({ lang: prevData?.lang, settings: prevData?.settings });
       const nextSettingsSig = stableJson({ lang: nextData?.lang, settings: nextData?.settings });
@@ -1292,9 +1299,22 @@
       }
       const allowedCats = new Set(["bill", "supplier", "customer", "payment", "other"]);
       const cat = allowedCats.has(meta.category) ? meta.category : "other";
-      const rawMime = String(prepared.mimeType || "application/octet-stream").toLowerCase().trim();
+      let rawMime = String(prepared.mimeType || "").toLowerCase().trim();
+      const lowerName = String(meta.name || prepared.name || "").toLowerCase();
+      if (rawMime === "image/jpg" || rawMime === "image/pjpeg") rawMime = "image/jpeg";
+      else if (rawMime === "image/x-png") rawMime = "image/png";
+      if (!rawMime || rawMime === "application/octet-stream") {
+        if (/\.jpe?g$/.test(lowerName)) rawMime = "image/jpeg";
+        else if (/\.png$/.test(lowerName)) rawMime = "image/png";
+        else if (/\.webp$/.test(lowerName)) rawMime = "image/webp";
+        else if (/\.gif$/.test(lowerName)) rawMime = "image/gif";
+        else if (/\.pdf$/.test(lowerName)) rawMime = "application/pdf";
+        else if (/\.csv$/.test(lowerName)) rawMime = "text/csv";
+        else if (/\.txt$/.test(lowerName)) rawMime = "text/plain";
+        else rawMime = "application/octet-stream";
+      }
       if (!ALLOWED_UPLOAD_MIMES.has(rawMime)) {
-        throw new Error("Unsupported file type for security reasons. Please upload JPG, PNG, WebP, PDF, or standard documents.");
+        throw new Error("Unsupported file type. Please upload JPG, PNG, WebP, PDF, or standard documents.");
       }
       const fileDoc = {
         ownerId: shopId,
@@ -1619,11 +1639,22 @@
 
     const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
     const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-    const todayStr = () => new Date().toISOString().slice(0, 10);
+    const toLocalDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const todayStr = () => toLocalDateStr(new Date());
     const addDaysStr = (dateStr, days) => {
-      const d = new Date(dateStr || Date.now());
+      const parts = String(dateStr || "").split("-").map(Number);
+      const d = (parts.length === 3 && parts.every((n) => Number.isFinite(n)))
+        ? new Date(parts[0], parts[1] - 1, parts[2])
+        : new Date();
       d.setDate(d.getDate() + days);
-      return d.toISOString().slice(0, 10);
+      return toLocalDateStr(d);
+    };
+    const nextBillNo = (bills) => {
+      const maxNo = (bills || []).reduce((mx, b) => {
+        const n = parseInt(String(b?.billNo || "").replace(/\D/g, ""), 10);
+        return Number.isFinite(n) && n > mx ? n : mx;
+      }, 0);
+      return `RC-${String(maxNo + 1).padStart(3, "0")}`;
     };
 
     function useClock() {
@@ -2655,16 +2686,24 @@
         if (!m || tried.has(m)) continue;
         tried.add(m);
         try {
-          const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-              body: JSON.stringify({
-                contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: b64 } }, { text: prompt }] }]
-              })
-            }
-          );
+          const qrCtrl = new AbortController();
+          const qrTimer = setTimeout(() => qrCtrl.abort(), 15000);
+          let resp;
+          try {
+            resp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+              {
+                method: "POST",
+                signal: qrCtrl.signal,
+                headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+                body: JSON.stringify({
+                  contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: b64 } }, { text: prompt }] }]
+                })
+              }
+            );
+          } finally {
+            clearTimeout(qrTimer);
+          }
           if (!resp.ok) {
             if (!listed && [404, 400, 429, 503].includes(resp.status)) {
               listed = true;
@@ -3165,8 +3204,18 @@
         if (!cloudReady || !window.__RC_CLOUD__) return;
         let unsubMeta = null;
         let cancelled = false;
+        let prevUid = cloudUserRef.current?.uid || null;
         const unsubAuth = window.__RC_CLOUD__.onAuthChange((user) => {
           if (unsubMeta) { unsubMeta(); unsubMeta = null; }
+          const nextUid = user?.uid || null;
+          if (prevUid && prevUid !== nextUid) {
+            const langNow = dataRef.current?.lang || "en";
+            const cleanData = { ...DEFAULT_STATE, lang: langNow };
+            dataRef.current = cleanData;
+            setDataState(cleanData);
+            wipeSessionCaches(true);
+          }
+          prevUid = nextUid;
           setCloudUser(user || null);
           setCloudError("");
           setCloudEmptyWithLocal(false);
@@ -3344,8 +3393,8 @@
       const wipeSessionCaches = (clearKeys = false) => {
         try { window.__RC_CLOUD__ && window.__RC_CLOUD__.clearFileCache && window.__RC_CLOUD__.clearFileCache(); } catch {}
         setFiles([]);
-        setPaymentQrUrl("");
-        setPaymentQrMeta(null);
+        setPaymentQrLocal("");
+        setPaymentQrCloud("");
         setSelectedBillId(null);
         setEditingBill(null);
         if (clearKeys) {
@@ -3445,18 +3494,21 @@
           notify(dataRef.current.lang === "hi" ? "सिर्फ़ मुख्य मालिक (Owner) डेटा रीसेट कर सकते हैं" : "Only the primary shop owner can reset shop data");
           return;
         }
-        dataRef.current = DEFAULT_STATE;
-        setDataState(DEFAULT_STATE);
+        const langNow = dataRef.current?.lang || "en";
         if (u && sid && window.__RC_CLOUD__) {
           try {
             await window.__RC_CLOUD__.clearAllCloud(sid);
           } catch (err) {
             setCloudStatus("error");
             setCloudError(err?.message || String(err));
-            notify(dataRef.current.lang === "hi" ? "क्लाउड रीसेट विफल" : "Cloud reset failed");
+            notify(langNow === "hi" ? "क्लाउड रीसेट विफल" : "Cloud reset failed");
             return;
           }
         }
+        const resetData = { ...DEFAULT_STATE, lang: langNow };
+        dataRef.current = resetData;
+        setDataState(resetData);
+        wipeSessionCaches(true);
         notify("Reset Done");
       };
 
@@ -3722,6 +3774,18 @@
             qrEl.style.width = sz;
             qrEl.style.height = sz;
           });
+        } else {
+          clone.querySelectorAll("td, th").forEach((cell) => {
+            cell.style.paddingTop = "2px";
+            cell.style.paddingBottom = "2px";
+            cell.style.fontSize = "8.8px";
+            cell.style.lineHeight = "1.18";
+            cell.style.verticalAlign = "middle";
+          });
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            qrEl.style.width = "76px";
+            qrEl.style.height = "76px";
+          });
         }
         host.appendChild(clone);
         document.body.appendChild(host);
@@ -3769,7 +3833,8 @@
         try {
           const fullH = Math.max(captureTarget.scrollHeight, captureTarget.offsetHeight, 600);
           // Safe Android WebView GPU texture cap (~3600px max edge prevents blank/black tiles & OOM)
-          const safeScale = Math.max(1.25, Math.min(requestedScale, 2, 3600 / Math.max(794, fullH)));
+          const capScale = 3600 / Math.max(794, fullH);
+          const safeScale = Math.max(0.75, Math.min(requestedScale, 2, capScale));
           rawCanvas = await h2c(captureTarget, {
             scale: safeScale,
             backgroundColor: "#ffffff",
@@ -3915,19 +3980,22 @@
           document.body.appendChild(sheet);
           try { if (img.decode) await img.decode(); } catch {}
           document.documentElement.setAttribute("data-rc-img-print", "1");
-          const onAfterPrint = () => {
+          let cleaned = false;
+          const finish = () => {
+            if (cleaned) return;
+            cleaned = true;
             window.removeEventListener("afterprint", onAfterPrint);
-            setTimeout(cleanupPrintSheet, 250);
+            window.removeEventListener("pointerdown", onBack);
+            window.removeEventListener("focus", onBack);
+            cleanupPrintSheet();
           };
+          const onAfterPrint = () => setTimeout(finish, 250);
+          const onBack = () => finish();
           window.addEventListener("afterprint", onAfterPrint);
           window.print();
           // Extra safety cleanup in case WebView skips afterprint event after returning to app
           setTimeout(() => {
-            const onBack = () => {
-              window.removeEventListener("pointerdown", onBack);
-              window.removeEventListener("focus", onBack);
-              cleanupPrintSheet();
-            };
+            if (cleaned) return;
             window.addEventListener("pointerdown", onBack, { once: true });
             window.addEventListener("focus", onBack, { once: true });
           }, 1200);
@@ -4086,6 +4154,7 @@
           <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }} />
 
           <AiHelperAgent
+            key={cloudUser?.uid || "local"}
             lang={data.lang || "en"}
             data={data}
             files={files}
@@ -4416,7 +4485,7 @@
           const used = validItems.filter((vi) => vi.stockId === s.id).reduce((sum, vi) => sum + Number(vi.qty || 0), 0);
           return used > 0 ? { ...s, qty: Math.max(0, Number(s.qty) - used) } : s;
         });
-        const billId = uid(), billNo = `RC-${String(data.bills.length + 1).padStart(3, "0")}`;
+        const billId = uid(), billNo = nextBillNo(data.bills);
         const newBill = {
           id: billId, billNo, date: todayStr(), dueDate: addDaysStr(todayStr(), 3),
           customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
@@ -5967,7 +6036,9 @@
           const url = existingUrl || await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
           const res = await fetch(url);
           const blob = await res.blob();
-          const file = new File([blob], meta.name || "file", { type: meta.mimeType || blob.type || "application/octet-stream" });
+          let safeShareName = String(meta.name || "file").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "file";
+          if (/\.(html?|xhtml|svg|js|mjs|cjs|php|bat|sh|exe)$/i.test(safeShareName)) safeShareName += ".txt";
+          const file = new File([blob], safeShareName, { type: meta.mimeType || blob.type || "application/octet-stream" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: meta.name });
             return;
@@ -6451,7 +6522,7 @@
         .map((c) => ({ name: c.name, phone: c.phone || "", balance: Number(c.balance || 0) }));
       const totalCustDue = customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
       const lowStock = stock
-        .filter((it) => Number(it.qty || 0) <= Number(it.minQty ?? 5))
+        .filter((it) => Number(it.qty || 0) <= Number(it.minAlert ?? 5))
         .slice(0, 10)
         .map((it) => ({ name: it.name, qty: Number(it.qty || 0), unit: it.unit || "sheet" }));
       const recentBills = bills.slice(0, 10).map((b) => ({
@@ -7253,6 +7324,12 @@
             if (ctrl.signal.aborted) return;
             if (res?.url) {
               audioCacheRef.current.set(cacheKey, res.url);
+              while (audioCacheRef.current.size > 12) {
+                const oldKey = audioCacheRef.current.keys().next().value;
+                const oldUrl = audioCacheRef.current.get(oldKey);
+                audioCacheRef.current.delete(oldKey);
+                try { if (oldUrl) URL.revokeObjectURL(oldUrl); } catch {}
+              }
               playUrl(res.url, `${profile.geminiVoice} • HD`);
               return;
             }

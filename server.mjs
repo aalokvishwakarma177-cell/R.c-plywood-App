@@ -15,7 +15,8 @@ const BASE_SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
   "Cross-Origin-Opener-Policy": "same-origin-allow-popups",
-  "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()"
+  "Permissions-Policy": "camera=(self), microphone=(self), geolocation=(), payment=(), usb=()",
+  "Content-Security-Policy": "base-uri 'self'; object-src 'none'; frame-ancestors 'none';"
 };
 
 const STATIC_FILES = new Map([

@@ -298,14 +298,14 @@ service cloud.firestore {
         allow delete: if settingId == 'main' && isOwner(shopId) && isVerified();
         allow list: if false;
         allow create: if settingId == 'main'
-          && isShopMember(shopId)
+          && isOwner(shopId)
+          && isVerified()
           && request.resource.data.ownerId == shopId
-          && isValidShopSettings(request.resource.data)
-          && (request.auth.uid == shopId || (request.resource.data.workerUrl == '' && request.resource.data.syncCode == ''));
+          && isValidShopSettings(request.resource.data);
         allow update: if settingId == 'main'
           && isShopMember(shopId)
           && areImmutableFieldsUnchanged(['ownerId'])
-          && (request.auth.uid == shopId || areImmutableFieldsUnchanged(['workerUrl', 'syncCode']))
+          && (request.auth.uid == shopId || areImmutableFieldsUnchanged(['workerUrl', 'syncCode', 'bankName', 'accountNo', 'ifscCode', 'upiId', 'payPhone', 'gstin', 'shopName']))
           && isValidShopSettings(request.resource.data);
       }
 
@@ -350,28 +350,36 @@ service cloud.firestore {
       }
 
       match /files/{fileId} {
-        allow get, list, delete: if isShopMember(shopId);
+        allow get, list: if isShopMember(shopId);
+        allow delete: if isShopMember(shopId)
+          && (request.auth.uid == shopId || !(resource.data.note.matches("(?s)^PAYMENT_QR:.*")));
         allow create: if isShopMember(shopId)
           && isVerified()
           && request.resource.data.ownerId == shopId
           && isValidFileItem(request.resource.data, fileId)
-          && request.resource.data.uploadedByEmail.lower() == callerEmail();
+          && request.resource.data.uploadedByEmail.lower() == callerEmail()
+          && (request.auth.uid == shopId || !(request.resource.data.note.matches("(?s)^PAYMENT_QR:.*")));
         allow update: if isShopMember(shopId)
           && areImmutableFieldsUnchanged(['ownerId', 'id', 'size', 'chunkCount', 'mimeType', 'uploadedByEmail'])
-          && isValidFileItem(request.resource.data, fileId);
+          && isValidFileItem(request.resource.data, fileId)
+          && (request.auth.uid == shopId || (!(resource.data.note.matches("(?s)^PAYMENT_QR:.*")) && !(request.resource.data.note.matches("(?s)^PAYMENT_QR:.*"))));
 
         match /chunks/{chunkId} {
-          allow get, list, delete: if isShopMember(shopId);
+          allow get, list: if isShopMember(shopId);
+          allow delete: if isShopMember(shopId)
+            && (request.auth.uid == shopId || !exists(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)) || !(get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.note.matches("(?s)^PAYMENT_QR:.*")));
           allow create: if isShopMember(shopId)
             && request.resource.data.ownerId == shopId
             && isValidFileChunk(request.resource.data, chunkId)
             && exists(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId))
-            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount;
+            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount
+            && (request.auth.uid == shopId || !(get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.note.matches("(?s)^PAYMENT_QR:.*")));
           allow update: if isShopMember(shopId)
             && areImmutableFieldsUnchanged(['ownerId', 'index'])
             && isValidFileChunk(request.resource.data, chunkId)
             && exists(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId))
-            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount;
+            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount
+            && (request.auth.uid == shopId || !(get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.note.matches("(?s)^PAYMENT_QR:.*")));
         }
       }
     }
