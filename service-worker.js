@@ -1,4 +1,4 @@
-const CACHE_NAME = "rc-plywood-shell-v24";
+const CACHE_NAME = "rc-plywood-shell-v25";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
@@ -30,14 +30,14 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/.well-known/") || url.pathname === "/healthz") return;
 
-  // HTML navigations: network-first (2.5s fallback to cache) so users ALWAYS get fresh fixes on 1st load
+  // HTML navigations: network-first (4s fallback to cache) so users ALWAYS get fresh fixes
   const isHtml = req.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html";
   if (isHtml) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match("/") || await cache.match(req);
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 2500);
+        const timer = setTimeout(() => controller.abort(), 4000);
         try {
           const res = await fetch(req, { signal: controller.signal, cache: "no-cache" });
           clearTimeout(timer);
@@ -48,14 +48,17 @@ self.addEventListener("fetch", (event) => {
         } catch {
           clearTimeout(timer);
           if (cached) return cached;
-          return fetch(req);
+          return new Response("Offline — please check your internet connection.", {
+            status: 503,
+            headers: { "Content-Type": "text/plain; charset=utf-8" }
+          });
         }
       })
     );
     return;
   }
 
-  // Static assets (icons, manifest): stale-while-revalidate for instant loads
+  // Static assets (icons, manifest): stale-while-revalidate; never return HTML for non-HTML misses
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {
       const cached = await cache.match(req);
@@ -72,7 +75,7 @@ self.addEventListener("fetch", (event) => {
         return cached;
       }
       const net = await networkPromise;
-      return net || (await cache.match("/"));
+      return net || new Response("", { status: 503, statusText: "Offline" });
     })
   );
 });

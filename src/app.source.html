@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#030712" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="R.C. Plywood" />
@@ -58,10 +59,10 @@
     .liquid-blob { display: none; }
 
     .ios-glass-sheet {
-      background: linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(11, 20, 42, 0.72) 48%, rgba(6, 12, 26, 0.82) 100%);
-      backdrop-filter: blur(16px) saturate(145%); -webkit-backdrop-filter: blur(16px) saturate(145%);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(11, 20, 42, 0.80) 48%, rgba(6, 12, 26, 0.88) 100%);
+      backdrop-filter: blur(8px) saturate(135%); -webkit-backdrop-filter: blur(8px) saturate(135%);
       border: 1px solid var(--glass-border);
-      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.19), 0 20px 44px -20px rgba(0, 0, 0, 0.82);
+      box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.19), 0 16px 36px -18px rgba(0, 0, 0, 0.78);
     }
     .lux-hero-card {
       background:
@@ -192,8 +193,8 @@
       50% { transform: scaleY(1); opacity: 1; }
     }
     @keyframes aiFabGlow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(228, 185, 76, 0.42), 0 12px 28px -6px rgba(0, 0, 0, 0.72), inset 0 1.5px 0 rgba(255, 253, 240, 0.9); }
-      50% { box-shadow: 0 0 0 7px rgba(228, 185, 76, 0), 0 14px 32px -6px rgba(228, 185, 76, 0.55), inset 0 1.5px 0 rgba(255, 253, 240, 0.95); }
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.045); }
     }
     .ai-backdrop {
       background: rgba(2, 6, 18, 0.54);
@@ -278,7 +279,9 @@
     .ai-fab-liquid {
       background: linear-gradient(145deg, #f8e5a3 0%, #e4b94c 48%, #b3831e 100%);
       border: 1.5px solid rgba(255, 255, 255, 0.78);
+      box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.72), inset 0 1.5px 0 rgba(255, 253, 240, 0.9);
       animation: aiFabGlow 3.2s ease-in-out infinite;
+      will-change: transform;
       transition: transform 0.18s var(--spring);
     }
     .ai-fab-liquid:active { transform: scale(0.92); }
@@ -296,31 +299,32 @@
 
     @page {
       size: A4 portrait;
-      margin: 6mm;
+      margin: 7mm;
     }
     @media print {
       *, *::before, *::after {
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
         box-shadow: none !important;
         text-shadow: none !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
       }
       html, body {
+        color-scheme: light !important;
         background: #ffffff !important;
-        color: #0f172a !important;
+        color: #000000 !important;
         margin: 0 !important;
         padding: 0 !important;
         width: 100% !important;
         height: auto !important;
         min-height: 0 !important;
         overflow: visible !important;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important;
         -webkit-text-size-adjust: 100% !important;
       }
       .no-print, .ios26-wallpaper, aside, nav, .ios26-dock, .ai-fab-liquid, .ai-backdrop, .print\:hidden {
         display: none !important;
         visibility: hidden !important;
       }
-      /* Flatten dark app shell flex wrappers so Android WebView / Safari / Firefox print full width */
       #root, #root > div, #root > div > div, .min-h-screen, main, .ios-view-enter {
         display: block !important;
         position: static !important;
@@ -331,7 +335,7 @@
         min-height: 0 !important;
         height: auto !important;
         background: #ffffff !important;
-        color: #0f172a !important;
+        color: #000000 !important;
         overflow: visible !important;
         transform: none !important;
         opacity: 1 !important;
@@ -340,73 +344,91 @@
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
+      /* Pure-white high-contrast GST bill: NEVER prints as dark-blue/black slab on ANY printer */
       #printable-bill {
+        color-scheme: light !important;
+        display: block !important;
+        position: static !important;
         width: 100% !important;
-        max-width: 198mm !important;
-        min-height: 256mm !important;
+        max-width: 196mm !important;
+        min-height: 0 !important;
+        height: auto !important;
         margin: 0 auto !important;
         padding: 0 !important;
         border-radius: 0 !important;
-        box-shadow: none !important;
-        border: 1px solid #94a3b8 !important;
+        border: 1.5px solid #000000 !important;
         background: #ffffff !important;
-        color: #0f172a !important;
-        display: flex !important;
-        flex-direction: column !important;
+        color: #000000 !important;
         overflow: visible !important;
-        position: static !important;
         box-sizing: border-box !important;
       }
-      /* Force crisp 2-column desktop invoice layout even when printing from a 390px phone WebView */
+      #printable-bill * {
+        color: #000000 !important;
+      }
       #printable-bill [data-inv-hdr="1"] {
         display: flex !important;
         flex-direction: row !important;
         flex-wrap: nowrap !important;
         justify-content: space-between !important;
         align-items: flex-start !important;
-        gap: 10px !important;
+        gap: 12px !important;
+        padding: 14px 18px !important;
+        border-bottom: 2px solid #000000 !important;
+        background: #ffffff !important;
       }
       #printable-bill [data-inv-hdr="1"] > .inv-top-wave {
-        flex: 0 1 auto !important;
-        max-width: 60% !important;
+        flex: 1 1 56% !important;
+        max-width: 58% !important;
         min-width: 0 !important;
-        padding: 14px 36px 18px 20px !important;
-        background-color: #072852 !important;
-        background-image: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%) !important;
-        color: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        background: #ffffff !important;
+        background-image: none !important;
       }
       #printable-bill [data-inv-hdr="1"] > .inv-top-wave h2 {
-        font-size: 18px !important;
+        font-size: 20px !important;
+        font-weight: 900 !important;
         white-space: normal !important;
         line-height: 1.15 !important;
       }
+      #printable-bill [data-inv-hdr="1"] > .inv-top-wave .bg-amber-400 {
+        background: #ffffff !important;
+        border: 2px solid #000000 !important;
+        color: #000000 !important;
+      }
       #printable-bill [data-inv-hdr="1"] > .inv-top-wave .uppercase {
         white-space: normal !important;
+        font-weight: 700 !important;
       }
       #printable-bill [data-inv-hdr="1"] > div:last-child {
-        flex: 1 0 auto !important;
+        flex: 1 1 42% !important;
         min-width: 0 !important;
-        padding: 14px 20px 10px 8px !important;
+        padding: 0 !important;
         text-align: right !important;
       }
       #printable-bill [data-inv-meta="1"] {
         display: grid !important;
-        grid-template-columns: 1.15fr 0.85fr !important;
-        gap: 14px !important;
-        padding: 10px 20px !important;
+        grid-template-columns: 1.12fr 0.88fr !important;
+        gap: 12px !important;
+        padding: 10px 18px !important;
         align-items: start !important;
+        border-bottom: 1px solid #000000 !important;
+        font-size: 11.5px !important;
       }
       #printable-bill [data-inv-meta="1"] > div:last-child {
         text-align: right !important;
+        min-width: 0 !important;
+        overflow-wrap: anywhere !important;
       }
       #printable-bill [data-inv-body="1"] {
-        flex: 0 0 auto !important;
-        padding: 10px 20px 6px 20px !important;
+        display: block !important;
+        padding: 10px 18px 8px 18px !important;
       }
       #printable-bill table {
         width: 100% !important;
         border-collapse: collapse !important;
-        table-layout: auto !important;
+        table-layout: fixed !important;
       }
       #printable-bill thead { display: table-header-group !important; }
       #printable-bill tr {
@@ -414,43 +436,70 @@
         page-break-inside: avoid !important;
       }
       #printable-bill thead tr {
-        background-color: #0b4f8a !important;
-        color: #ffffff !important;
-        border: 1px solid #072852 !important;
+        background: #e8eef5 !important;
+        border-top: 1.5px solid #000000 !important;
+        border-bottom: 1.5px solid #000000 !important;
       }
+      #printable-bill thead th {
+        background: #e8eef5 !important;
+        font-weight: 800 !important;
+        border-left: 0.75px solid #64748b !important;
+        border-right: 0.75px solid #64748b !important;
+      }
+      #printable-bill thead th:nth-child(1) { width: 7% !important; }
+      #printable-bill thead th:nth-child(2) { width: 41% !important; }
+      #printable-bill thead th:nth-child(3) { width: 22% !important; }
+      #printable-bill thead th:nth-child(4) { width: 14% !important; }
+      #printable-bill thead th:nth-child(5) { width: 16% !important; }
       #printable-bill tbody tr {
-        border-bottom: 1px solid #cbd5e1 !important;
+        background: #ffffff !important;
+        border-bottom: 1px solid #475569 !important;
+      }
+      #printable-bill tbody tr:nth-child(even) {
+        background: #f8fafc !important;
+      }
+      #printable-bill tbody td {
+        font-weight: 600 !important;
+        border-left: 0.75px solid #94a3b8 !important;
+        border-right: 0.75px solid #94a3b8 !important;
+        overflow-wrap: anywhere !important;
+        word-break: break-word !important;
       }
       #printable-bill [data-inv-col="num"] {
-        white-space: nowrap !important;
+        white-space: normal !important;
+        font-variant-numeric: tabular-nums !important;
       }
       #printable-bill [data-inv-summary="1"] {
-        flex: 0 0 auto !important;
         display: grid !important;
         grid-template-columns: 1.12fr 0.88fr !important;
-        gap: 16px !important;
-        padding: 14px 20px !important;
+        gap: 14px !important;
+        padding: 12px 18px !important;
         align-items: start !important;
+        border-top: 1.5px solid #000000 !important;
+        background: #ffffff !important;
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
       #printable-bill [data-inv-grand="1"] {
-        background-color: #0b4f8a !important;
-        color: #ffffff !important;
-        border: 1px solid #072852 !important;
+        background: #e8eef5 !important;
+        border: 2px solid #000000 !important;
+        font-weight: 900 !important;
+        font-size: 13.5px !important;
         white-space: nowrap !important;
         gap: 8px !important;
       }
       #printable-bill [data-inv-bottom="1"] {
-        margin-top: auto !important;
+        display: block !important;
+        margin-top: 6px !important;
+        border-top: 1px solid #000000 !important;
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
       #printable-bill [data-inv-bottom="1"] > div:first-child {
         display: grid !important;
         grid-template-columns: 1.28fr 0.72fr !important;
-        gap: 16px !important;
-        padding: 12px 20px 14px 20px !important;
+        gap: 14px !important;
+        padding: 12px 18px 14px 18px !important;
         align-items: end !important;
       }
       #printable-bill [data-inv-bottom="1"] > div:first-child > div:last-child {
@@ -459,22 +508,21 @@
       }
       #printable-bill [data-inv-bottom="1"] > div:first-child > div:last-child .w-44 {
         width: 100% !important;
-        max-width: 176px !important;
+        max-width: 168px !important;
       }
       #printable-bill .inv-bottom-wave {
-        background-color: #0b4f8a !important;
-        background-image: linear-gradient(135deg, #072852 0%, #0b4f8a 100%) !important;
+        display: none !important;
       }
-      /* Density scaling so 1..25 items look bold, balanced & crisp on 1 full printed page */
+      /* Density scaling so 1..25 items print bold, clear & crisp on 1 page */
       #printable-bill[data-inv-density="spacious"] table { font-size: 12px !important; }
-      #printable-bill[data-inv-density="spacious"] th, #printable-bill[data-inv-density="spacious"] td { padding: 10px 7px !important; line-height: 1.3 !important; }
-      #printable-bill[data-inv-density="spacious"] [data-qr-box="1"] { width: 118px !important; height: 118px !important; }
-      #printable-bill[data-inv-density="normal"] table { font-size: 11.5px !important; }
-      #printable-bill[data-inv-density="normal"] th, #printable-bill[data-inv-density="normal"] td { padding: 7px 6px !important; line-height: 1.28 !important; }
-      #printable-bill[data-inv-density="normal"] [data-qr-box="1"] { width: 110px !important; height: 110px !important; }
+      #printable-bill[data-inv-density="spacious"] th, #printable-bill[data-inv-density="spacious"] td { padding: 9px 6px !important; line-height: 1.3 !important; }
+      #printable-bill[data-inv-density="spacious"] [data-qr-box="1"] { width: 112px !important; height: 112px !important; border: 1.5px solid #000000 !important; }
+      #printable-bill[data-inv-density="normal"] table { font-size: 11.2px !important; }
+      #printable-bill[data-inv-density="normal"] th, #printable-bill[data-inv-density="normal"] td { padding: 6.5px 5px !important; line-height: 1.26 !important; }
+      #printable-bill[data-inv-density="normal"] [data-qr-box="1"] { width: 104px !important; height: 104px !important; border: 1.5px solid #000000 !important; }
       #printable-bill[data-inv-density="compact"] table { font-size: 9.8px !important; line-height: 1.2 !important; }
-      #printable-bill[data-inv-density="compact"] th, #printable-bill[data-inv-density="compact"] td { padding: 3px 5px !important; }
-      #printable-bill[data-inv-density="compact"] [data-qr-box="1"] { width: 86px !important; height: 86px !important; }
+      #printable-bill[data-inv-density="compact"] th, #printable-bill[data-inv-density="compact"] td { padding: 3px 4px !important; }
+      #printable-bill[data-inv-density="compact"] [data-qr-box="1"] { width: 84px !important; height: 84px !important; border: 1.5px solid #000000 !important; }
     }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -1109,7 +1157,28 @@
     // ---- Free Cloud Files & Documents Store (chunked inside Firestore, max ~4.5MB/file) ----
     const FILE_CHUNK_CHARS = 600000;
     const FILE_MAX_CHUNKS = 10;
+    const FILE_CACHE_MAX = 8;
+    const ALLOWED_UPLOAD_MIMES = new Set([
+      "image/jpeg", "image/png", "image/webp", "image/gif",
+      "application/pdf", "text/plain", "text/csv",
+      "application/msword",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.ms-excel",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/octet-stream"
+    ]);
     const fileDataCache = new Map();
+    function cacheSetFile(key, val) {
+      if (fileDataCache.has(key)) fileDataCache.delete(key);
+      fileDataCache.set(key, val);
+      while (fileDataCache.size > FILE_CACHE_MAX) {
+        const oldest = fileDataCache.keys().next().value;
+        fileDataCache.delete(oldest);
+      }
+    }
+    function clearFileCache() {
+      fileDataCache.clear();
+    }
 
     const shopFilesCol = (shopId) => collection(db, "shops", shopId, "files");
     const shopFileDoc = (shopId, fileId) => doc(db, "shops", shopId, "files", fileId);
@@ -1210,12 +1279,16 @@
       }
       const allowedCats = new Set(["bill", "supplier", "customer", "payment", "other"]);
       const cat = allowedCats.has(meta.category) ? meta.category : "other";
+      const rawMime = String(prepared.mimeType || "application/octet-stream").toLowerCase().trim();
+      if (!ALLOWED_UPLOAD_MIMES.has(rawMime)) {
+        throw new Error("Unsupported file type for security reasons. Please upload JPG, PNG, WebP, PDF, or standard documents.");
+      }
       const fileDoc = {
         ownerId: shopId,
         id,
         name: clampStr((meta.name || prepared.name || "file").trim() || "file", 160),
         category: cat,
-        mimeType: clampStr(prepared.mimeType || "application/octet-stream", 120),
+        mimeType: clampStr(rawMime, 120),
         size: nonNegNum(prepared.blob.size),
         chunkCount: chunks.length,
         note: clampStr(meta.note || "", 500),
@@ -1236,7 +1309,7 @@
           onProgress && onProgress(Math.round(55 + ((i + 1) / chunks.length) * 45));
         }
         const dataUrl = `data:${fileDoc.mimeType};base64,${b64}`;
-        fileDataCache.set(`${shopId}/${id}`, dataUrl);
+        cacheSetFile(`${shopId}/${id}`, dataUrl);
         return { ...fileDoc, updatedAt: undefined, localDataUrl: dataUrl };
       } catch (err) {
         throw handleFirestoreError(err, "create", `shops/${shopId}/files/${id}`);
@@ -1255,7 +1328,7 @@
           parts.push(snap.data().data || "");
         }
         const url = `data:${fileMeta.mimeType || "application/octet-stream"};base64,${parts.join("")}`;
-        fileDataCache.set(key, url);
+        cacheSetFile(key, url);
         return url;
       } catch (err) {
         throw handleFirestoreError(err, "get", `shops/${shopId}/files/${fileMeta.id}`);
@@ -1316,6 +1389,7 @@
       subscribeShopFiles,
       uploadShopFile,
       fetchShopFileDataUrl,
+      clearFileCache,
       updateShopFileMeta,
       deleteShopFile,
       syncDiff,
@@ -1491,11 +1565,43 @@
         upiId: "",
         payPhone: "",
         defaultGst: 18,
-        syncCode: "Shiree01",
-        workerUrl: "https://r-c-plywood-management.aalokvishwakarma177.workers.dev",
+        syncCode: "",
+        workerUrl: "",
         lastSynced: ""
       },
       stock: [], customers: [], bills: [], expenses: []
+    };
+
+    const normalizeAppState = (raw) => {
+      const obj = (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
+      const st = (obj.settings && typeof obj.settings === "object" && !Array.isArray(obj.settings)) ? obj.settings : {};
+      const wUrl = typeof st.workerUrl === "string" && /^https:\/\/[^\s/]+/.test(st.workerUrl.trim()) ? st.workerUrl.trim().slice(0, 500) : "";
+      const safeArr = (v) => Array.isArray(v) ? v.filter((x) => x && typeof x === "object" && !Array.isArray(x)) : [];
+      return {
+        lang: obj.lang === "hi" ? "hi" : "en",
+        settings: {
+          ...DEFAULT_STATE.settings,
+          shopName: typeof st.shopName === "string" ? st.shopName.slice(0, 120) : DEFAULT_STATE.settings.shopName,
+          ownerName: typeof st.ownerName === "string" ? st.ownerName.slice(0, 120) : "",
+          phone: typeof st.phone === "string" ? st.phone.slice(0, 30) : "",
+          email: typeof st.email === "string" ? st.email.slice(0, 320) : "",
+          address: typeof st.address === "string" ? st.address.slice(0, 400) : "",
+          gstin: typeof st.gstin === "string" ? st.gstin.slice(0, 30) : "",
+          bankName: typeof st.bankName === "string" ? st.bankName.slice(0, 120) : "",
+          accountNo: typeof st.accountNo === "string" ? st.accountNo.slice(0, 40) : "",
+          ifscCode: typeof st.ifscCode === "string" ? st.ifscCode.slice(0, 20) : "",
+          upiId: typeof st.upiId === "string" ? st.upiId.slice(0, 100) : "",
+          payPhone: typeof st.payPhone === "string" ? st.payPhone.slice(0, 30) : "",
+          defaultGst: Math.max(0, Math.min(100, Number(st.defaultGst ?? 18) || 0)),
+          syncCode: typeof st.syncCode === "string" ? st.syncCode.slice(0, 80) : "",
+          workerUrl: wUrl,
+          lastSynced: typeof st.lastSynced === "string" ? st.lastSynced.slice(0, 80) : ""
+        },
+        stock: safeArr(obj.stock),
+        customers: safeArr(obj.customers),
+        bills: safeArr(obj.bills),
+        expenses: safeArr(obj.expenses)
+      };
     };
 
     const fmtINR = (n) => "₹" + Number(n || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 });
@@ -1511,6 +1617,11 @@
       const [now, setNow] = useState(() => new Date());
       useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
       return now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    }
+
+    function ClockPill() {
+      const clock = useClock();
+      return <span className="text-[11.5px] font-bold tracking-tight text-slate-200 tnum">{clock}</span>;
     }
 
     function SlidingLiquidDock({ navItems, activeTab, onSelect }) {
@@ -2095,7 +2206,7 @@
 
     const listGeminiFlashModels = async (apiKey) => {
       const key = String(apiKey || "").trim();
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+      const resp = await fetch("https://generativelanguage.googleapis.com/v1beta/models", { headers: { "x-goog-api-key": key } });
       if (!resp.ok) throw new Error(await parseGeminiError(resp));
       const json = await resp.json();
       const usable = (json?.models || [])
@@ -2122,9 +2233,9 @@
     };
 
     const probeGeminiModel = async (key, model) => {
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: "Reply OK" }] }],
           generationConfig: { maxOutputTokens: 16 }
@@ -2202,9 +2313,9 @@
           const genCfg = useJsonMime
             ? { maxOutputTokens: 4096, responseMimeType: "application/json" }
             : { maxOutputTokens: 4096 };
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             signal: controller.signal,
             body: JSON.stringify({
               contents: [{
@@ -2532,10 +2643,10 @@
         tried.add(m);
         try {
           const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent?key=${encodeURIComponent(key)}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", "x-goog-api-key": key },
               body: JSON.stringify({
                 contents: [{ role: "user", parts: [{ inlineData: { mimeType: "image/jpeg", data: b64 } }, { text: prompt }] }]
               })
@@ -2881,7 +2992,7 @@
           const saved = localStorage.getItem(STORAGE_KEY);
           if (saved) {
             const parsed = JSON.parse(saved);
-            return { ...DEFAULT_STATE, ...parsed, settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) } };
+            return normalizeAppState(parsed);
           }
         } catch (e) {}
         return DEFAULT_STATE;
@@ -3009,12 +3120,21 @@
       const [editingBill, setEditingBill] = useState(null);
       const [toast, setToast] = useState("");
       const [showExpModal, setShowExpModal] = useState(false);
-      const clock = useClock();
-
       const t = T[data.lang || "en"];
-      const notify = (msg) => { setToast(msg); setTimeout(() => setToast(""), 2600); };
+      const toastTimerRef = useRef(null);
+      const notify = (msg) => {
+        setToast(msg);
+        if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = setTimeout(() => setToast(""), 2800);
+      };
+      useEffect(() => () => { if (toastTimerRef.current) clearTimeout(toastTimerRef.current); }, []);
 
-      useEffect(() => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {} }, [data]);
+      useEffect(() => {
+        const timer = setTimeout(() => {
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); } catch (e) {}
+        }, 300);
+        return () => clearTimeout(timer);
+      }, [data]);
 
       useEffect(() => {
         if (window.__RC_CLOUD__) { setCloudReady(true); return; }
@@ -3208,11 +3328,34 @@
         }
       };
 
+      const wipeSessionCaches = (clearKeys = false) => {
+        try { window.__RC_CLOUD__ && window.__RC_CLOUD__.clearFileCache && window.__RC_CLOUD__.clearFileCache(); } catch {}
+        setFiles([]);
+        setPaymentQrUrl("");
+        setPaymentQrMeta(null);
+        setSelectedBillId(null);
+        setEditingBill(null);
+        if (clearKeys) {
+          try {
+            localStorage.removeItem(STORAGE_KEY);
+            localStorage.removeItem(LOCAL_PAYMENT_QR_KEY);
+            localStorage.removeItem(LOCAL_STOCK_PHOTOS_KEY);
+            localStorage.removeItem(GEMINI_KEY_STORAGE);
+            localStorage.removeItem(AI_CHAT_STORAGE_KEY);
+          } catch {}
+        }
+      };
+
       const handleCloudSignOut = async () => {
         if (!window.__RC_CLOUD__) return;
+        const langNow = dataRef.current?.lang || "en";
         try {
           await window.__RC_CLOUD__.signOutCloud();
-          notify(dataRef.current.lang === "hi" ? "साइन आउट हो गया" : "Signed out");
+          const resetData = { ...DEFAULT_STATE, lang: langNow };
+          dataRef.current = resetData;
+          setDataState(resetData);
+          wipeSessionCaches(true);
+          notify(langNow === "hi" ? "साइन आउट हो गया — लोकल डेटा सुरक्षित साफ़ ✓" : "Signed out — session data cleared ✓");
         } catch (err) {
           setCloudError(err?.message || String(err));
         }
@@ -3265,12 +3408,17 @@
       const handleSwitchShop = async (targetShopId) => {
         const u = cloudUserRef.current;
         if (!u || !window.__RC_CLOUD__ || !targetShopId) return;
+        const langNow = dataRef.current?.lang || "en";
         setCloudStatus("syncing");
         setCloudError("");
         try {
           await window.__RC_CLOUD__.switchActiveShop(u, targetShopId, dataRef.current?.settings?.shopName);
+          const resetData = { ...DEFAULT_STATE, lang: langNow };
+          dataRef.current = resetData;
+          setDataState(resetData);
+          wipeSessionCaches(false);
           setActiveShopId(targetShopId);
-          notify(dataRef.current.lang === "hi" ? "दुकान बदल गई ✓" : "Switched shop ✓");
+          notify(langNow === "hi" ? "दुकान बदल गई ✓" : "Switched shop ✓");
         } catch (err) {
           setCloudStatus("error");
           setCloudError(err?.message || String(err));
@@ -3278,10 +3426,15 @@
       };
 
       const handleResetAllData = async () => {
+        const u = cloudUserRef.current;
         const sid = activeShopIdRef.current;
+        if (u && sid && sid !== u.uid) {
+          notify(dataRef.current.lang === "hi" ? "सिर्फ़ मुख्य मालिक (Owner) डेटा रीसेट कर सकते हैं" : "Only the primary shop owner can reset shop data");
+          return;
+        }
         dataRef.current = DEFAULT_STATE;
         setDataState(DEFAULT_STATE);
-        if (cloudUserRef.current && sid && window.__RC_CLOUD__) {
+        if (u && sid && window.__RC_CLOUD__) {
           try {
             await window.__RC_CLOUD__.clearAllCloud(sid);
           } catch (err) {
@@ -3367,33 +3520,100 @@
 
       const createA4Clone = (el, itemCount = 0, mode = "pdf") => {
         const isPhoto = mode === "photo";
+        const host = document.createElement("div");
+        host.setAttribute("data-rc-export-host", "1");
+        host.style.position = "absolute";
+        host.style.left = "0";
+        host.style.top = "0";
+        host.style.width = "794px";
+        host.style.background = "#ffffff";
+        host.style.color = "#0f172a";
+        host.style.colorScheme = "light";
+        host.style.zIndex = "-1";
+        host.style.pointerEvents = "none";
+        host.style.overflow = "hidden";
+        host.style.padding = "0";
+        host.style.margin = "0";
+
         const clone = el.cloneNode(true);
-        clone.style.position = "fixed";
-        clone.style.left = "-9999px";
-        clone.style.top = "0";
+        clone.removeAttribute("id");
+        clone.style.position = "static";
         clone.style.width = "794px";
         clone.style.maxWidth = "794px";
-        // For WhatsApp HD Photo: tight natural height (zero awkward gap!). For A4 PDF: exact 200:287 ratio.
         clone.style.minHeight = (!isPhoto && itemCount <= 25) ? "1138px" : "auto";
         clone.style.height = "auto";
         clone.style.maxHeight = "none";
         clone.style.overflow = "visible";
         clone.style.borderRadius = "0px";
         clone.style.boxShadow = "none";
-        clone.style.border = "1px solid #cbd5e1";
+        clone.style.border = "1.5px solid #94a3b8";
         clone.style.background = "#ffffff";
+        clone.style.backgroundColor = "#ffffff";
+        clone.style.color = "#0f172a";
+        clone.style.colorScheme = "light";
         clone.style.display = "flex";
         clone.style.flexDirection = "column";
+        clone.style.opacity = "1";
+        clone.style.transform = "none";
+        clone.style.margin = "0";
+        clone.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
         clone.querySelectorAll(".no-print").forEach((n) => n.remove());
 
+        // Lock crisp dark colors on light regions so no text ever turns white/invisible or faded
+        const hdr = clone.querySelector('[data-inv-hdr="1"]');
+        if (hdr) {
+          hdr.style.display = "flex";
+          hdr.style.flexWrap = "nowrap";
+          hdr.style.justifyContent = "space-between";
+          hdr.style.alignItems = "flex-start";
+        }
+        const wave = clone.querySelector(".inv-top-wave");
+        if (wave) {
+          wave.style.backgroundColor = "#072852";
+          wave.style.backgroundImage = "linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%)";
+          wave.style.color = "#ffffff";
+          wave.style.maxWidth = "58%";
+        }
+        const meta = clone.querySelector('[data-inv-meta="1"]');
+        if (meta) {
+          meta.style.display = "grid";
+          meta.style.gridTemplateColumns = "1.15fr 0.85fr";
+          meta.style.color = "#0f172a";
+        }
         const bodyWrap = clone.querySelector('[data-inv-body="1"]');
         if (bodyWrap) bodyWrap.style.flex = "0 0 auto";
         const sumWrap = clone.querySelector('[data-inv-summary="1"]');
-        if (sumWrap) sumWrap.style.flex = "0 0 auto";
+        if (sumWrap) {
+          sumWrap.style.flex = "0 0 auto";
+          sumWrap.style.display = "grid";
+          sumWrap.style.gridTemplateColumns = "1.12fr 0.88fr";
+          sumWrap.style.color = "#0f172a";
+        }
         const botWrap = clone.querySelector('[data-inv-bottom="1"]');
-        if (botWrap) botWrap.style.marginTop = isPhoto ? "8px" : "auto";
+        if (botWrap) {
+          botWrap.style.marginTop = isPhoto ? "8px" : "auto";
+          const botGrid = botWrap.firstElementChild;
+          if (botGrid) {
+            botGrid.style.display = "grid";
+            botGrid.style.gridTemplateColumns = "1.28fr 0.72fr";
+            botGrid.style.color = "#0f172a";
+          }
+        }
+        clone.querySelectorAll("tbody td").forEach((td) => {
+          if (!td.style.color) td.style.color = "#0f172a";
+          if (!td.style.fontWeight) td.style.fontWeight = "600";
+        });
+        clone.querySelectorAll("thead tr, thead th").forEach((th) => {
+          th.style.backgroundColor = "#0b4f8a";
+          th.style.color = "#ffffff";
+        });
+        const grandEl = clone.querySelector('[data-inv-grand="1"]');
+        if (grandEl) {
+          grandEl.style.backgroundColor = "#0b4f8a";
+          grandEl.style.color = "#ffffff";
+        }
 
-        // Smart density scaling so short & long bills stay bold, crisp & balanced with ZERO awkward gap before Total Amount
+        // Smart density scaling so short & long bills stay bold, crisp & balanced
         if (itemCount <= 8) {
           clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "12.5px"; });
           clone.querySelectorAll("td, th").forEach((cell) => {
@@ -3434,7 +3654,7 @@
           clone.querySelectorAll("td, th").forEach((cell) => {
             cell.style.paddingTop = itemCount >= 20 ? "2.5px" : "3.5px";
             cell.style.paddingBottom = itemCount >= 20 ? "2.5px" : "3.5px";
-            cell.style.fontSize = itemCount >= 20 ? "9.5px" : "10px";
+            cell.style.fontSize = itemCount >= 20 ? "9.8px" : "10.2px";
             cell.style.lineHeight = "1.22";
             cell.style.verticalAlign = "middle";
           });
@@ -3444,14 +3664,15 @@
             qrEl.style.height = sz;
           });
         }
-        document.body.appendChild(clone);
-        return clone;
+        host.appendChild(clone);
+        document.body.appendChild(host);
+        return { host, clone };
       };
 
       const loadExternalScript = (src) => new Promise((resolve, reject) => {
         if (document.querySelector(`script[src="${src}"]`)) { resolve(); return; }
         const s = document.createElement("script");
-        s.src = src; s.async = true;
+        s.src = src; s.async = true; s.crossOrigin = "anonymous";
         s.onload = () => resolve();
         s.onerror = () => reject(new Error("Failed to load " + src));
         document.head.appendChild(s);
@@ -3465,13 +3686,32 @@
         return window.jspdf;
       };
 
-      const renderBillCanvas = async (el, itemCount, scale, mode = "pdf") => {
+      const bakeOpaqueWhiteCanvas = (srcCanvas) => {
+        const out = document.createElement("canvas");
+        out.width = srcCanvas.width;
+        out.height = srcCanvas.height;
+        const ctx = out.getContext("2d", { alpha: false });
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, out.width, out.height);
+        ctx.drawImage(srcCanvas, 0, 0);
+        return out;
+      };
+
+      const renderBillCanvas = async (el, itemCount, requestedScale, mode = "pdf") => {
         const h2c = await ensureHtml2Canvas();
-        const clone = createA4Clone(el, itemCount, mode);
         try {
-          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight);
-          return await h2c(clone, {
-            scale,
+          if (document.fonts && document.fonts.ready) {
+            await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+          }
+        } catch {}
+        const { host, clone } = createA4Clone(el, itemCount, mode);
+        let rawCanvas = null;
+        try {
+          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight, 600);
+          // Safe Android WebView GPU texture cap (~3600px max edge prevents blank/black tiles & OOM)
+          const safeScale = Math.max(1.25, Math.min(requestedScale, 2, 3600 / Math.max(794, fullH)));
+          rawCanvas = await h2c(clone, {
+            scale: safeScale,
             backgroundColor: "#ffffff",
             useCORS: true,
             allowTaint: false,
@@ -3486,55 +3726,64 @@
             x: 0,
             y: 0
           });
+          return bakeOpaqueWhiteCanvas(rawCanvas);
         } finally {
-          if (clone.parentNode) clone.parentNode.removeChild(clone);
+          if (rawCanvas) { rawCanvas.width = 0; rawCanvas.height = 0; }
+          if (host.parentNode) host.parentNode.removeChild(host);
         }
       };
 
       const shareBillPhoto = async (bill) => {
         const el = document.getElementById("printable-bill");
         if (!el) { notify("Bill preview not ready"); return; }
+        let canvas = null;
         try {
           const itemCount = (bill.items || []).length;
-          notify(data.lang === "hi" ? "अल्ट्रा-HD फ़ोटो बन रही है..." : "Creating Ultra-HD photo...");
-          const canvas = await renderBillCanvas(el, itemCount, itemCount > 20 ? 2.5 : 3, "photo");
-          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1.0));
-          const fileName = `${bill.billNo || "RC-Bill"}-HD.png`;
-          const file = new File([blob], fileName, { type: "image/png" });
+          notify(data.lang === "hi" ? "HD बिल फ़ोटो बन रही है..." : "Creating HD bill photo...");
+          canvas = await renderBillCanvas(el, itemCount, 2, "photo");
+          // Opaque RGB JPEG (100% compatible with ALL gallery & photo printer apps — zero alpha issues!)
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
+          if (!blob || blob.size < 1024) throw new Error("Empty image generated");
+          const fileName = `${String(bill.billNo || "RC-Bill").replace(/[^a-zA-Z0-9_-]/g, "_")}-HD.jpg`;
+          const file = new File([blob], fileName, { type: "image/jpeg" });
           if (navigator.canShare && navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: `${data.settings.shopName || "R.C. Plywood"} - ${bill.billNo}` });
             return;
           }
           const url = URL.createObjectURL(blob);
-          const a = document.createElement("a"); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url);
-          notify(data.lang === "hi" ? "अल्ट्रा-HD बिल फ़ोटो डाउनलोड ✓" : "Ultra-HD Bill PNG saved ✓");
+          const a = document.createElement("a"); a.href = url; a.download = fileName; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+          notify(data.lang === "hi" ? "HD बिल फ़ोटो डाउनलोड ✓" : "HD Bill Photo saved ✓");
         } catch (err) {
-          notify("Photo share cancelled");
+          notify(data.lang === "hi" ? "फ़ोटो सेव नहीं हो पाई — PDF या Print इस्तेमाल करें" : "Photo export cancelled — try PDF or Print");
+        } finally {
+          if (canvas) { canvas.width = 0; canvas.height = 0; }
         }
       };
 
       const downloadBillPdf = async (bill) => {
         const el = document.getElementById("printable-bill");
         if (!el) { window.print(); return; }
+        let canvas = null;
         try {
           const itemCount = (bill.items || []).length;
           notify(data.lang === "hi" ? "HD GST PDF बन रही है..." : "Creating HD GST PDF...");
-          const [canvas, jspdfLib] = await Promise.all([
-            renderBillCanvas(el, itemCount, itemCount > 22 ? 2.2 : 3, "pdf"),
+          const [rendered, jspdfLib] = await Promise.all([
+            renderBillCanvas(el, itemCount, 2, "pdf"),
             ensureJsPdf()
           ]);
+          canvas = rendered;
           const { jsPDF } = jspdfLib;
           const pdf = new jsPDF("p", "mm", "a4");
           const pageW = pdf.internal.pageSize.getWidth();
           const pageH = pdf.internal.pageSize.getHeight();
-          const margin = 5;
+          const margin = 6;
           const maxW = pageW - margin * 2;
           const maxH = pageH - margin * 2;
 
           const drawW = maxW;
           const totalDrawH = (canvas.height * drawW) / canvas.width;
 
-          // Keep up to ~25 items (<= 1.24x A4 height) on 1 sharp readable A4 page
           if (totalDrawH <= maxH * 1.24) {
             let finalW = drawW;
             let finalH = totalDrawH;
@@ -3542,13 +3791,12 @@
               finalH = maxH;
               finalW = (canvas.width * finalH) / canvas.height;
             }
-            const imgData = canvas.toDataURL("image/png");
+            const imgData = canvas.toDataURL("image/jpeg", 0.94);
             const offsetX = (pageW - finalW) / 2;
-            pdf.addImage(imgData, "PNG", offsetX, margin, finalW, finalH, undefined, "FAST");
-            pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
-            notify("1-Page Ultra-HD PDF Downloaded ✓");
+            pdf.addImage(imgData, "JPEG", offsetX, margin, finalW, finalH, undefined, "FAST");
+            pdf.save(`${String(bill.billNo || "RC-Plywood-Bill").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`);
+            notify("1-Page HD PDF Downloaded ✓");
           } else {
-            // Very long bills (25+ items): slice cleanly across multiple full-width readable A4 pages
             const pxPerMm = canvas.width / maxW;
             const slicePxH = Math.floor(maxH * pxPerMm);
             let yPx = 0;
@@ -3558,22 +3806,28 @@
               const slice = document.createElement("canvas");
               slice.width = canvas.width;
               slice.height = curH;
-              const ctx = slice.getContext("2d");
-              ctx.fillStyle = "#ffffff";
-              ctx.fillRect(0, 0, slice.width, slice.height);
-              ctx.drawImage(canvas, 0, yPx, canvas.width, curH, 0, 0, canvas.width, curH);
-              const sliceData = slice.toDataURL("image/png");
-              if (pageIdx > 0) pdf.addPage();
-              const drawSliceH = curH / pxPerMm;
-              pdf.addImage(sliceData, "PNG", margin, margin, maxW, drawSliceH, undefined, "FAST");
+              try {
+                const ctx = slice.getContext("2d", { alpha: false });
+                ctx.fillStyle = "#ffffff";
+                ctx.fillRect(0, 0, slice.width, slice.height);
+                ctx.drawImage(canvas, 0, yPx, canvas.width, curH, 0, 0, canvas.width, curH);
+                const sliceData = slice.toDataURL("image/jpeg", 0.94);
+                if (pageIdx > 0) pdf.addPage();
+                const drawSliceH = curH / pxPerMm;
+                pdf.addImage(sliceData, "JPEG", margin, margin, maxW, drawSliceH, undefined, "FAST");
+              } finally {
+                slice.width = 0; slice.height = 0;
+              }
               yPx += curH;
               pageIdx += 1;
             }
-            pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
-            notify(`${pageIdx}-Page Ultra-HD PDF Downloaded ✓`);
+            pdf.save(`${String(bill.billNo || "RC-Plywood-Bill").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`);
+            notify(`${pageIdx}-Page HD PDF Downloaded ✓`);
           }
         } catch (err) {
           window.print();
+        } finally {
+          if (canvas) { canvas.width = 0; canvas.height = 0; }
         }
       };
 
@@ -3627,7 +3881,7 @@
 
             <main className="flex-1 md:ml-64 pb-36 md:pb-12 px-4 pt-3 md:px-8 md:pt-5 max-w-6xl w-full mx-auto">
               <div className="flex items-center justify-between gap-2 mb-5 px-0.5 no-print">
-                <span className="text-[11.5px] font-bold tracking-tight text-slate-200 tnum">{clock}</span>
+                <ClockPill />
                 <div className={`dynamic-island rounded-full px-3.5 py-1.5 flex items-center gap-2 text-[11.5px] font-semibold ${toast ? "border-amber-300/80 scale-[1.03]" : ""}`}>
                   <span className={`w-1.5 h-1.5 rounded-full ${toast ? "bg-emerald-400 animate-ping" : cloudStatus === "synced" ? "bg-emerald-400" : "bg-amber-400"}`}></span>
                   <span className="truncate max-w-[165px] sm:max-w-xs text-slate-100">{toast ? toast : (data.settings.shopName || "R.C. Plywood")}</span>
@@ -4952,13 +5206,35 @@
         setPartnerInput("");
       };
       const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
-      const exportData = () => { const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `rc-plywood-backup-${todayStr()}.json`; a.click(); };
-      const importData = (e) => { const file = e.target.files?.[0]; if (!file) return; const reader = new FileReader(); reader.onload = () => { try { setData({ ...DEFAULT_STATE, ...JSON.parse(reader.result) }); notify("Restored ✓"); } catch { notify("Invalid JSON file"); } }; reader.readAsText(file); };
+      const exportData = () => {
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a"); a.href = url; a.download = `rc-plywood-backup-${todayStr()}.json`; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 3000);
+      };
+      const importData = (e) => {
+        const file = e.target.files?.[0]; if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result || ""));
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid format");
+            setData(normalizeAppState(parsed));
+            notify("Restored ✓");
+          } catch {
+            notify("Invalid JSON backup file");
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = "";
+      };
 
       const pushSync = async () => {
-        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        const code = String(s.syncCode || "").trim();
+        const urlBase = String(s.workerUrl || "").trim().replace(/\/+$/, "");
+        if (!code || !/^https:\/\/[^\s/]+/.test(urlBase)) { notify("Enter valid https:// Worker URL & Sync Code"); return; }
         try {
-          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const endpoint = `${urlBase}/sync/${encodeURIComponent(code)}`;
           const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
           if (!res.ok) throw new Error("HTTP " + res.status);
           const nextSettings = { ...s, lastSynced: new Date().toLocaleString() };
@@ -4967,16 +5243,19 @@
       };
 
       const pullSync = async () => {
-        if (!s.syncCode?.trim() || !s.workerUrl?.trim()) { notify("Enter Sync Code & Worker URL"); return; }
+        const code = String(s.syncCode || "").trim();
+        const urlBase = String(s.workerUrl || "").trim().replace(/\/+$/, "");
+        if (!code || !/^https:\/\/[^\s/]+/.test(urlBase)) { notify("Enter valid https:// Worker URL & Sync Code"); return; }
+        if (!window.confirm(data.lang === "hi" ? "क्या आप रिमोट बैकअप से लोकल डेटा बदलना चाहते हैं?" : "Replace current local data with remote sync backup?")) return;
         try {
-          const endpoint = `${s.workerUrl.replace(/\/+$/, "")}/sync/${encodeURIComponent(s.syncCode.trim())}`;
+          const endpoint = `${urlBase}/sync/${encodeURIComponent(code)}`;
           const res = await fetch(endpoint);
           if (!res.ok) throw new Error("HTTP " + res.status);
           const remote = await res.json();
-          if (remote && typeof remote === "object") {
-            const nextSettings = { ...DEFAULT_STATE.settings, ...(remote.settings || {}), syncCode: s.syncCode, workerUrl: s.workerUrl, lastSynced: new Date().toLocaleString() };
-            setS(nextSettings); setData({ ...DEFAULT_STATE, ...remote, settings: nextSettings }); notify("Pulled Latest Data ✓");
-          }
+          if (!remote || typeof remote !== "object" || Array.isArray(remote)) throw new Error("Invalid remote data");
+          const norm = normalizeAppState(remote);
+          const nextSettings = { ...norm.settings, syncCode: code, workerUrl: urlBase, lastSynced: new Date().toLocaleString() };
+          setS(nextSettings); setData({ ...norm, settings: nextSettings }); notify("Pulled Latest Data ✓");
         } catch (err) { notify("Sync Pull failed: " + err.message); }
       };
 
@@ -5563,9 +5842,11 @@
       const downloadFile = async (meta, existingUrl) => {
         try {
           const url = existingUrl || await window.__RC_CLOUD__.fetchShopFileDataUrl(activeShopId, meta);
+          let safeName = String(meta.name || "file").replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").trim() || "file";
+          if (/\.(html?|xhtml|svg|js|mjs|cjs|php|bat|sh|exe)$/i.test(safeName)) safeName += ".txt";
           const a = document.createElement("a");
           a.href = url;
-          a.download = meta.name || "file";
+          a.download = safeName;
           a.click();
           notify(isHi ? "डाउनलोड शुरू ✓" : "Downloading ✓");
         } catch (err) {
@@ -5780,7 +6061,7 @@
                   ) : String(preview.meta.mimeType || "").startsWith("image/") ? (
                     <img src={preview.dataUrl} alt={preview.meta.name} className="max-w-full max-h-[62vh] object-contain rounded-xl" />
                   ) : preview.meta.mimeType === "application/pdf" ? (
-                    <iframe src={preview.dataUrl} title={preview.meta.name} className="w-full h-[62vh] rounded-xl bg-white" />
+                    <iframe src={preview.dataUrl} sandbox="" referrerPolicy="no-referrer" title={preview.meta.name} className="w-full h-[62vh] rounded-xl bg-white" />
                   ) : (
                     <div className="text-center text-xs text-white/75 space-y-2 py-8">
                       <Icon name="fileDoc" size={32} className="mx-auto text-sky-300" />
@@ -6313,9 +6594,9 @@
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 30000);
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             signal: controller.signal,
             body: JSON.stringify({ contents, generationConfig: { maxOutputTokens: 700 } })
           });
@@ -6486,10 +6767,10 @@
       for (const model of GEMINI_TTS_MODELS) {
         try {
           const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
             {
               method: "POST",
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
               signal,
               body: JSON.stringify({
                 contents: [{ role: "user", parts: [{ text }] }],
@@ -6631,9 +6912,9 @@
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 38000);
         try {
-          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ inlineData: { mimeType: prepared.mimeType, data: prepared.b64 } }, { text: sysPrompt }] }],
@@ -7188,8 +7469,7 @@
             type="button"
             aria-label={isHi ? "AI सहायक खोलें" : "Open AI Helper"}
             onClick={() => setOpen((v) => !v)}
-            className="print:hidden fixed right-3.5 md:right-6 z-40 w-[52px] h-[52px] rounded-full ai-fab-liquid flex items-center justify-center shadow-2xl"
-            style={{ bottom: window.innerWidth < 768 ? "calc(78px + env(safe-area-inset-bottom, 0px))" : "24px" }}
+            className="print:hidden fixed right-3.5 md:right-6 bottom-[calc(78px+env(safe-area-inset-bottom,0px))] md:bottom-6 z-40 w-[52px] h-[52px] rounded-full ai-fab-liquid flex items-center justify-center shadow-2xl"
           >
             {open ? (
               <Icon name="close" size={19} className="text-[#091020]" />

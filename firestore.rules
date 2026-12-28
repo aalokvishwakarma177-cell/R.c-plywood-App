@@ -63,7 +63,7 @@ service cloud.firestore {
     }
 
     function isNonNegNumber(val) {
-      return val is number && val >= 0;
+      return val is number && val >= 0 && val <= 100000000000;
     }
 
     function isValidEmailOrEmpty(email) {
@@ -78,8 +78,20 @@ service cloud.firestore {
       return url is string && (url == '' || (url.size() <= 500 && url.matches("^https://[^\\s/]+(/\\S*)?$")));
     }
 
+    function isAllowedMimeType(mime) {
+      return mime in [
+        'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+        'application/pdf', 'text/plain', 'text/csv',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-excel',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'application/octet-stream'
+      ];
+    }
+
     function isShopOwnerData(d) {
-      return isAuthenticated() && d.ownerId == request.auth.uid;
+      return isVerified() && d.ownerId == request.auth.uid;
     }
 
     function isShopPartnerData(d) {
@@ -232,9 +244,9 @@ service cloud.firestore {
         && isBoundedString(data.id, 80) && data.id == fileId
         && isBoundedString(data.name, 160) && data.name.size() >= 1
         && data.category in ['bill', 'supplier', 'customer', 'payment', 'other']
-        && isBoundedString(data.mimeType, 120) && data.mimeType.size() >= 1
+        && isBoundedString(data.mimeType, 120) && isAllowedMimeType(data.mimeType)
         && isNonNegNumber(data.size) && data.size <= 5000000
-        && data.chunkCount is number && data.chunkCount >= 1 && data.chunkCount <= 10
+        && data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 10
         && isBoundedString(data.note, 500)
         && isValidEmailOrEmpty(data.uploadedByEmail)
         && isBoundedString(data.date, 20)
@@ -246,8 +258,9 @@ service cloud.firestore {
       return hasRequiredFields(allowed)
         && hasOnlyAllowedFields(allowed)
         && isBoundedString(data.ownerId, 128)
-        && data.index is number && data.index >= 0 && data.index <= 9
+        && data.index is int && data.index >= 0 && data.index <= 9
         && chunkId.matches("^[0-9]$")
+        && chunkId == string(data.index)
         && data.data is string && data.data.size() >= 1 && data.data.size() <= 700000
         && data.updatedAt is timestamp && data.updatedAt == request.time;
     }
@@ -281,15 +294,18 @@ service cloud.firestore {
       allow delete: if isShopOwnerData(resource.data);
 
       match /settings/{settingId} {
-        allow get, delete: if settingId == 'main' && isShopMember(shopId);
+        allow get: if settingId == 'main' && isShopMember(shopId);
+        allow delete: if settingId == 'main' && isOwner(shopId) && isVerified();
         allow list: if false;
         allow create: if settingId == 'main'
           && isShopMember(shopId)
           && request.resource.data.ownerId == shopId
-          && isValidShopSettings(request.resource.data);
+          && isValidShopSettings(request.resource.data)
+          && (request.auth.uid == shopId || (request.resource.data.workerUrl == '' && request.resource.data.syncCode == ''));
         allow update: if settingId == 'main'
           && isShopMember(shopId)
           && areImmutableFieldsUnchanged(['ownerId'])
+          && (request.auth.uid == shopId || areImmutableFieldsUnchanged(['workerUrl', 'syncCode']))
           && isValidShopSettings(request.resource.data);
       }
 
@@ -336,8 +352,10 @@ service cloud.firestore {
       match /files/{fileId} {
         allow get, list, delete: if isShopMember(shopId);
         allow create: if isShopMember(shopId)
+          && isVerified()
           && request.resource.data.ownerId == shopId
-          && isValidFileItem(request.resource.data, fileId);
+          && isValidFileItem(request.resource.data, fileId)
+          && request.resource.data.uploadedByEmail.lower() == callerEmail();
         allow update: if isShopMember(shopId)
           && areImmutableFieldsUnchanged(['ownerId', 'id', 'size', 'chunkCount', 'mimeType', 'uploadedByEmail'])
           && isValidFileItem(request.resource.data, fileId);
@@ -346,73 +364,42 @@ service cloud.firestore {
           allow get, list, delete: if isShopMember(shopId);
           allow create: if isShopMember(shopId)
             && request.resource.data.ownerId == shopId
-            && isValidFileChunk(request.resource.data, chunkId);
+            && isValidFileChunk(request.resource.data, chunkId)
+            && exists(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId))
+            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount;
           allow update: if isShopMember(shopId)
             && areImmutableFieldsUnchanged(['ownerId', 'index'])
-            && isValidFileChunk(request.resource.data, chunkId);
+            && isValidFileChunk(request.resource.data, chunkId)
+            && exists(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId))
+            && request.resource.data.index < get(/databases/$(database)/documents/shops/$(shopId)/files/$(fileId)).data.chunkCount;
         }
       }
     }
 
-    // Legacy single-owner collections (strictly owner-only for seamless migration)
+    // Legacy single-owner collections: read-only for seamless migration of earlier data
     match /shop_settings/{userId} {
-      allow get, delete: if isOwner(userId);
-      allow list: if false;
-      allow create: if isOwner(userId)
-        && request.resource.data.ownerId == userId
-        && isValidShopSettings(request.resource.data);
-      allow update: if isOwner(userId)
-        && resource.data.ownerId == userId
-        && areImmutableFieldsUnchanged(['ownerId'])
-        && isValidShopSettings(request.resource.data);
+      allow get: if isOwner(userId);
+      allow list, create, update, delete: if false;
     }
 
     match /bills/{billId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidBill(request.resource.data, billId);
-      allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'id'])
-        && isValidBill(request.resource.data, billId);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     match /customers/{customerId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidCustomer(request.resource.data, customerId);
-      allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'id'])
-        && isValidCustomer(request.resource.data, customerId);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     match /stock/{stockId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidStockItem(request.resource.data, stockId);
-      allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'id'])
-        && isValidStockItem(request.resource.data, stockId);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     match /expenses/{expenseId} {
       allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidExpense(request.resource.data, expenseId);
-      allow update: if isAuthenticated()
-        && resource.data.ownerId == request.auth.uid
-        && areImmutableFieldsUnchanged(['ownerId', 'id'])
-        && isValidExpense(request.resource.data, expenseId);
-      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create, update, delete: if false;
     }
 
     match /{document=**} {
