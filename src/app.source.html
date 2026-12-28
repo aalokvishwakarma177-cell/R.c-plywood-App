@@ -3611,9 +3611,13 @@
             data={data}
             files={files}
             stats={stats}
+            cloudUser={cloudUser}
+            activeShopId={activeShopId}
             openWhatsApp={openWhatsApp}
             onNavigate={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
-            onOpenQrAdjust={() => {
+            onOpenInBillEditor={(draft) => { setEditingBill({ ...draft, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); }}
+            onOpenQrAdjust={(src) => {
+              if (src) { setQrAdjustSource(src); return; }
               if (paymentQrUrl) setQrAdjustSource(paymentQrUrl);
               else { setTab("settings"); notify(data.lang === "hi" ? "Settings में QR फ़ोटो चुनें — AI अपने-आप एडजस्ट करेगा!" : "Pick a QR photo in Settings — AI will auto-adjust it!"); }
             }}
@@ -6398,7 +6402,179 @@
       return null;
     };
 
-    function AiHelperAgent({ lang, data, files, stats, openWhatsApp, onNavigate, onOpenQrAdjust, notify }) {
+    const AI_CHAT_STORAGE_KEY = "rc_plywood_ai_chat_v1";
+    const readSavedAiChat = () => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(AI_CHAT_STORAGE_KEY) || "[]");
+        if (!Array.isArray(arr)) return [];
+        return arr.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string").slice(-30);
+      } catch { return []; }
+    };
+    const writeSavedAiChat = (msgs) => {
+      try {
+        // Persist lightweight text + actions only (never huge base64 images)
+        const slim = (msgs || []).slice(-30).map((m) => ({
+          id: m.id,
+          role: m.role,
+          text: String(m.text || "").slice(0, 1500),
+          badge: m.badge || undefined,
+          hasPhoto: Boolean(m.photoUrl || m.hasPhoto) || undefined,
+          whatsapp: m.whatsapp || undefined,
+          action: m.action && !m.action.usePhotoRef ? m.action : undefined,
+          billDraft: m.billDraft || undefined
+        }));
+        localStorage.setItem(AI_CHAT_STORAGE_KEY, JSON.stringify(slim));
+      } catch {}
+    };
+
+    const prepareAiPhoto = async (file, maxDim = 1200, quality = 0.84) => {
+      const loaded = await loadImageSourceForOcr(file);
+      try {
+        let w = loaded.w || 1, h = loaded.h || 1;
+        if (Math.max(w, h) > maxDim) {
+          if (w >= h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+          else { w = Math.round((w * maxDim) / h); h = maxDim; }
+        }
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, w); c.height = Math.max(1, h);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(loaded.img, 0, 0, c.width, c.height);
+        const dataUrl = c.toDataURL("image/jpeg", quality);
+        const det = detectQrCropBox(c);
+        return { dataUrl, b64: dataUrl.split(",")[1] || "", mimeType: "image/jpeg", width: w, height: h, qrLikely: Boolean(det && det.found) };
+      } finally {
+        loaded.close && loaded.close();
+      }
+    };
+
+    const normalizeAiBillDraft = (raw, defaultGst = 18) => {
+      if (!raw || !Array.isArray(raw.items) || raw.items.length === 0) return null;
+      const items = raw.items.slice(0, 40).map((it) => {
+        const name = String(it?.name || "").trim();
+        if (!name) return null;
+        const unit = it?.unit === "sheet" ? "sheet" : "piece";
+        const length = unit === "sheet" ? Number(it?.length || 8) : 1;
+        const width = unit === "sheet" ? Number(it?.width || 4) : 1;
+        const qty = Math.max(1, Number(it?.qty || 1));
+        const rate = it?.rate === "" || it?.rate == null ? "" : Number(it.rate);
+        return {
+          id: uid(), stockId: "", name,
+          hsn: String(it?.hsn || guessHsn(name) || ""),
+          unit, length, width, qty, rate, buyRate: ""
+        };
+      }).filter(Boolean);
+      if (items.length === 0) return null;
+      return {
+        billNo: "",
+        date: todayStr(),
+        dueDate: addDaysStr(todayStr(), 3),
+        customerName: String(raw.customerName || "Walk-in Customer").trim(),
+        customerPhone: String(raw.customerPhone || "").replace(/\D/g, "").slice(-10),
+        customerAddress: String(raw.customerAddress || "").trim(),
+        items,
+        gstPercent: raw.gstPercent != null ? Number(raw.gstPercent) : defaultGst,
+        discount: 0,
+        paidAmount: 0
+      };
+    };
+
+    const runGeminiVisionPhotoAssistant = async (prepared, userText, data, isHi) => {
+      const key = getGeminiKey();
+      if (!key || !prepared?.b64) return null;
+      const ask = String(userText || "").trim() || (isHi
+        ? "इस फ़ोटो को ध्यान से देखकर बताइए यह क्या है — अगर बिल/कच्ची पर्ची है तो सभी आइटम निकालें, अगर QR है तो बताएं, अगर प्लाईवुड/हार्डवेयर है तो नाम, कैटेगरी और HSN सुझाएँ।"
+        : "Analyze this photo carefully: if it is a bill/challan extract all items; if it is a payment QR tell me; if it is plywood/hardware suggest name, category, and HSN.");
+
+      const sysPrompt = [
+        "You are 'R.C. Vision AI' inside the R.C. Plywood billing app in India.",
+        "Reply concisely (max 6-8 lines) in the SAME language the user writes (Hindi, Hinglish, or English). Use ₹ for rupees.",
+        "1) If the photo is a BILL, INVOICE, or HANDWRITTEN CHALLAN (even yellow carbon copy with circled quantities or blank Rate column): read EVERY row carefully and append on the very last line: [BILL_DRAFT:{\"customerName\":\"\",\"customerPhone\":\"\",\"items\":[{\"name\":\"\",\"hsn\":\"\",\"unit\":\"piece\",\"length\":1,\"width\":1,\"qty\":1,\"rate\":0}]}]. (Use unit='sheet' only if size like 8x4 or 7x4 is written; if Rate is blank put rate = amount/qty or 0.)",
+        "2) If the photo is a PAYMENT QR CODE (PhonePe, GPay, Paytm, BharatPe, Bank QR): say it's a QR code and append [QR_FROM_PHOTO] on the last line.",
+        "3) If the photo shows PLYWOOD, LAMINATE, MDF, FEVICOL, or HARDWARE product: identify likely name, category, HSN (e.g. 4412 plywood, 4411 MDF, 3506 fevicol, 4811 laminate/tape), and append [STOCK_SUGGEST] on the last line.",
+        "4) If the user asks to send a WhatsApp reminder, append [WA_ACTION:{\"name\":\"\",\"phone\":\"\",\"message\":\"\"}].",
+        "User message: " + ask
+      ].join("\n");
+
+      const cached = getGeminiModel();
+      const queue = [cached, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const tried = new Set();
+      let lastErr = null;
+      let listed = false;
+
+      while (queue.length > 0 && tried.size < 4) {
+        const model = queue.shift();
+        if (!model || tried.has(model)) continue;
+        tried.add(model);
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 38000);
+        try {
+          const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: ctrl.signal,
+            body: JSON.stringify({
+              contents: [{ role: "user", parts: [{ inlineData: { mimeType: prepared.mimeType, data: prepared.b64 } }, { text: sysPrompt }] }],
+              generationConfig: { maxOutputTokens: 2048 }
+            })
+          });
+          clearTimeout(timer);
+          if (!resp.ok) {
+            const err = new Error(await parseGeminiError(resp));
+            err.status = resp.status;
+            throw err;
+          }
+          const json = await resp.json();
+          const raw = extractGeminiText(json);
+          if (!raw) throw new Error("Empty vision reply");
+          let clean = raw;
+          let billDraft = null;
+          let qrFromPhoto = false;
+          let stockSuggest = false;
+          let whatsapp = null;
+
+          const bdMatch = clean.match(/\[BILL_DRAFT:(\{[\s\S]*\})\]/);
+          if (bdMatch) {
+            try { billDraft = normalizeAiBillDraft(JSON.parse(bdMatch[1]), data?.settings?.defaultGst ?? 18); } catch {}
+            clean = clean.replace(bdMatch[0], "").trim();
+          }
+          if (/\[QR_FROM_PHOTO\]/i.test(clean)) {
+            qrFromPhoto = true;
+            clean = clean.replace(/\[QR_FROM_PHOTO\]/gi, "").trim();
+          }
+          if (/\[STOCK_SUGGEST\]/i.test(clean)) {
+            stockSuggest = true;
+            clean = clean.replace(/\[STOCK_SUGGEST\]/gi, "").trim();
+          }
+          const waMatch = clean.match(/\[WA_ACTION:(\{[\s\S]*?\})\]/);
+          if (waMatch) {
+            try {
+              const pwa = JSON.parse(waMatch[1]);
+              if (pwa?.message) whatsapp = { name: String(pwa.name || pwa.phone || "WhatsApp").trim(), phone: String(pwa.phone || "").replace(/\D/g, "").slice(-10), message: String(pwa.message).trim() };
+            } catch {}
+            clean = clean.replace(waMatch[0], "").trim();
+          }
+          setGeminiModel(model);
+          return { text: clean || raw, billDraft, qrFromPhoto, stockSuggest, whatsapp, model };
+        } catch (err) {
+          clearTimeout(timer);
+          lastErr = err;
+          const st = err?.status || 0;
+          if (st === 401 || st === 403) break;
+          if (!listed && (st === 404 || st === 400 || st === 429 || st === 503)) {
+            listed = true;
+            try {
+              const dyn = await listGeminiFlashModels(key);
+              for (const d of dyn) if (!tried.has(d) && !queue.includes(d)) queue.push(d);
+            } catch {}
+          }
+        }
+      }
+      throw lastErr || new Error("Vision AI unavailable");
+    };
+
+    function AiHelperAgent({ lang, data, files, stats, cloudUser, activeShopId, openWhatsApp, onNavigate, onOpenInBillEditor, onOpenQrAdjust, notify }) {
       const isHi = lang === "hi";
       const [open, setOpen] = useState(false);
       const [busy, setBusy] = useState(false);
@@ -6413,20 +6589,32 @@
       const [showVoicePicker, setShowVoicePicker] = useState(false);
       const [deviceVoices, setDeviceVoices] = useState([]);
       const [activeVoiceLabel, setActiveVoiceLabel] = useState("");
+      const [pendingPhoto, setPendingPhoto] = useState(null); // { file, dataUrl, prepared? }
+      const [showCamMenu, setShowCamMenu] = useState(false);
       const recRef = useRef(null);
       const audioRef = useRef(null);
       const audioCacheRef = useRef(new Map());
       const ttsAbortRef = useRef(null);
+      const camInputRef = useRef(null);
+      const galInputRef = useRef(null);
       const finalTranscriptRef = useRef("");
       const anyTranscriptRef = useRef("");
       const sendMessageRef = useRef(null);
       const hasAiKey = Boolean(getGeminiKey());
       const activeProfile = AI_VOICE_PROFILES.find((p) => p.id === voiceId) || AI_VOICE_PROFILES[0];
       const welcomeText = isHi
-        ? "नमस्ते! मैं आपका **R.C. AI सहायक** हूँ। माइक दबाकर बोलें या लिखकर पूछें — आज की बिक्री, बकाया/उधार, कम स्टॉक, 8x4 कैल्कुलेटर या पेमेंट मैसेज।"
-        : "Hi! I'm your **R.C. AI Helper**. Tap the mic to speak or type — today's sales, pending dues, low stock, 8x4 calculations, or WhatsApp reminders.";
-      const [messages, setMessages] = useState([{ id: "w0", role: "assistant", text: welcomeText }]);
+        ? "नमस्ते! मैं आपका **R.C. Super AI** हूँ। अब **📷 कैमरा से बिल/QR/प्लाई की फ़ोटो भेजें**, **🎙️ बोलकर पूछें**, या लिखें — बिक्री, बकाया, स्टॉक, 8×4 कैल्कुलेटर और WhatsApp रिमाइंडर।"
+        : "Hi! I'm your **R.C. Super AI**. Send any **📷 bill/QR/plywood photo**, **🎙️ speak**, or type — sales, dues, stock, 8×4 calc & WhatsApp reminders.";
+      const [messages, setMessages] = useState(() => {
+        const saved = readSavedAiChat();
+        return saved.length > 0 ? saved : [{ id: "w0", role: "assistant", text: welcomeText }];
+      });
       const streamRef = useRef(null);
+
+      // Persist lightweight chat history across app restarts
+      useEffect(() => {
+        writeSavedAiChat(messages);
+      }, [messages]);
 
       // Load browser/device speech synthesis voices cleanly (including async Android voice loading)
       useEffect(() => {
@@ -6587,21 +6775,58 @@
 
       const quickChips = isHi
         ? [
+            { label: "📷 बिल स्कैन", cam: true },
             { label: "📊 आज की बिक्री", q: "आज की बिक्री कितनी है?" },
             { label: "💰 किसका बाकी", q: "किसका कितना बाकी है?" },
             { label: "📦 कम स्टॉक", q: "कम स्टॉक कौन सा है?" },
             { label: "💬 रिमाइंडर", q: "WhatsApp पेमेंट रिमाइंडर लिखो" },
-            { label: "📐 8×4 कैल्कुलेटर", q: "8x4 10 85" },
-            { label: "📸 स्कैन मदद", q: "पर्ची कैसे स्कैन करें?" }
+            { label: "📐 8×4 कैल्क", q: "8x4 10 85" },
+            { label: "✨ QR एडजस्ट", q: "QR adjust karo" }
           ]
         : [
+            { label: "📷 Scan Photo", cam: true },
             { label: "📊 Today Sales", q: "today sales" },
             { label: "💰 Pending Due", q: "pending due" },
             { label: "📦 Low Stock", q: "low stock" },
             { label: "💬 Reminder", q: "Write a WhatsApp payment reminder" },
             { label: "📐 8×4 Calc", q: "8x4 10 85" },
-            { label: "📸 Scan Help", q: "how to scan bill photo" }
+            { label: "✨ Adjust QR", q: "QR adjust karo" }
           ];
+
+      const onPickAiPhoto = async (e) => {
+        const file = e.target.files?.[0];
+        e.target.value = "";
+        setShowCamMenu(false);
+        if (!file) return;
+        try {
+          const prepared = await prepareAiPhoto(file, 1200, 0.84);
+          setPendingPhoto({ file, dataUrl: prepared.dataUrl, prepared });
+          setVoiceNote("");
+        } catch {
+          notify(isHi ? "फ़ोटो लोड नहीं हो पाई" : "Could not load photo");
+        }
+      };
+
+      const saveAiPhotoToCloud = async (fileObj, noteText = "AI Camera") => {
+        if (!fileObj) return;
+        if (!cloudUser || !activeShopId || !window.__RC_CLOUD__) {
+          notify(isHi ? "क्लाउड पर सेव करने के लिए Google साइन-इन करें" : "Sign in with Google to save to Cloud Files");
+          onNavigate && onNavigate("files");
+          return;
+        }
+        try {
+          await window.__RC_CLOUD__.uploadShopFile(activeShopId, cloudUser, fileObj, {
+            id: "ai_" + Date.now().toString(36),
+            name: fileObj.name || `AI-Photo-${todayStr()}.jpg`,
+            category: "other",
+            note: String(noteText || "AI Camera").slice(0, 200),
+            date: todayStr()
+          });
+          notify(isHi ? "फ़ोटो क्लाउड फ़ाइलों में सेव ✓" : "Photo saved to Cloud Files ✓");
+        } catch (err) {
+          notify(isHi ? "फ़ाइल सेव नहीं हो पाई" : "File save failed");
+        }
+      };
 
       const pushAssistantReply = (replyObj, speakNow) => {
         const id = uid();
@@ -6610,14 +6835,111 @@
       };
 
       const sendMessage = async (rawText, opts = {}) => {
+        const attached = opts.photo !== undefined ? opts.photo : pendingPhoto;
         const text = String(rawText ?? input).trim();
-        if (!text || busy) return;
+        if ((!text && !attached) || busy) return;
         const fromVoice = Boolean(opts.fromVoice);
         setInput("");
         setVoiceNote("");
+        setShowCamMenu(false);
+        if (attached && opts.photo === undefined) setPendingPhoto(null);
         stopSpeaking();
-        const userMsg = { id: uid(), role: "user", text };
+
+        const displayTxt = text || (isHi ? "📷 फ़ोटो भेजी — कृपया जाँचें" : "📷 Sent a photo — please analyze");
+        const userMsg = { id: uid(), role: "user", text: displayTxt, photoUrl: attached?.dataUrl || "" };
         setMessages((prev) => [...prev, userMsg]);
+
+        // --- PHOTO / CAMERA VISION MODE ---
+        if (attached) {
+          setBusy(true);
+          try {
+            const prep = attached.prepared || await prepareAiPhoto(attached.file, 1200, 0.84);
+            const rawFile = attached.file;
+            const photoUrl = prep.dataUrl;
+
+            // Fast explicit QR intent shortcut
+            if (/\bqr\b|क्यूआर/i.test(text)) {
+              pushAssistantReply({
+                text: isHi
+                  ? "✨ बढ़िया! नीचे **'QR एडजस्ट करें'** दबाएँ — AI फालतू बैनर काटकर साफ़ B&W स्क्वेयर QR बना देगा।"
+                  : "✨ Awesome! Tap **'Adjust as QR'** below — AI will auto-crop & sharpen this into a crisp square QR code.",
+                qrPhotoUrl: photoUrl,
+                saveFileObj: rawFile
+              }, fromVoice);
+              setBusy(false);
+              return;
+            }
+
+            if (getGeminiKey()) {
+              try {
+                const vis = await runGeminiVisionPhotoAssistant(prep, text, data, isHi);
+                if (vis?.text) {
+                  pushAssistantReply({
+                    text: vis.text,
+                    badge: "Vision AI",
+                    billDraft: vis.billDraft || null,
+                    qrPhotoUrl: (vis.qrFromPhoto || prep.qrLikely) ? photoUrl : "",
+                    stockSuggest: Boolean(vis.stockSuggest),
+                    whatsapp: vis.whatsapp || null,
+                    saveFileObj: rawFile
+                  }, fromVoice);
+                  setBusy(false);
+                  return;
+                }
+              } catch {}
+            }
+
+            // Free Offline Fallback: Smart QR check OR Tesseract OCR Bill Reader!
+            if (prep.qrLikely) {
+              pushAssistantReply({
+                text: isHi
+                  ? "📲 इस फ़ोटो में **पेमेंट QR कोड** जैसा पैटर्न दिखा! नीचे **'✨ QR एडजस्ट करें'** दबाकर साफ़ स्क्वेयर QR बना लें (या बिल स्कैन करने के लिए नीचे 'बिल बनाएं' / Settings में Free Gemini AI चालू करें)।"
+                  : "📲 This photo looks like a **Payment QR Code**! Tap **'✨ Adjust as QR'** below to auto-crop & sharpen it (or add a Free Gemini key in Settings for full AI vision).",
+                qrPhotoUrl: photoUrl,
+                saveFileObj: rawFile
+              }, fromVoice);
+              setBusy(false);
+              return;
+            }
+
+            try {
+              const ocr = await runBillOcr(prep.dataUrl, { lang: "eng+hin", mode: "auto", isHi });
+              const parsed = parseOcrBill(ocr?.text || "");
+              const draft = parsed?.items?.length ? normalizeAiBillDraft(parsed, data?.settings?.defaultGst ?? 18) : null;
+              if (draft) {
+                pushAssistantReply({
+                  text: isHi
+                    ? `🧾 फ़ोटो से **${draft.items.length} आइटम** पढ़े गए${draft.customerName ? ` (${draft.customerName})` : ""}!\nनीचे **'डिजिटल बिल खोलें'** दबाकर चेक/एडिट करके सेव कर लें।\n_(हाथ से लिखी पीली पर्ची के लिए Settings में Free Gemini AI चालू करें)_`
+                    : `🧾 Read **${draft.items.length} items** from the photo${draft.customerName ? ` (${draft.customerName})` : ""}!\nTap **'Open Digital Bill'** below to review & save.\n_(Enable Free Gemini AI in Settings for handwritten yellow challans)_`,
+                  billDraft: draft,
+                  qrPhotoUrl: photoUrl,
+                  saveFileObj: rawFile
+                }, fromVoice);
+              } else {
+                const snippet = String(ocr?.text || "").trim().slice(0, 260);
+                pushAssistantReply({
+                  text: isHi
+                    ? `📸 फ़ोटो मिल गई!${snippet ? `\nपढ़ा गया टेक्स्ट:\n${snippet}` : " साफ़ टेक्स्ट नहीं पढ़ा गया (हाथ से लिखी पर्ची के लिए Settings में Free Gemini AI चालू करें)।"}\nआप इसे **QR बना सकते हैं**, **फ़ाइलों में सेव** कर सकते हैं या **स्टॉक** में जोड़ सकते हैं।`
+                    : `📸 Got the photo!${snippet ? `\nDetected text:\n${snippet}` : " No crisp printed text detected (enable Free Gemini AI in Settings for handwritten challans & full photo AI)."}\nYou can **adjust it as QR**, **save to Files**, or **add to Stock**.`,
+                  qrPhotoUrl: photoUrl,
+                  stockSuggest: true,
+                  saveFileObj: rawFile
+                }, fromVoice);
+              }
+            } catch {
+              pushAssistantReply({
+                text: isHi
+                  ? "📸 फ़ोटो मिल गई! ऑफ़लाइन स्कैन में दिक्कत आई — आप इसे **फ़ाइलों में सेव** कर सकते हैं या **QR एडजस्ट** कर सकते हैं (हाथ से लिखे बिल के लिए Settings में Free Gemini AI चालू करें)।"
+                  : "📸 Photo received! Offline scan couldn't decode text — you can **save it to Files** or **adjust as QR** (enable Free Gemini AI in Settings for full vision).",
+                qrPhotoUrl: photoUrl,
+                saveFileObj: rawFile
+              }, fromVoice);
+            }
+          } finally {
+            setBusy(false);
+          }
+          return;
+        }
 
         if (getGeminiKey()) {
           setBusy(true);
@@ -6813,7 +7135,13 @@
                     </button>
                     <button
                       type="button"
-                      onClick={() => { stopSpeaking(); setMessages([{ id: uid(), role: "assistant", text: welcomeText }]); }}
+                      onClick={() => {
+                        stopSpeaking();
+                        setPendingPhoto(null);
+                        setShowCamMenu(false);
+                        try { localStorage.removeItem(AI_CHAT_STORAGE_KEY); } catch {}
+                        setMessages([{ id: uid(), role: "assistant", text: welcomeText }]);
+                      }}
                       className="px-2 py-1 rounded-full bg-white/10 border border-white/15 text-[9.5px] text-white/85 font-bold hover:bg-white/20"
                     >
                       {isHi ? "साफ़" : "Clear"}
@@ -6845,8 +7173,8 @@
                     <button
                       key={chip.label}
                       type="button"
-                      onClick={() => sendMessage(chip.q)}
-                      className="ai-chip-glass shrink-0 px-3 py-1.5 rounded-full text-[10.5px] font-bold text-amber-100 whitespace-nowrap"
+                      onClick={() => (chip.cam ? setShowCamMenu((v) => !v) : sendMessage(chip.q))}
+                      className={`shrink-0 px-3 py-1.5 rounded-full text-[10.5px] font-bold whitespace-nowrap ${chip.cam ? "bg-sky-400/20 border border-sky-300/45 text-sky-100 hover:bg-sky-400/30" : "ai-chip-glass text-amber-100"}`}
                     >
                       {chip.label}
                     </button>
@@ -6903,28 +7231,79 @@
                     return (
                       <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                         <div className={`max-w-[89%] rounded-[20px] px-3.5 py-2.5 text-[12px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "ai-bubble-user font-semibold rounded-br-[6px]" : "ai-bubble-bot text-slate-50 rounded-bl-[6px]"}`}>
+                          {m.photoUrl && (
+                            <img src={m.photoUrl} alt="Sent photo" className="w-40 max-h-48 object-cover rounded-xl mb-1.5 border border-black/15 shadow-sm" />
+                          )}
+                          {!m.photoUrl && m.hasPhoto && (
+                            <div className="text-[10px] opacity-75 mb-0.5">📷 {isHi ? "फ़ोटो भेजी गई थी" : "Photo attachment"}</div>
+                          )}
+                          {m.badge && (
+                            <div className="inline-block mb-1 mr-1.5 px-1.5 py-0.5 rounded-full bg-amber-300/20 border border-amber-300/35 text-[8.5px] font-extrabold text-amber-200 uppercase tracking-wider">{m.badge}</div>
+                          )}
                           {cleanText}
                         </div>
                         {m.role === "assistant" && (
-                          <div className="mt-1.5 pl-1 space-y-1.5">
-                            {m.whatsapp && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  const fn = openWhatsApp || ((ph, msg) => {
-                                    const clean = String(ph || "").replace(/\D/g, "");
-                                    const tgt = clean.length === 10 ? `91${clean}` : clean;
-                                    window.open(tgt ? `https://wa.me/${tgt}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
-                                  });
-                                  fn(m.whatsapp.phone, m.whatsapp.message);
-                                  notify(isHi ? `WhatsApp खुल रहा है (${m.whatsapp.name})...` : `Opening WhatsApp (${m.whatsapp.name})...`);
-                                }}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-[#04140d] font-extrabold text-[11px] shadow-lg shadow-emerald-500/25 hover:brightness-110 active:scale-95 transition-all"
-                              >
-                                <Icon name="whatsapp" size={13} />
-                                {isHi ? `WhatsApp पर भेजें (${m.whatsapp.name})` : `Send on WhatsApp (${m.whatsapp.name})`}
-                              </button>
-                            )}
+                          <div className="mt-1.5 pl-1 space-y-1.5 max-w-[92%]">
+                            <div className="flex flex-wrap gap-1.5">
+                              {m.billDraft && onOpenInBillEditor && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setOpen(false); onOpenInBillEditor(m.billDraft); }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-300 to-yellow-500 text-[#091020] font-extrabold text-[10.5px] shadow-md active:scale-95 transition-all"
+                                >
+                                  <Icon name="bill" size={12} />
+                                  {isHi ? `डिजिटल बिल खोलें (${m.billDraft.items.length})` : `Open Digital Bill (${m.billDraft.items.length})`}
+                                </button>
+                              )}
+                              {m.qrPhotoUrl && onOpenQrAdjust && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setOpen(false); onOpenQrAdjust(m.qrPhotoUrl); }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-sky-400/25 border border-sky-300/50 text-sky-100 font-extrabold text-[10.5px] active:scale-95 transition-all"
+                                >
+                                  <Icon name="qr" size={12} />
+                                  {isHi ? "✨ QR एडजस्ट करें" : "✨ Adjust as QR"}
+                                </button>
+                              )}
+                              {m.stockSuggest && (
+                                <button
+                                  type="button"
+                                  onClick={() => { setOpen(false); onNavigate && onNavigate("stock"); }}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white/12 border border-amber-300/35 text-amber-100 font-bold text-[10.5px] active:scale-95 transition-all"
+                                >
+                                  <Icon name="stock" size={12} />
+                                  {isHi ? "स्टॉक खोलें" : "Add to Stock"}
+                                </button>
+                              )}
+                              {m.saveFileObj && (
+                                <button
+                                  type="button"
+                                  onClick={() => saveAiPhotoToCloud(m.saveFileObj, cleanText.slice(0, 100))}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-white/90 font-bold text-[10px] active:scale-95 transition-all"
+                                >
+                                  <Icon name="folder" size={11} />
+                                  {isHi ? "फ़ाइलों में सेव" : "Save File"}
+                                </button>
+                              )}
+                              {m.whatsapp && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const fn = openWhatsApp || ((ph, msg) => {
+                                      const clean = String(ph || "").replace(/\D/g, "");
+                                      const tgt = clean.length === 10 ? `91${clean}` : clean;
+                                      window.open(tgt ? `https://wa.me/${tgt}?text=${encodeURIComponent(msg)}` : `https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+                                    });
+                                    fn(m.whatsapp.phone, m.whatsapp.message);
+                                    notify(isHi ? `WhatsApp खुल रहा है (${m.whatsapp.name})...` : `Opening WhatsApp (${m.whatsapp.name})...`);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 text-[#04140d] font-extrabold text-[11px] shadow-lg shadow-emerald-500/25 hover:brightness-110 active:scale-95 transition-all"
+                                >
+                                  <Icon name="whatsapp" size={13} />
+                                  {isHi ? `WhatsApp पर भेजें (${m.whatsapp.name})` : `Send on WhatsApp (${m.whatsapp.name})`}
+                                </button>
+                              )}
+                            </div>
                             <div className="flex flex-wrap items-center gap-2.5">
                               <button type="button" onClick={() => copyReply(cleanText)} className="text-[10px] text-white/60 hover:text-amber-200 font-bold">Copy</button>
                               <button
@@ -6996,9 +7375,69 @@
                   </div>
                 )}
 
-                {/* Liquid Glass Pill Input Dock */}
+                {/* Camera / Gallery Picker Popup */}
+                {showCamMenu && (
+                  <div className="relative z-20 shrink-0 mx-3 mb-2 p-2 rounded-2xl bg-slate-950/90 backdrop-blur-xl border border-amber-300/35 shadow-2xl grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => camInputRef.current?.click()}
+                      className="ios-btn-gold py-2.5 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Icon name="camera" size={14} /> {isHi ? "कैमरा खोलें" : "Take Photo"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => galInputRef.current?.click()}
+                      className="ios-btn-glass py-2.5 px-3 rounded-xl text-[11px] font-bold text-sky-100 inline-flex items-center justify-center gap-1.5"
+                    >
+                      <Icon name="image" size={14} /> {isHi ? "गैलरी चुनें" : "Gallery"}
+                    </button>
+                  </div>
+                )}
+
+                {/* Attached Photo Preview Strip + Quick Photo Actions */}
+                {pendingPhoto && (
+                  <div className="relative z-10 shrink-0 mx-3 mb-2 p-2 rounded-2xl bg-white/[0.08] border border-amber-300/35 flex items-center gap-2.5">
+                    <div className="relative shrink-0">
+                      <img src={pendingPhoto.dataUrl} alt="Ready" className="w-12 h-12 rounded-xl object-cover border border-white/25" />
+                      <button
+                        type="button"
+                        onClick={() => setPendingPhoto(null)}
+                        aria-label="Remove photo"
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-wrap gap-1">
+                      <button type="button" onClick={() => sendMessage(isHi ? "इस बिल फ़ोटो से डिजिटल बिल बनाओ" : "Convert this bill photo into a digital bill")} className="px-2 py-1 rounded-full bg-amber-300/20 border border-amber-300/40 text-[9.5px] font-bold text-amber-100">
+                        {isHi ? "🧾 बिल बनाओ" : "🧾 Make Bill"}
+                      </button>
+                      <button type="button" onClick={() => sendMessage(isHi ? "इस फ़ोटो को पेमेंट QR कोड में एडजस्ट करो" : "Adjust this photo as Payment QR code")} className="px-2 py-1 rounded-full bg-sky-400/20 border border-sky-300/40 text-[9.5px] font-bold text-sky-100">
+                        {isHi ? "✨ QR बनाओ" : "✨ Make QR"}
+                      </button>
+                      <button type="button" onClick={() => sendMessage(isHi ? "ये क्या सामान है? नाम, कैटेगरी और HSN बताओ" : "Identify this item: name, category & HSN")} className="px-2 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-[9.5px] font-bold text-emerald-100">
+                        {isHi ? "📦 पहचानो" : "📦 Identify"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Hidden Camera & Gallery File Inputs */}
+                <input ref={camInputRef} type="file" accept="image/*" capture="environment" onChange={onPickAiPhoto} className="hidden" />
+                <input ref={galInputRef} type="file" accept="image/*" onChange={onPickAiPhoto} className="hidden" />
+
+                {/* Liquid Glass Pill Input Dock (Camera + Mic + Text + Send) */}
                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="relative z-10 shrink-0 p-3 pt-2 border-t border-white/12 bg-black/20">
                   <div className="flex gap-1.5 items-center rounded-full p-1 bg-white/[0.08] border border-white/20 shadow-inner">
+                    <button
+                      type="button"
+                      aria-label={isHi ? "कैमरा या फ़ोटो जोड़ें" : "Camera or attach photo"}
+                      onClick={() => setShowCamMenu((v) => !v)}
+                      className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${showCamMenu || pendingPhoto ? "bg-sky-400/30 border border-sky-300/60 text-sky-100" : "bg-white/10 border border-white/20 text-sky-200 hover:bg-sky-400/20"}`}
+                    >
+                      <Icon name="camera" size={16} />
+                    </button>
                     <button
                       type="button"
                       aria-label={listening ? (isHi ? "सुनना बंद करें" : "Stop listening") : (isHi ? "बोलकर पूछें" : "Speak to ask")}
@@ -7010,12 +7449,12 @@
                     <input
                       value={input}
                       onChange={(e) => setInput(e.target.value)}
-                      placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : (isHi ? "बोलें या लिखकर पूछें..." : "Speak or ask anything...")}
-                      className="flex-1 min-w-0 bg-transparent text-white placeholder:text-slate-300/65 px-2 py-2 text-xs focus:outline-none"
+                      placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : pendingPhoto ? (isHi ? "फ़ोटो के बारे में पूछें..." : "Ask about photo...") : (isHi ? "बोलें, फ़ोटो या लिखें..." : "Ask, speak or snap...")}
+                      className="flex-1 min-w-0 bg-transparent text-white placeholder:text-slate-300/65 px-1.5 py-2 text-xs focus:outline-none"
                     />
                     <button
                       type="submit"
-                      disabled={busy || !input.trim()}
+                      disabled={busy || (!input.trim() && !pendingPhoto)}
                       className="ios-btn-gold px-3.5 py-2 rounded-full text-xs shrink-0 disabled:opacity-40"
                     >
                       {isHi ? "भेजें" : "Send"}
