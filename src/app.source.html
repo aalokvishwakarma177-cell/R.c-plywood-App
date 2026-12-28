@@ -6243,6 +6243,161 @@
       throw lastErr || new Error("AI unavailable");
     };
 
+    const AI_VOICE_KEY = "rc_plywood_ai_voice_v1";
+    const AI_HD_VOICE_KEY = "rc_plywood_ai_hd_voice_v1";
+    const GEMINI_TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
+    const AI_VOICE_PROFILES = [
+      { id: "fresh", emoji: "✨", en: "Fresh", hi: "फ़्रेश", descEn: "Bright & crisp", descHi: "ताज़ा व साफ़", geminiVoice: "Aoede", gender: "female", rate: 1.04, pitch: 1.08 },
+      { id: "calm", emoji: "🎧", en: "Calm", hi: "सॉफ़्ट", descEn: "Smooth & polite", descHi: "शांत व मधुर", geminiVoice: "Kore", gender: "female", rate: 0.96, pitch: 1.00 },
+      { id: "energetic", emoji: "⚡", en: "Lively", hi: "जोशीली", descEn: "Fast & upbeat", descHi: "तेज़ व स्मार्ट", geminiVoice: "Zephyr", gender: "female", rate: 1.12, pitch: 1.14 },
+      { id: "warm", emoji: "🎙️", en: "Warm", hi: "दमदार", descEn: "Deep & friendly", descHi: "गहरी व दोस्ताना", geminiVoice: "Puck", gender: "male", rate: 1.00, pitch: 0.88 }
+    ];
+
+    const getSavedVoiceId = () => {
+      try {
+        const v = localStorage.getItem(AI_VOICE_KEY) || "fresh";
+        return AI_VOICE_PROFILES.some((p) => p.id === v) ? v : "fresh";
+      } catch { return "fresh"; }
+    };
+
+    const getSavedHdVoice = () => {
+      try {
+        const v = localStorage.getItem(AI_HD_VOICE_KEY);
+        return v === null ? true : v === "1";
+      } catch { return true; }
+    };
+
+    const cleanTextForSpeech = (rawText, langCode) => {
+      const isHindi = langCode === "hi-IN" || /[\u0900-\u097F]/.test(String(rawText || ""));
+      return String(rawText || "")
+        .replace(/https?:\/\/\S+/g, "")
+        .replace(/\*\*|__|`/g, "")
+        .replace(/_/g, " ")
+        .replace(/₹\s?([\d,]+(?:\.\d+)?)/g, (_, num) => `${String(num).replace(/,/g, "")} ${isHindi ? "रुपये" : "rupees"}`)
+        .replace(/₹/g, isHindi ? " रुपये " : " rupees ")
+        .replace(/(\d+)\s*[x×]\s*(\d+)/gi, "$1 by $2")
+        .replace(/\bsq\.?\s*ft\.?\b/gi, isHindi ? "वर्ग फुट" : "square feet")
+        .replace(/\bpcs\.?\b/gi, isHindi ? "पीस" : "pieces")
+        .replace(/\bGST\b/g, "G S T")
+        .replace(/\bUPI\b/g, "U P I")
+        .replace(/\bHSN\b/g, "H S N")
+        .replace(/#?RC-(\d+)/gi, "R C $1")
+        .replace(/[📊💰📦📈📐🧾📸🤖🎉✓✕⚠🙏•✨🎧⚡🎙️💬📲👉←→]+/g, " ")
+        .replace(/\n+/g, ". ")
+        .replace(/\s*\.\s*\.+/g, ". ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 520);
+    };
+
+    const pickBestLocalVoice = (voices, targetLang, gender = "female") => {
+      const list = Array.isArray(voices) ? voices : [];
+      if (list.length === 0) return null;
+      const want = String(targetLang || "hi-IN").toLowerCase();
+      const base = want.split("-")[0];
+      const femRe = /female|woman|aoede|kore|swara|heera|neerja|lekha|veena|ananya|kavya|priya|aditi|aria|samantha|zira|susan|tessa|karen|moira|hia|hie|end|ene|enh|google\s+हिन्दी|google\s+us\s+english|google\s+uk\s+english\s+female/i;
+      const maleRe = /male|man|puck|charon|madhur|prabhat|rishi|david|mark|alex|daniel|fred|hid|hif|enc|enf|google\s+uk\s+english\s+male/i;
+
+      let best = null, bestScore = -999;
+      for (const v of list) {
+        const vl = String(v.lang || "").toLowerCase();
+        const vn = String(v.name || "").toLowerCase();
+        let score = 0;
+        if (vl === want) score += 50;
+        else if (vl.startsWith(base + "-") || vl === base) score += 30;
+        else if (base === "hi" && vl === "en-in") score += 12;
+        else if (vl.startsWith("en-")) score += 4;
+        else continue;
+
+        if (/google|natural|neural|online|enhanced|premium|studio/i.test(vn)) score += 26;
+        if (/wavenet|siri/i.test(vn)) score += 14;
+        if (/espeak|compact|eloquence/i.test(vn)) score -= 25;
+
+        if (gender === "female") {
+          if (femRe.test(vn) && !/male/i.test(vn.replace(/female/gi, ""))) score += 14;
+          else if (maleRe.test(vn)) score -= 8;
+        } else {
+          if (maleRe.test(vn) && !/female/i.test(vn)) score += 14;
+          else if (femRe.test(vn)) score -= 8;
+        }
+        if (v.localService === false) score += 6; // Prefer higher-quality cloud/network voices on Chrome
+        if (score > bestScore) { bestScore = score; best = v; }
+      }
+      return best;
+    };
+
+    const pcmBase64ToWavUrl = (b64, mimeType = "audio/L16;rate=24000") => {
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const m = String(mimeType || "").toLowerCase();
+      if (m.includes("wav") || m.includes("mp3") || m.includes("mpeg") || m.includes("ogg")) {
+        return URL.createObjectURL(new Blob([bytes], { type: m.split(";")[0] }));
+      }
+      const rateMatch = m.match(/rate=(\d+)/);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const wavBuf = new ArrayBuffer(44 + bytes.length);
+      const view = new DataView(wavBuf);
+      const ws = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      ws(0, "RIFF");
+      view.setUint32(4, 36 + bytes.length, true);
+      ws(8, "WAVE");
+      ws(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      ws(36, "data");
+      view.setUint32(40, bytes.length, true);
+      new Uint8Array(wavBuf, 44).set(bytes);
+      return URL.createObjectURL(new Blob([wavBuf], { type: "audio/wav" }));
+    };
+
+    const synthesizeGeminiTts = async (text, voiceName, apiKey, signal) => {
+      if (!apiKey || !text) return null;
+      for (const model of GEMINI_TTS_MODELS) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal,
+              body: JSON.stringify({
+                contents: [{ role: "user", parts: [{ text }] }],
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: voiceName || "Aoede" }
+                    }
+                  }
+                }
+              })
+            }
+          );
+          if (!resp.ok) {
+            if (resp.status === 401 || resp.status === 403) return null;
+            continue;
+          }
+          const json = await resp.json();
+          const parts = json?.candidates?.[0]?.content?.parts || [];
+          const audioPart = parts.find((p) => p?.inlineData?.data && String(p.inlineData.mimeType || "").startsWith("audio/"));
+          if (!audioPart) continue;
+          return {
+            url: pcmBase64ToWavUrl(audioPart.inlineData.data, audioPart.inlineData.mimeType),
+            model
+          };
+        } catch (err) {
+          if (err?.name === "AbortError") return null;
+        }
+      }
+      return null;
+    };
+
     function AiHelperAgent({ lang, data, files, stats, openWhatsApp, onNavigate, onOpenQrAdjust, notify }) {
       const isHi = lang === "hi";
       const [open, setOpen] = useState(false);
@@ -6253,16 +6408,47 @@
       const [autoSpeak, setAutoSpeak] = useState(true);
       const [speakingId, setSpeakingId] = useState("");
       const [voiceNote, setVoiceNote] = useState("");
+      const [voiceId, setVoiceId] = useState(() => getSavedVoiceId());
+      const [hdVoice, setHdVoice] = useState(() => getSavedHdVoice());
+      const [showVoicePicker, setShowVoicePicker] = useState(false);
+      const [deviceVoices, setDeviceVoices] = useState([]);
+      const [activeVoiceLabel, setActiveVoiceLabel] = useState("");
       const recRef = useRef(null);
+      const audioRef = useRef(null);
+      const audioCacheRef = useRef(new Map());
+      const ttsAbortRef = useRef(null);
       const finalTranscriptRef = useRef("");
       const anyTranscriptRef = useRef("");
       const sendMessageRef = useRef(null);
       const hasAiKey = Boolean(getGeminiKey());
+      const activeProfile = AI_VOICE_PROFILES.find((p) => p.id === voiceId) || AI_VOICE_PROFILES[0];
       const welcomeText = isHi
         ? "नमस्ते! मैं आपका **R.C. AI सहायक** हूँ। माइक दबाकर बोलें या लिखकर पूछें — आज की बिक्री, बकाया/उधार, कम स्टॉक, 8x4 कैल्कुलेटर या पेमेंट मैसेज।"
         : "Hi! I'm your **R.C. AI Helper**. Tap the mic to speak or type — today's sales, pending dues, low stock, 8x4 calculations, or WhatsApp reminders.";
       const [messages, setMessages] = useState([{ id: "w0", role: "assistant", text: welcomeText }]);
       const streamRef = useRef(null);
+
+      // Load browser/device speech synthesis voices cleanly (including async Android voice loading)
+      useEffect(() => {
+        if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+        const loadVoices = () => {
+          try { setDeviceVoices(window.speechSynthesis.getVoices() || []); } catch {}
+        };
+        loadVoices();
+        const prev = window.speechSynthesis.onvoiceschanged;
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+        return () => {
+          try { window.speechSynthesis.onvoiceschanged = prev || null; } catch {}
+        };
+      }, []);
+
+      // Cleanup cached audio blob URLs on unmount
+      useEffect(() => {
+        return () => {
+          audioCacheRef.current.forEach((url) => { try { URL.revokeObjectURL(url); } catch {} });
+          audioCacheRef.current.clear();
+        };
+      }, []);
 
       useEffect(() => {
         if (open && streamRef.current) {
@@ -6271,6 +6457,15 @@
       }, [messages, open, busy, listening]);
 
       const stopSpeaking = () => {
+        try { ttsAbortRef.current?.abort(); } catch {}
+        ttsAbortRef.current = null;
+        try {
+          if (audioRef.current) {
+            audioRef.current.pause();
+            audioRef.current.currentTime = 0;
+            audioRef.current = null;
+          }
+        } catch {}
         try {
           if (typeof window !== "undefined" && "speechSynthesis" in window) {
             window.speechSynthesis.cancel();
@@ -6289,6 +6484,7 @@
           stopListening();
           stopSpeaking();
           setVoiceNote("");
+          setShowVoicePicker(false);
         }
         return () => {
           stopListening();
@@ -6296,28 +6492,97 @@
         };
       }, [open]);
 
-      const speakText = (rawText, msgId = "") => {
+      const speakWithLocalEngine = (cleaned, profile, msgId, targetLang) => {
         try {
-          if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+          if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+            setSpeakingId("");
+            return;
+          }
           window.speechSynthesis.cancel();
-          const cleaned = String(rawText || "")
-            .replace(/\*\*/g, "")
-            .replace(/_/g, " ")
-            .replace(/₹/g, voiceLang === "hi-IN" ? " रुपये " : " rupees ")
-            .replace(/[📊💰📦📈📐🧾📸🤖🎉✓✕⚠🙏•]+/g, " ")
-            .replace(/\n+/g, ". ")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 600);
-          if (!cleaned) return;
+          const voices = deviceVoices.length ? deviceVoices : (window.speechSynthesis.getVoices() || []);
+          const chosen = pickBestLocalVoice(voices, targetLang, profile.gender);
+          if (chosen) setActiveVoiceLabel(chosen.name.replace(/^Google\s+/i, "Google ").slice(0, 26));
+          else setActiveVoiceLabel(isHi ? profile.hi : profile.en);
+
           const utter = new SpeechSynthesisUtterance(cleaned);
-          utter.lang = /[\u0900-\u097F]/.test(cleaned) ? "hi-IN" : voiceLang;
-          utter.rate = 1.02;
+          if (chosen) utter.voice = chosen;
+          utter.lang = chosen?.lang || targetLang;
+          utter.rate = profile.rate;
+          utter.pitch = profile.pitch;
+          utter.volume = 1.0;
           utter.onstart = () => setSpeakingId(msgId);
           utter.onend = () => setSpeakingId((cur) => (cur === msgId ? "" : cur));
           utter.onerror = () => setSpeakingId((cur) => (cur === msgId ? "" : cur));
           window.speechSynthesis.speak(utter);
-        } catch {}
+        } catch {
+          setSpeakingId("");
+        }
+      };
+
+      const speakText = async (rawText, msgId = "", overrideProfile = null) => {
+        try {
+          stopSpeaking();
+          const profile = overrideProfile || activeProfile;
+          const targetLang = /[\u0900-\u097F]/.test(String(rawText || "")) ? "hi-IN" : voiceLang;
+          const cleaned = cleanTextForSpeech(rawText, targetLang);
+          if (!cleaned) return;
+
+          const key = getGeminiKey();
+          const useHd = Boolean(hdVoice && key);
+          if (useHd) {
+            const cacheKey = `${profile.id}|${targetLang}|${cleaned.slice(0, 200)}`;
+            const cachedUrl = audioCacheRef.current.get(cacheKey);
+            const playUrl = (url, label) => {
+              const audio = new Audio(url);
+              audioRef.current = audio;
+              setActiveVoiceLabel(label);
+              setSpeakingId(msgId);
+              audio.onended = () => setSpeakingId((cur) => (cur === msgId ? "" : cur));
+              audio.onerror = () => speakWithLocalEngine(cleaned, profile, msgId, targetLang);
+              audio.play().catch(() => speakWithLocalEngine(cleaned, profile, msgId, targetLang));
+            };
+            if (cachedUrl) {
+              playUrl(cachedUrl, `${profile.geminiVoice} • HD`);
+              return;
+            }
+            setSpeakingId(msgId);
+            setActiveVoiceLabel(`${profile.geminiVoice} • HD...`);
+            const ctrl = new AbortController();
+            ttsAbortRef.current = ctrl;
+            const t = setTimeout(() => ctrl.abort(), 9000);
+            const res = await synthesizeGeminiTts(cleaned, profile.geminiVoice, key, ctrl.signal);
+            clearTimeout(t);
+            if (ctrl.signal.aborted) return;
+            if (res?.url) {
+              audioCacheRef.current.set(cacheKey, res.url);
+              playUrl(res.url, `${profile.geminiVoice} • HD`);
+              return;
+            }
+          }
+          speakWithLocalEngine(cleaned, profile, msgId, targetLang);
+        } catch {
+          setSpeakingId("");
+        }
+      };
+
+      const selectVoiceProfile = (profile, previewNow = true) => {
+        setVoiceId(profile.id);
+        try { localStorage.setItem(AI_VOICE_KEY, profile.id); } catch {}
+        if (previewNow) {
+          const sample = voiceLang === "hi-IN"
+            ? `नमस्ते! मैं R.C. AI की नई ${profile.hi} आवाज़ हूँ। बताइए, आज क्या मदद करूँ?`
+            : `Hey! This is your fresh ${profile.en} R.C. AI voice. How can I help your shop today?`;
+          speakText(sample, "voice-preview", profile);
+        }
+      };
+
+      const toggleHdVoice = () => {
+        setHdVoice((prev) => {
+          const next = !prev;
+          try { localStorage.setItem(AI_HD_VOICE_KEY, next ? "1" : "0"); } catch {}
+          notify(next ? (isHi ? "Studio HD आवाज़ चालू ✓" : "Studio HD voice ON ✓") : (isHi ? "फ़ास्ट लोकल आवाज़ चालू" : "Fast local voice ON"));
+          return next;
+        });
       };
 
       const quickChips = isHi
@@ -6564,8 +6829,18 @@
                   </div>
                 </div>
 
-                {/* Playful Frosted Quick-Action Capsules */}
+                {/* Playful Frosted Quick-Action Capsules + Voice Picker Pill */}
                 <div className="relative z-10 shrink-0 px-3 py-2.5 border-b border-white/10 flex gap-1.5 overflow-x-auto">
+                  <button
+                    type="button"
+                    aria-label={isHi ? "AI आवाज़ बदलें" : "Change AI voice"}
+                    onClick={() => setShowVoicePicker((v) => !v)}
+                    className={`shrink-0 px-2.5 py-1.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap border inline-flex items-center gap-1 transition-all ${showVoicePicker ? "bg-emerald-400/25 border-emerald-300/60 text-emerald-100" : "bg-white/12 border-white/22 text-emerald-200 hover:bg-white/20"}`}
+                  >
+                    <span>{activeProfile.emoji}</span>
+                    <span>{isHi ? activeProfile.hi : activeProfile.en}</span>
+                    <span className="text-[8px] opacity-75">{showVoicePicker ? "▲" : "▾"}</span>
+                  </button>
                   {quickChips.map((chip) => (
                     <button
                       key={chip.label}
@@ -6577,6 +6852,49 @@
                     </button>
                   ))}
                 </div>
+
+                {/* Collapsible Liquid Glass Fresh Voice Studio Picker */}
+                {showVoicePicker && (
+                  <div className="relative z-10 shrink-0 px-3 py-2.5 border-b border-emerald-300/20 bg-slate-950/45 backdrop-blur-md space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[10px] font-extrabold text-emerald-200 uppercase tracking-wider">
+                        {isHi ? "नई AI आवाज़ चुनें (टैप = सुनें)" : "Fresh AI Voice (Tap to Preview)"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={toggleHdVoice}
+                        title={hasAiKey ? (isHi ? "Gemini Studio HD आवाज़ चालू/बंद करें" : "Toggle Gemini Studio HD TTS") : (isHi ? "Settings में Gemini कुंजी जोड़ें" : "Add Gemini key in Settings for HD voice")}
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border transition ${hdVoice && hasAiKey ? "bg-amber-300/25 border-amber-300/55 text-amber-100" : "bg-white/10 border-white/15 text-white/60"}`}
+                      >
+                        {hdVoice && hasAiKey ? "Studio HD ON" : (hasAiKey ? "Studio HD OFF" : (isHi ? "फ़ास्ट लोकल" : "Fast Local"))}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {AI_VOICE_PROFILES.map((p) => {
+                        const active = p.id === voiceId;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => selectVoiceProfile(p, true)}
+                            className={`text-left rounded-2xl px-2.5 py-2 border transition-all active:scale-95 ${active ? "bg-gradient-to-br from-emerald-400/25 to-amber-300/15 border-emerald-300/60 shadow-lg" : "bg-white/[0.06] border-white/12 hover:bg-white/12"}`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-[11px] font-extrabold text-white">{p.emoji} {isHi ? p.hi : p.en}</span>
+                              <span className={`text-[9px] font-bold ${active ? "text-emerald-300" : "text-white/45"}`}>{active ? "▶ ON" : "▶"}</span>
+                            </div>
+                            <div className="text-[9.5px] text-white/60 mt-0.5">{isHi ? p.descHi : p.descEn}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {activeVoiceLabel && (
+                      <div className="text-[9.5px] text-emerald-200/80 text-center truncate">
+                        {isHi ? "चालू आवाज़: " : "Active voice: "}<span className="font-bold">{activeVoiceLabel}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Chat Stream */}
                 <div ref={streamRef} className="relative z-10 flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5 space-y-3">
@@ -6657,7 +6975,9 @@
                           <span key={i} className="ai-wave-bar is-emerald" style={{ animationDelay: `${d}s`, height: "11px" }} />
                         ))}
                       </div>
-                      <span className="text-[10.5px] font-bold text-emerald-300">{isHi ? "बोल रहा हूँ..." : "Speaking..."}</span>
+                      <span className="text-[10.5px] font-bold text-emerald-300">
+                        {isHi ? `बोल रहा हूँ (${activeVoiceLabel || activeProfile.hi})...` : `Speaking (${activeVoiceLabel || activeProfile.en})...`}
+                      </span>
                     </div>
                   )}
 
