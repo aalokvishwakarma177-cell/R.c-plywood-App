@@ -285,11 +285,11 @@
 
     .inv-top-wave {
       background: linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%);
-      border-bottom-right-radius: 72px;
+      border-bottom-right-radius: 44px;
     }
     .inv-bottom-wave {
       background: linear-gradient(135deg, #072852 0%, #0b4f8a 100%);
-      border-top-left-radius: 96px;
+      border-top-left-radius: 72px;
     }
 
     @page {
@@ -337,22 +337,27 @@
         position: static !important;
       }
       #printable-bill [data-inv-body="1"] {
-        flex: 1 0 auto !important;
+        flex: 0 0 auto !important;
       }
-      #printable-bill [data-inv-footer="1"] {
+      #printable-bill [data-inv-summary="1"] {
+        flex: 0 0 auto !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      #printable-bill [data-inv-bottom="1"] {
         margin-top: auto !important;
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
       #printable-bill[data-inv-density="spacious"] table { font-size: 12.5px !important; }
-      #printable-bill[data-inv-density="spacious"] th, #printable-bill[data-inv-density="spacious"] td { padding-top: 9px !important; padding-bottom: 9px !important; }
-      #printable-bill[data-inv-density="spacious"] [data-qr-box="1"] { width: 114px !important; height: 114px !important; }
-      #printable-bill[data-inv-density="normal"] table { font-size: 11.5px !important; }
-      #printable-bill[data-inv-density="normal"] th, #printable-bill[data-inv-density="normal"] td { padding-top: 5.5px !important; padding-bottom: 5.5px !important; }
-      #printable-bill[data-inv-density="normal"] [data-qr-box="1"] { width: 100px !important; height: 100px !important; }
-      #printable-bill[data-inv-density="compact"] table { font-size: 10px !important; line-height: 1.2 !important; }
-      #printable-bill[data-inv-density="compact"] th, #printable-bill[data-inv-density="compact"] td { padding-top: 2.5px !important; padding-bottom: 2.5px !important; }
-      #printable-bill[data-inv-density="compact"] [data-qr-box="1"] { width: 76px !important; height: 76px !important; }
+      #printable-bill[data-inv-density="spacious"] th, #printable-bill[data-inv-density="spacious"] td { padding-top: 10px !important; padding-bottom: 10px !important; }
+      #printable-bill[data-inv-density="spacious"] [data-qr-box="1"] { width: 120px !important; height: 120px !important; }
+      #printable-bill[data-inv-density="normal"] table { font-size: 12px !important; }
+      #printable-bill[data-inv-density="normal"] th, #printable-bill[data-inv-density="normal"] td { padding-top: 7.5px !important; padding-bottom: 7.5px !important; }
+      #printable-bill[data-inv-density="normal"] [data-qr-box="1"] { width: 112px !important; height: 112px !important; }
+      #printable-bill[data-inv-density="compact"] table { font-size: 10px !important; line-height: 1.22 !important; }
+      #printable-bill[data-inv-density="compact"] th, #printable-bill[data-inv-density="compact"] td { padding-top: 3px !important; padding-bottom: 3px !important; }
+      #printable-bill[data-inv-density="compact"] [data-qr-box="1"] { width: 88px !important; height: 88px !important; }
     }
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -3243,14 +3248,16 @@
         window.location.href = url;
       };
 
-      const createA4Clone = (el, itemCount = 0) => {
+      const createA4Clone = (el, itemCount = 0, mode = "pdf") => {
+        const isPhoto = mode === "photo";
         const clone = el.cloneNode(true);
         clone.style.position = "fixed";
         clone.style.left = "-9999px";
         clone.style.top = "0";
         clone.style.width = "794px";
         clone.style.maxWidth = "794px";
-        clone.style.minHeight = itemCount <= 25 ? "1138px" : "auto"; // exact 200:287 A4 printable aspect ratio!
+        // For WhatsApp HD Photo: tight natural height (zero awkward gap!). For A4 PDF: exact 200:287 ratio.
+        clone.style.minHeight = (!isPhoto && itemCount <= 25) ? "1138px" : "auto";
         clone.style.height = "auto";
         clone.style.maxHeight = "none";
         clone.style.overflow = "visible";
@@ -3263,42 +3270,59 @@
         clone.querySelectorAll(".no-print").forEach((n) => n.remove());
 
         const bodyWrap = clone.querySelector('[data-inv-body="1"]');
-        if (bodyWrap) bodyWrap.style.flex = "1 0 auto";
-        const footWrap = clone.querySelector('[data-inv-footer="1"]');
-        if (footWrap) footWrap.style.marginTop = "auto";
+        if (bodyWrap) bodyWrap.style.flex = "0 0 auto";
+        const sumWrap = clone.querySelector('[data-inv-summary="1"]');
+        if (sumWrap) sumWrap.style.flex = "0 0 auto";
+        const botWrap = clone.querySelector('[data-inv-bottom="1"]');
+        if (botWrap) botWrap.style.marginTop = isPhoto ? "8px" : "auto";
 
-        // Smart density scaling so 1-item AND 25-item bills fill the FULL A4 page cleanly
-        if (itemCount <= 10) {
+        // Smart density scaling so short & long bills stay bold, crisp & balanced with ZERO awkward gap before Total Amount
+        if (itemCount <= 8) {
           clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "12.5px"; });
           clone.querySelectorAll("td, th").forEach((cell) => {
-            cell.style.paddingTop = "9px";
-            cell.style.paddingBottom = "9px";
+            cell.style.paddingTop = isPhoto ? "9px" : "12px";
+            cell.style.paddingBottom = isPhoto ? "9px" : "12px";
             cell.style.lineHeight = "1.35";
+            cell.style.verticalAlign = "middle";
+          });
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            qrEl.style.width = "122px";
+            qrEl.style.height = "122px";
+          });
+        } else if (itemCount <= 13) {
+          clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "12px"; });
+          clone.querySelectorAll("td, th").forEach((cell) => {
+            cell.style.paddingTop = isPhoto ? "7.5px" : "9px";
+            cell.style.paddingBottom = isPhoto ? "7.5px" : "9px";
+            cell.style.lineHeight = "1.32";
+            cell.style.verticalAlign = "middle";
           });
           clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
             qrEl.style.width = "116px";
             qrEl.style.height = "116px";
           });
-        } else if (itemCount <= 15) {
-          clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "11.5px"; });
+        } else if (itemCount <= 16) {
+          clone.querySelectorAll("table").forEach((tb) => { tb.style.fontSize = "11px"; });
           clone.querySelectorAll("td, th").forEach((cell) => {
             cell.style.paddingTop = "5.5px";
             cell.style.paddingBottom = "5.5px";
-            cell.style.lineHeight = "1.28";
+            cell.style.lineHeight = "1.26";
+            cell.style.verticalAlign = "middle";
           });
           clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
-            qrEl.style.width = "102px";
-            qrEl.style.height = "102px";
+            qrEl.style.width = "108px";
+            qrEl.style.height = "108px";
           });
         } else if (itemCount <= 25) {
           clone.querySelectorAll("td, th").forEach((cell) => {
-            cell.style.paddingTop = itemCount >= 19 ? "2px" : "3px";
-            cell.style.paddingBottom = itemCount >= 19 ? "2px" : "3px";
-            cell.style.fontSize = itemCount >= 19 ? "9.5px" : "10px";
-            cell.style.lineHeight = "1.2";
+            cell.style.paddingTop = itemCount >= 20 ? "2.5px" : "3.5px";
+            cell.style.paddingBottom = itemCount >= 20 ? "2.5px" : "3.5px";
+            cell.style.fontSize = itemCount >= 20 ? "9.5px" : "10px";
+            cell.style.lineHeight = "1.22";
+            cell.style.verticalAlign = "middle";
           });
           clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
-            const sz = itemCount >= 19 ? "66px" : "76px";
+            const sz = itemCount >= 20 ? "82px" : "92px";
             qrEl.style.width = sz;
             qrEl.style.height = sz;
           });
@@ -3324,16 +3348,18 @@
         return window.jspdf;
       };
 
-      const renderBillCanvas = async (el, itemCount, scale) => {
+      const renderBillCanvas = async (el, itemCount, scale, mode = "pdf") => {
         const h2c = await ensureHtml2Canvas();
-        const clone = createA4Clone(el, itemCount);
+        const clone = createA4Clone(el, itemCount, mode);
         try {
-          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight, el.scrollHeight);
+          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight);
           return await h2c(clone, {
             scale,
             backgroundColor: "#ffffff",
             useCORS: true,
             allowTaint: false,
+            imageTimeout: 0,
+            logging: false,
             width: 794,
             height: fullH,
             windowWidth: 794,
@@ -3353,8 +3379,8 @@
         if (!el) { notify("Bill preview not ready"); return; }
         try {
           const itemCount = (bill.items || []).length;
-          notify(data.lang === "hi" ? "HD फ़ोटो बन रही है..." : "Creating HD photo...");
-          const canvas = await renderBillCanvas(el, itemCount, itemCount > 16 ? 2 : 2.5);
+          notify(data.lang === "hi" ? "अल्ट्रा-HD फ़ोटो बन रही है..." : "Creating Ultra-HD photo...");
+          const canvas = await renderBillCanvas(el, itemCount, itemCount > 20 ? 2.5 : 3, "photo");
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png", 1.0));
           const fileName = `${bill.billNo || "RC-Bill"}-HD.png`;
           const file = new File([blob], fileName, { type: "image/png" });
@@ -3364,7 +3390,7 @@
           }
           const url = URL.createObjectURL(blob);
           const a = document.createElement("a"); a.href = url; a.download = fileName; a.click(); URL.revokeObjectURL(url);
-          notify(data.lang === "hi" ? "HD बिल फ़ोटो डाउनलोड" : "HD Bill PNG saved");
+          notify(data.lang === "hi" ? "अल्ट्रा-HD बिल फ़ोटो डाउनलोड ✓" : "Ultra-HD Bill PNG saved ✓");
         } catch (err) {
           notify("Photo share cancelled");
         }
@@ -3377,7 +3403,7 @@
           const itemCount = (bill.items || []).length;
           notify(data.lang === "hi" ? "HD GST PDF बन रही है..." : "Creating HD GST PDF...");
           const [canvas, jspdfLib] = await Promise.all([
-            renderBillCanvas(el, itemCount, itemCount > 22 ? 2 : 2.5),
+            renderBillCanvas(el, itemCount, itemCount > 22 ? 2.2 : 3, "pdf"),
             ensureJsPdf()
           ]);
           const { jsPDF } = jspdfLib;
@@ -3399,11 +3425,11 @@
               finalH = maxH;
               finalW = (canvas.width * finalH) / canvas.height;
             }
-            const imgData = canvas.toDataURL("image/jpeg", 0.96);
+            const imgData = canvas.toDataURL("image/png");
             const offsetX = (pageW - finalW) / 2;
-            pdf.addImage(imgData, "JPEG", offsetX, margin, finalW, finalH, undefined, "FAST");
+            pdf.addImage(imgData, "PNG", offsetX, margin, finalW, finalH, undefined, "FAST");
             pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
-            notify("1-Page HD PDF Downloaded ✓");
+            notify("1-Page Ultra-HD PDF Downloaded ✓");
           } else {
             // Very long bills (25+ items): slice cleanly across multiple full-width readable A4 pages
             const pxPerMm = canvas.width / maxW;
@@ -3419,15 +3445,15 @@
               ctx.fillStyle = "#ffffff";
               ctx.fillRect(0, 0, slice.width, slice.height);
               ctx.drawImage(canvas, 0, yPx, canvas.width, curH, 0, 0, canvas.width, curH);
-              const sliceData = slice.toDataURL("image/jpeg", 0.96);
+              const sliceData = slice.toDataURL("image/png");
               if (pageIdx > 0) pdf.addPage();
               const drawSliceH = curH / pxPerMm;
-              pdf.addImage(sliceData, "JPEG", margin, margin, maxW, drawSliceH, undefined, "FAST");
+              pdf.addImage(sliceData, "PNG", margin, margin, maxW, drawSliceH, undefined, "FAST");
               yPx += curH;
               pageIdx += 1;
             }
             pdf.save(`${bill.billNo || "RC-Plywood-Bill"}.pdf`);
-            notify(`${pageIdx}-Page Crisp PDF Downloaded ✓`);
+            notify(`${pageIdx}-Page Ultra-HD PDF Downloaded ✓`);
           }
         } catch (err) {
           window.print();
@@ -4117,18 +4143,18 @@
               className="bg-white text-slate-900 rounded-[18px] shadow-2xl max-w-3xl mx-auto overflow-hidden border border-slate-200"
             >
               <div className="flex flex-wrap justify-between items-start gap-3">
-                <div className="inv-top-wave text-white px-6 py-4 min-w-[230px] max-w-sm">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs">RC</div>
-                    <div>
-                      <h2 className="text-xl font-black tracking-tight leading-none">{data.settings.shopName || "R.C. Plywood"}</h2>
-                      <div className="text-[9px] text-amber-300 font-semibold tracking-widest uppercase mt-1">Plywood • MDF • Hardware</div>
+                <div className="inv-top-wave text-white pl-6 pr-10 pt-4 pb-5 min-w-[260px] max-w-sm">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 font-black flex items-center justify-center text-sm shrink-0">RC</div>
+                    <div className="min-w-0">
+                      <h2 className="text-xl font-black tracking-tight leading-tight whitespace-nowrap">{data.settings.shopName || "R.C. Plywood"}</h2>
+                      <div className="text-[9px] text-amber-300 font-bold tracking-wider uppercase mt-1 whitespace-nowrap">Plywood • MDF • Hardware</div>
                     </div>
                   </div>
                 </div>
                 <div className="px-6 py-4 text-right flex-1 min-w-[200px]">
-                  <div className="text-2xl font-black tracking-wide text-[#072852]">INVOICE</div>
-                  <div className="text-[11px] text-slate-700 mt-1 leading-snug">
+                  <div className="text-2xl font-black tracking-wide text-[#072852] leading-none">INVOICE</div>
+                  <div className="text-[11px] text-slate-800 mt-1.5 leading-snug space-y-0.5">
                     <div><span className="font-bold text-slate-900">{t.billNo}:</span> #{activeBill.billNo}</div>
                     <div><span className="font-bold text-slate-900">{t.date}:</span> {activeBill.date}</div>
                     <div><span className="font-bold text-slate-900">{t.dueDate}:</span> {dueDate}</div>
@@ -4138,7 +4164,7 @@
               </div>
 
               <div className="px-6 py-3 grid sm:grid-cols-2 gap-3 text-[11px] border-b border-slate-200">
-                <div className="space-y-0.5 text-slate-700 leading-snug">
+                <div className="space-y-0.5 text-slate-800 leading-snug">
                   {data.settings.phone && <div><span className="font-bold text-[#072852]">Phone:</span> {data.settings.phone}</div>}
                   {data.settings.email && <div><span className="font-bold text-[#072852]">Email:</span> {data.settings.email}</div>}
                   {data.settings.address && <div><span className="font-bold text-[#072852]">Address:</span> {data.settings.address}</div>}
@@ -4146,51 +4172,50 @@
                 <div className="sm:text-right leading-snug">
                   <div className="text-[9px] font-black uppercase tracking-widest text-[#0b4f8a]">BILL TO:</div>
                   <div className="text-sm font-black text-slate-900">{activeBill.customerName}</div>
-                  {activeBill.customerPhone && <div className="text-slate-700 font-medium">{activeBill.customerPhone}</div>}
-                  {activeBill.customerAddress && <div className="text-slate-600">{activeBill.customerAddress}</div>}
+                  {activeBill.customerPhone && <div className="text-slate-800 font-semibold">{activeBill.customerPhone}</div>}
+                  {activeBill.customerAddress && <div className="text-slate-700">{activeBill.customerAddress}</div>}
                 </div>
               </div>
 
-              <div data-inv-body="1" className="px-6 pt-3 pb-3">
+              <div data-inv-body="1" className="px-6 pt-3 pb-2">
                 <table className="w-full text-[11px] border-collapse">
                   <thead>
                     <tr className="bg-[#0b4f8a] text-white text-left">
-                      <th className="py-1.5 px-2 font-bold">NO</th>
-                      <th className="py-1.5 px-2 font-bold">PRODUCT / HSN</th>
-                      <th className="py-1.5 px-2 text-right font-bold">SIZE / QTY</th>
-                      <th className="py-1.5 px-2 text-right font-bold">RATE</th>
-                      <th className="py-1.5 px-2 text-right font-bold">TOTAL</th>
+                      <th className="py-2 px-2 font-bold align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>NO</th>
+                      <th className="py-2 px-2 font-bold align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>PRODUCT / HSN</th>
+                      <th className="py-2 px-2 text-right font-bold align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>SIZE / QTY</th>
+                      <th className="py-2 px-2 text-right font-bold align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>RATE</th>
+                      <th className="py-2 px-2 text-right font-bold align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>TOTAL</th>
                     </tr>
                   </thead>
                   <tbody>
                     {activeBill.items.map((it, idx) => (
-                      <tr key={idx} className={idx % 2 === 0 ? "bg-[#e9f2f9] text-slate-900" : "bg-[#d6e7f4] text-slate-900"}>
-                        <td className="py-1.5 px-2 font-bold text-[#072852]">{String(idx + 1).padStart(2, "0")}</td>
-                        <td className="py-1.5 px-2 leading-tight">
-                          <span className="font-bold">{it.name}</span>
-                          {it.hsn && <span className="text-[9px] text-slate-600 font-semibold ml-1.5">[HSN: {it.hsn}]</span>}
+                      <tr key={idx} className={idx % 2 === 0 ? "bg-[#eef4fa] text-slate-900" : "bg-[#dbeaf5] text-slate-900"}>
+                        <td className="py-1.5 px-2 font-bold text-[#072852] align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>{String(idx + 1).padStart(2, "0")}</td>
+                        <td className="py-1.5 px-2 align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>
+                          <span className="font-bold text-slate-900">{it.name}</span>
+                          {it.hsn && <span className="text-[9.5px] text-slate-700 font-semibold ml-1.5">[HSN: {it.hsn}]</span>}
                         </td>
-                        <td className="py-1.5 px-2 text-right font-medium">{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
-                        <td className="py-1.5 px-2 text-right font-medium">{fmtINR(it.rate)}</td>
-                        <td className="py-1.5 px-2 text-right font-extrabold">{fmtINR(it.amount)}</td>
+                        <td className="py-1.5 px-2 text-right font-medium text-slate-800 align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>{it.unit === "sheet" ? `${it.length}×${it.width}ft (${it.sqft}) × ${it.qty}` : `${it.qty} pcs`}</td>
+                        <td className="py-1.5 px-2 text-right font-medium text-slate-800 align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>{fmtINR(it.rate)}</td>
+                        <td className="py-1.5 px-2 text-right font-extrabold text-slate-900 align-middle" style={{ verticalAlign: "middle", lineHeight: "1.3" }}>{fmtINR(it.amount)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              <div data-inv-footer="1" className="border-t border-slate-300 mt-auto">
-              <div className="px-6 py-3 grid sm:grid-cols-2 gap-4 items-start">
-                <div className="flex items-start gap-3">
+              <div data-inv-summary="1" className="border-t border-slate-300 px-6 py-4 grid sm:grid-cols-2 gap-4 items-start">
+                <div className="flex items-start gap-3.5">
                   {paymentQrUrl && (
                     <div className="shrink-0 text-center">
-                      <div data-qr-box="1" className="w-[96px] h-[96px] bg-white border border-slate-300 rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-sm">
+                      <div data-qr-box="1" className="w-[108px] h-[108px] bg-white border border-slate-300 rounded-lg p-1 flex items-center justify-center overflow-hidden shadow-sm">
                         <img src={paymentQrUrl} alt="Payment QR" className="w-full h-full object-contain" />
                       </div>
-                      <div className="text-[8px] font-black uppercase tracking-wider text-[#0b4f8a] mt-0.5">{t.scanAndPay}</div>
+                      <div className="text-[8.5px] font-black uppercase tracking-wider text-[#0b4f8a] mt-1">{t.scanAndPay}</div>
                     </div>
                   )}
-                  <div className="text-[11px] space-y-0.5 leading-snug min-w-0">
+                  <div className="text-[11px] space-y-1 leading-snug min-w-0 text-slate-800">
                     <div className="flex flex-wrap items-center gap-1.5 mb-1">
                       <span className="font-black text-[#0b4f8a] uppercase tracking-wider">PAYMENT INFO</span>
                       {paymentQrUrl && onOpenQrAdjust ? (
@@ -4204,48 +4229,48 @@
                         </button>
                       )}
                     </div>
-                    {data.settings.bankName && <div><span className="font-bold">Bank:</span> {data.settings.bankName}</div>}
-                    {data.settings.accountNo && <div><span className="font-bold">A/c No:</span> {data.settings.accountNo}</div>}
-                    {data.settings.ifscCode && <div><span className="font-bold">IFSC:</span> {data.settings.ifscCode}</div>}
-                    {data.settings.payPhone && <div><span className="font-bold">Phone:</span> {data.settings.payPhone}</div>}
+                    {data.settings.bankName && <div><span className="font-bold text-slate-900">Bank:</span> {data.settings.bankName}</div>}
+                    {data.settings.accountNo && <div><span className="font-bold text-slate-900">A/c No:</span> {data.settings.accountNo}</div>}
+                    {data.settings.ifscCode && <div><span className="font-bold text-slate-900">IFSC:</span> {data.settings.ifscCode}</div>}
+                    {data.settings.payPhone && <div><span className="font-bold text-slate-900">Phone:</span> {data.settings.payPhone}</div>}
                     {data.settings.upiId && (
                       <div className="flex items-center gap-2 pt-0.5">
-                        <span className="break-all"><span className="font-bold">UPI:</span> {data.settings.upiId}</span>
+                        <span className="break-all"><span className="font-bold text-slate-900">UPI:</span> {data.settings.upiId}</span>
                         <button type="button" onClick={() => copyText(data.settings.upiId)} className="no-print px-2 py-0.5 rounded bg-slate-900 text-amber-300 text-[9px] font-bold shrink-0">Copy</button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                <div className="space-y-1 text-[11px]">
-                  <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
-                  {activeBill.gstPercent > 0 && <div className="flex justify-between px-2.5 py-0.5"><span className="text-slate-600 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
-                  {activeBill.discount > 0 && <div className="flex justify-between px-2.5 py-0.5 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
-                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3 py-1.5 rounded-lg text-xs font-black">
-                    <span>{t.grandTotal}</span><span>{fmtINR(activeBill.grandTotal)}</span>
+                <div className="space-y-1.5 text-[11.5px] text-slate-900">
+                  <div className="flex justify-between items-center px-3 py-0.5"><span className="text-slate-700 font-semibold">{t.subtotal}</span><span className="font-bold">{fmtINR(activeBill.subtotal)}</span></div>
+                  {activeBill.gstPercent > 0 && <div className="flex justify-between items-center px-3 py-0.5"><span className="text-slate-700 font-semibold">GST ({activeBill.gstPercent}%)</span><span className="font-bold">{fmtINR(activeBill.gstAmount)}</span></div>}
+                  {activeBill.discount > 0 && <div className="flex justify-between items-center px-3 py-0.5 text-emerald-700"><span className="font-semibold">{t.discount}</span><span className="font-bold">-{fmtINR(activeBill.discount)}</span></div>}
+                  <div className="flex justify-between items-center bg-[#0b4f8a] text-white px-3.5 rounded-lg text-[13px] font-black" style={{ paddingTop: "8px", paddingBottom: "8px", lineHeight: "1.2" }}>
+                    <span style={{ lineHeight: "1.2" }}>{t.grandTotal}</span>
+                    <span style={{ lineHeight: "1.2" }}>{fmtINR(activeBill.grandTotal)}</span>
                   </div>
-                  <div className="flex justify-between px-2.5 pt-0.5 text-slate-600"><span>{t.paidNow}</span><span className="font-bold">{fmtINR(activeBill.paidAmount)}</span></div>
-                  {activeBill.balance > 0 && <div className="flex justify-between px-2.5 font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
+                  <div className="flex justify-between items-center px-3 pt-0.5 text-slate-700"><span className="font-medium">{t.paidNow}</span><span className="font-bold text-slate-900">{fmtINR(activeBill.paidAmount)}</span></div>
+                  {activeBill.balance > 0 && <div className="flex justify-between items-center px-3 font-extrabold text-rose-700"><span>{t.balanceDue}</span><span>{fmtINR(activeBill.balance)}</span></div>}
                 </div>
               </div>
 
-              <div className="px-6 pt-1 pb-4 grid sm:grid-cols-2 gap-4 items-end" style={{ breakInside: "avoid" }}>
-                <div className="text-[10px] text-slate-700 leading-snug">
-                  <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-0.5">TERMS & CONDITIONS</div>
-                  <ol className="list-decimal pl-4 space-y-0.5">
-                    <li>Goods once sold will not be returned or exchanged, except in case of a manufacturing defect or error from our side.</li>
-                    <li>Full payment must be made within <strong>3 days</strong> of delivery; otherwise, <strong>2% interest</strong> will be charged.</li>
-                    <li>After loading on the vehicle or during supply, any breakage or damage by the driver/transport is the driver's responsibility—the shop bears no liability.</li>
-                  </ol>
+              <div data-inv-bottom="1" className="border-t border-slate-200 mt-auto">
+                <div className="px-6 pt-3 pb-4 grid sm:grid-cols-2 gap-4 items-end" style={{ breakInside: "avoid" }}>
+                  <div className="text-[10px] text-slate-800 leading-snug space-y-1">
+                    <div className="font-black text-[#0b4f8a] uppercase tracking-wider mb-1">TERMS & CONDITIONS</div>
+                    <div className="flex items-start gap-1.5"><span className="font-bold text-slate-900 shrink-0 w-3.5">1.</span><span>Goods once sold will not be returned or exchanged, except in case of a manufacturing defect or error from our side.</span></div>
+                    <div className="flex items-start gap-1.5"><span className="font-bold text-slate-900 shrink-0 w-3.5">2.</span><span>Full payment must be made within <strong>3 days</strong> of delivery; otherwise, <strong>2% interest</strong> will be charged.</span></div>
+                    <div className="flex items-start gap-1.5"><span className="font-bold text-slate-900 shrink-0 w-3.5">3.</span><span>After loading on the vehicle or during supply, any breakage or damage by the driver/transport is the driver's responsibility—the shop bears no liability.</span></div>
+                  </div>
+                  <div className="text-center sm:text-right">
+                    <div className="inline-block w-44 border-b border-slate-500 mb-1.5 h-8"></div>
+                    <div className="text-[11px] font-bold text-slate-900">Authorised Signature</div>
+                    <div className="text-[9px] font-black tracking-widest text-[#072852] uppercase mt-1.5">THANK YOU FOR YOUR BUSINESS</div>
+                  </div>
                 </div>
-                <div className="text-center sm:text-right">
-                  <div className="inline-block w-40 border-b border-slate-400 mb-1 h-6"></div>
-                  <div className="text-[11px] font-bold text-slate-800">Authorised Signature</div>
-                  <div className="text-[9px] font-black tracking-widest text-[#072852] uppercase mt-1.5">THANK YOU FOR YOUR BUSINESS</div>
-                </div>
-              </div>
 
-              <div className="h-4 flex justify-end"><div className="w-2/3 inv-bottom-wave"></div></div>
+                <div className="h-4 flex justify-end"><div className="w-2/3 inv-bottom-wave"></div></div>
               </div>
             </div>
           </div>
