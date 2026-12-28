@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#030712" />
-  <meta name="color-scheme" content="light dark" />
+  <meta name="color-scheme" content="only light" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="R.C. Plywood" />
@@ -297,20 +297,25 @@
       border-top-left-radius: 72px;
     }
 
+    #rc-print-sheet { display: none; }
+
     @page {
-      size: A4 portrait;
-      margin: 7mm;
+      size: auto;
+      margin: 0mm;
     }
     @media print {
       *, *::before, *::after {
         box-shadow: none !important;
         text-shadow: none !important;
+        forced-color-adjust: none !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
       html, body {
-        color-scheme: light !important;
+        color-scheme: only light !important;
+        forced-color-adjust: none !important;
         background: #ffffff !important;
+        background-color: #ffffff !important;
         color: #000000 !important;
         margin: 0 !important;
         padding: 0 !important;
@@ -320,6 +325,33 @@
         overflow: visible !important;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif !important;
         -webkit-text-size-adjust: 100% !important;
+      }
+      /* Force-Dark-proof bitmap printing: Android Auto-Dark NEVER darkens <img> pixels */
+      html[data-rc-img-print="1"] body > *:not(#rc-print-sheet) {
+        display: none !important;
+        visibility: hidden !important;
+      }
+      html[data-rc-img-print="1"] #rc-print-sheet {
+        display: block !important;
+        visibility: visible !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #ffffff !important;
+        background-color: #ffffff !important;
+      }
+      html[data-rc-img-print="1"] #rc-print-sheet img {
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        max-height: 274mm !important;
+        object-fit: contain !important;
+        object-position: top center !important;
+        margin: 0 auto !important;
+        padding: 0 !important;
+        border: 0 !important;
+        background: #ffffff !important;
       }
       .no-print, .ios26-wallpaper, aside, nav, .ios26-dock, .ai-fab-liquid, .ai-backdrop, .print\:hidden {
         display: none !important;
@@ -335,6 +367,7 @@
         min-height: 0 !important;
         height: auto !important;
         background: #ffffff !important;
+        background-color: #ffffff !important;
         color: #000000 !important;
         overflow: visible !important;
         transform: none !important;
@@ -344,20 +377,22 @@
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
       }
-      /* Pure-white high-contrast GST bill: NEVER prints as dark-blue/black slab on ANY printer */
+      /* Fallback CSS pure-white GST bill (for desktop Ctrl+P) */
       #printable-bill {
-        color-scheme: light !important;
+        color-scheme: only light !important;
+        forced-color-adjust: none !important;
         display: block !important;
         position: static !important;
         width: 100% !important;
-        max-width: 196mm !important;
+        max-width: 204mm !important;
         min-height: 0 !important;
         height: auto !important;
         margin: 0 auto !important;
-        padding: 0 !important;
+        padding: 6mm !important;
         border-radius: 0 !important;
-        border: 1.5px solid #000000 !important;
+        border: none !important;
         background: #ffffff !important;
+        background-color: #ffffff !important;
         color: #000000 !important;
         overflow: visible !important;
         box-sizing: border-box !important;
@@ -3520,37 +3555,43 @@
 
       const createA4Clone = (el, itemCount = 0, mode = "pdf") => {
         const isPhoto = mode === "photo";
+        const isPrint = mode === "print";
+        const padPx = isPrint ? 24 : 0;
+        const innerW = 794 - padPx * 2;
+
         const host = document.createElement("div");
         host.setAttribute("data-rc-export-host", "1");
         host.style.position = "absolute";
         host.style.left = "0";
         host.style.top = "0";
         host.style.width = "794px";
+        host.style.boxSizing = "border-box";
         host.style.background = "#ffffff";
-        host.style.color = "#0f172a";
-        host.style.colorScheme = "light";
+        host.style.color = isPrint ? "#000000" : "#0f172a";
+        host.style.colorScheme = "only light";
         host.style.zIndex = "-1";
         host.style.pointerEvents = "none";
         host.style.overflow = "hidden";
-        host.style.padding = "0";
+        host.style.padding = isPrint ? `${padPx}px` : "0";
         host.style.margin = "0";
 
         const clone = el.cloneNode(true);
         clone.removeAttribute("id");
         clone.style.position = "static";
-        clone.style.width = "794px";
-        clone.style.maxWidth = "794px";
-        clone.style.minHeight = (!isPhoto && itemCount <= 25) ? "1138px" : "auto";
+        clone.style.width = `${innerW}px`;
+        clone.style.maxWidth = `${innerW}px`;
+        clone.style.boxSizing = "border-box";
+        clone.style.minHeight = (!isPhoto && !isPrint && itemCount <= 25) ? "1138px" : "auto";
         clone.style.height = "auto";
         clone.style.maxHeight = "none";
         clone.style.overflow = "visible";
         clone.style.borderRadius = "0px";
         clone.style.boxShadow = "none";
-        clone.style.border = "1.5px solid #94a3b8";
+        clone.style.border = isPrint ? "1.5px solid #000000" : "1.5px solid #94a3b8";
         clone.style.background = "#ffffff";
         clone.style.backgroundColor = "#ffffff";
-        clone.style.color = "#0f172a";
-        clone.style.colorScheme = "light";
+        clone.style.color = isPrint ? "#000000" : "#0f172a";
+        clone.style.colorScheme = "only light";
         clone.style.display = "flex";
         clone.style.flexDirection = "column";
         clone.style.opacity = "1";
@@ -3559,26 +3600,54 @@
         clone.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif';
         clone.querySelectorAll(".no-print").forEach((n) => n.remove());
 
-        // Lock crisp dark colors on light regions so no text ever turns white/invisible or faded
         const hdr = clone.querySelector('[data-inv-hdr="1"]');
         if (hdr) {
           hdr.style.display = "flex";
           hdr.style.flexWrap = "nowrap";
           hdr.style.justifyContent = "space-between";
           hdr.style.alignItems = "flex-start";
+          if (isPrint) {
+            hdr.style.padding = "14px 18px";
+            hdr.style.borderBottom = "2px solid #000000";
+            hdr.style.backgroundColor = "#ffffff";
+          }
         }
         const wave = clone.querySelector(".inv-top-wave");
         if (wave) {
-          wave.style.backgroundColor = "#072852";
-          wave.style.backgroundImage = "linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%)";
-          wave.style.color = "#ffffff";
-          wave.style.maxWidth = "58%";
+          if (isPrint) {
+            wave.style.backgroundColor = "#ffffff";
+            wave.style.backgroundImage = "none";
+            wave.style.color = "#000000";
+            wave.style.padding = "0";
+            wave.style.borderRadius = "0";
+            wave.style.maxWidth = "58%";
+            const badge = wave.querySelector(".bg-amber-400");
+            if (badge) {
+              badge.style.backgroundColor = "#ffffff";
+              badge.style.color = "#000000";
+              badge.style.border = "2px solid #000000";
+            }
+            wave.querySelectorAll("*").forEach((node) => { node.style.color = "#000000"; });
+          } else {
+            wave.style.backgroundColor = "#072852";
+            wave.style.backgroundImage = "linear-gradient(135deg, #0b3c75 0%, #072852 60%, #041833 100%)";
+            wave.style.color = "#ffffff";
+            wave.style.maxWidth = "58%";
+          }
+        }
+        if (isPrint && hdr && hdr.children[1]) {
+          hdr.children[1].style.padding = "0";
+          hdr.children[1].style.color = "#000000";
         }
         const meta = clone.querySelector('[data-inv-meta="1"]');
         if (meta) {
           meta.style.display = "grid";
           meta.style.gridTemplateColumns = "1.15fr 0.85fr";
-          meta.style.color = "#0f172a";
+          meta.style.color = isPrint ? "#000000" : "#0f172a";
+          if (isPrint) {
+            meta.style.borderBottom = "1.5px solid #000000";
+            meta.style.padding = "10px 18px";
+          }
         }
         const bodyWrap = clone.querySelector('[data-inv-body="1"]');
         if (bodyWrap) bodyWrap.style.flex = "0 0 auto";
@@ -3587,30 +3656,69 @@
           sumWrap.style.flex = "0 0 auto";
           sumWrap.style.display = "grid";
           sumWrap.style.gridTemplateColumns = "1.12fr 0.88fr";
-          sumWrap.style.color = "#0f172a";
+          sumWrap.style.color = isPrint ? "#000000" : "#0f172a";
+          if (isPrint) {
+            sumWrap.style.borderTop = "1.5px solid #000000";
+            sumWrap.style.padding = "12px 18px";
+          }
         }
         const botWrap = clone.querySelector('[data-inv-bottom="1"]');
         if (botWrap) {
-          botWrap.style.marginTop = isPhoto ? "8px" : "auto";
+          botWrap.style.marginTop = (isPhoto || isPrint) ? "8px" : "auto";
+          if (isPrint) {
+            botWrap.style.borderTop = "1px solid #000000";
+            const bw = botWrap.querySelector(".inv-bottom-wave");
+            if (bw && bw.parentElement) bw.parentElement.style.display = "none";
+          }
           const botGrid = botWrap.firstElementChild;
           if (botGrid) {
             botGrid.style.display = "grid";
             botGrid.style.gridTemplateColumns = "1.28fr 0.72fr";
-            botGrid.style.color = "#0f172a";
+            botGrid.style.color = isPrint ? "#000000" : "#0f172a";
           }
         }
-        clone.querySelectorAll("tbody td").forEach((td) => {
-          if (!td.style.color) td.style.color = "#0f172a";
-          if (!td.style.fontWeight) td.style.fontWeight = "600";
-        });
-        clone.querySelectorAll("thead tr, thead th").forEach((th) => {
-          th.style.backgroundColor = "#0b4f8a";
-          th.style.color = "#ffffff";
-        });
-        const grandEl = clone.querySelector('[data-inv-grand="1"]');
-        if (grandEl) {
-          grandEl.style.backgroundColor = "#0b4f8a";
-          grandEl.style.color = "#ffffff";
+        if (isPrint) {
+          clone.querySelectorAll("*").forEach((node) => { node.style.color = "#000000"; });
+          clone.querySelectorAll("thead tr, thead th").forEach((th) => {
+            th.style.backgroundColor = "#e8eef5";
+            th.style.color = "#000000";
+            th.style.fontWeight = "800";
+            th.style.border = "1px solid #334155";
+          });
+          clone.querySelectorAll("tbody tr").forEach((tr, i) => {
+            tr.style.backgroundColor = i % 2 === 0 ? "#ffffff" : "#f8fafc";
+            tr.style.borderBottom = "1px solid #475569";
+          });
+          clone.querySelectorAll("tbody td").forEach((td) => {
+            td.style.color = "#000000";
+            td.style.fontWeight = "600";
+            td.style.borderLeft = "0.75px solid #64748b";
+            td.style.borderRight = "0.75px solid #64748b";
+          });
+          const grandEl = clone.querySelector('[data-inv-grand="1"]');
+          if (grandEl) {
+            grandEl.style.backgroundColor = "#e8eef5";
+            grandEl.style.color = "#000000";
+            grandEl.style.border = "2px solid #000000";
+            grandEl.style.fontWeight = "900";
+          }
+          clone.querySelectorAll("[data-qr-box]").forEach((qrEl) => {
+            qrEl.style.border = "1.5px solid #000000";
+          });
+        } else {
+          clone.querySelectorAll("tbody td").forEach((td) => {
+            if (!td.style.color) td.style.color = "#0f172a";
+            if (!td.style.fontWeight) td.style.fontWeight = "600";
+          });
+          clone.querySelectorAll("thead tr, thead th").forEach((th) => {
+            th.style.backgroundColor = "#0b4f8a";
+            th.style.color = "#ffffff";
+          });
+          const grandEl = clone.querySelector('[data-inv-grand="1"]');
+          if (grandEl) {
+            grandEl.style.backgroundColor = "#0b4f8a";
+            grandEl.style.color = "#ffffff";
+          }
         }
 
         // Smart density scaling so short & long bills stay bold, crisp & balanced
@@ -3705,12 +3813,13 @@
           }
         } catch {}
         const { host, clone } = createA4Clone(el, itemCount, mode);
+        const captureTarget = mode === "print" ? host : clone;
         let rawCanvas = null;
         try {
-          const fullH = Math.max(clone.scrollHeight, clone.offsetHeight, 600);
+          const fullH = Math.max(captureTarget.scrollHeight, captureTarget.offsetHeight, 600);
           // Safe Android WebView GPU texture cap (~3600px max edge prevents blank/black tiles & OOM)
           const safeScale = Math.max(1.25, Math.min(requestedScale, 2, 3600 / Math.max(794, fullH)));
-          rawCanvas = await h2c(clone, {
+          rawCanvas = await h2c(captureTarget, {
             scale: safeScale,
             backgroundColor: "#ffffff",
             useCORS: true,
@@ -3831,6 +3940,54 @@
         }
       };
 
+      const printBillSmart = async (bill) => {
+        const el = document.getElementById("printable-bill");
+        if (!el) { window.print(); return; }
+        let canvas = null;
+        const cleanupPrintSheet = () => {
+          document.documentElement.removeAttribute("data-rc-img-print");
+          const old = document.getElementById("rc-print-sheet");
+          if (old && old.parentNode) old.parentNode.removeChild(old);
+        };
+        try {
+          cleanupPrintSheet();
+          const itemCount = (bill?.items || []).length;
+          notify(data.lang === "hi" ? "साफ़ व्हाइट प्रिंट तैयार हो रहा है..." : "Preparing pure-white print...");
+          canvas = await renderBillCanvas(el, itemCount, 2, "print");
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.96);
+          const sheet = document.createElement("div");
+          sheet.id = "rc-print-sheet";
+          const img = document.createElement("img");
+          img.alt = `${data.settings.shopName || "R.C. Plywood"} Invoice`;
+          img.src = dataUrl;
+          sheet.appendChild(img);
+          document.body.appendChild(sheet);
+          try { if (img.decode) await img.decode(); } catch {}
+          document.documentElement.setAttribute("data-rc-img-print", "1");
+          const onAfterPrint = () => {
+            window.removeEventListener("afterprint", onAfterPrint);
+            setTimeout(cleanupPrintSheet, 250);
+          };
+          window.addEventListener("afterprint", onAfterPrint);
+          window.print();
+          // Extra safety cleanup in case WebView skips afterprint event after returning to app
+          setTimeout(() => {
+            const onBack = () => {
+              window.removeEventListener("pointerdown", onBack);
+              window.removeEventListener("focus", onBack);
+              cleanupPrintSheet();
+            };
+            window.addEventListener("pointerdown", onBack, { once: true });
+            window.addEventListener("focus", onBack, { once: true });
+          }, 1200);
+        } catch (err) {
+          cleanupPrintSheet();
+          window.print();
+        } finally {
+          if (canvas) { canvas.width = 0; canvas.height = 0; }
+        }
+      };
+
       const startEditBill = (bill) => { setEditingBill(bill); setSelectedBillId(null); setTab("newBill"); };
       const duplicateBill = (bill) => { setEditingBill({ ...bill, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); notify("Loaded as New Copy ✓"); };
 
@@ -3922,7 +4079,7 @@
               <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
                 {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
                 {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
-                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} notify={notify} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
@@ -4485,7 +4642,7 @@
       );
     }
 
-    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, copyText, paymentQrUrl, onOpenPaymentSettings, onOpenQrAdjust, notify }) {
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, onPrintBill, copyText, paymentQrUrl, onOpenPaymentSettings, onOpenQrAdjust, notify }) {
       const [q, setQ] = useState("");
       const activeBill = data.bills.find((b) => b.id === selectedBillId);
       const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
@@ -4508,8 +4665,8 @@
                 <button onClick={() => copyText(msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
                 <button onClick={() => {
                   try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch {}
-                  notify(data.lang === "hi" ? "प्रिंट टिप: पेपर A4 और Scale 100%/Fit रखें" : "Print Tip: Paper A4 • Scale 100%/Fit");
-                  setTimeout(() => { window.print(); }, 180);
+                  if (onPrintBill) onPrintBill(activeBill);
+                  else window.print();
                 }} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
                 {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs text-emerald-300 font-bold">{t.markPaid}</button>}
                 <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
