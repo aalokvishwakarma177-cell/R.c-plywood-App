@@ -4555,7 +4555,7 @@
                     onOpenSettings={() => setTab("settings")}
                   />
                 )}
-                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} notify={notify} />}
+                {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} privacyMode={privacyMode} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
@@ -6111,34 +6111,103 @@
       );
     }
 
-    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, onPrintBill, copyText, paymentQrUrl, onOpenPaymentSettings, onOpenQrAdjust, notify }) {
+    function BillsView({ t, data, setData, selectedBillId, setSelectedBillId, onEditBill, onDuplicateBill, buildBillText, openWhatsApp, openEmailBill, shareBillPhoto, downloadBillPdf, onPrintBill, copyText, paymentQrUrl, onOpenPaymentSettings, onOpenQrAdjust, privacyMode = false, notify }) {
+      const isHi = data.lang === "hi";
       const [q, setQ] = useState("");
+      const [filterMode, setFilterMode] = useState("all");
+      const [sortMode, setSortMode] = useState("newest");
       const activeBill = data.bills.find((b) => b.id === selectedBillId);
-      const deleteBill = (id) => { setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) })); setSelectedBillId(null); notify("Deleted"); };
-      const markPaid = (id) => { setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, paidAmount: b.grandTotal, balance: 0 } : b)) })); notify(t.paid + " ✓"); };
+      const today = todayStr();
+      const monthPrefix = today.slice(0, 7);
+      const yesterday = addDaysStr(today, -1);
+      const isOverdue = (b) => Number(b.balance || 0) > 0 && String(b.dueDate || addDaysStr(b.date || today, 3)) < today;
+      const initials = (name) => String(name || "RC").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "RC";
+      const moneyCls = privacyMode ? "privacy-blur inline-block" : "";
+
+      const deleteBill = (id, billNo) => {
+        const msg = isHi
+          ? `क्या आप बिल ${billNo || ""} को हटाना चाहते हैं? (यह वापस नहीं आएगा)`
+          : `Delete bill ${billNo || ""}? This cannot be undone.`;
+        if (!window.confirm(msg)) return;
+        haptic(14);
+        setData((d) => ({ ...d, bills: d.bills.filter((b) => b.id !== id) }));
+        setSelectedBillId(null);
+        notify(isHi ? "बिल हटा दिया गया" : "Bill deleted");
+      };
+      const markPaid = (id) => {
+        haptic(16);
+        setData((d) => ({ ...d, bills: d.bills.map((b) => (b.id === id ? { ...b, paidAmount: b.grandTotal, balance: 0 } : b)) }));
+        fireConfetti();
+        playChime("save");
+        notify(isHi ? "पूरा पेमेंट जमा ✓" : `${t.paid} ✓`);
+      };
+      const exportCsv = (list) => {
+        if (!list.length) { notify(isHi ? "एक्सपोर्ट के लिए कोई बिल नहीं" : "No bills to export"); return; }
+        const esc = (v) => {
+          let s = String(v ?? "");
+          if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const header = ["Bill No", "Date", "Due Date", "Customer", "Phone", "Items", "Subtotal", "GST %", "GST Amount", "Discount", "Grand Total", "Paid", "Balance"];
+        const rows = list.map((b) => [
+          b.billNo, b.date, b.dueDate || addDaysStr(b.date, 3), b.customerName, b.customerPhone || "",
+          (b.items || []).length, b.subtotal || 0, b.gstPercent || 0, Math.round(b.gstAmount || 0),
+          b.discount || 0, b.grandTotal || 0, b.paidAmount || 0, b.balance || 0
+        ].map(esc).join(","));
+        const blob = new Blob(["\uFEFF" + [header.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `RC-Plywood-Bills-${today}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        haptic(10);
+        notify(isHi ? `${list.length} बिल्स CSV सेव ✓` : `Exported ${list.length} bills CSV ✓`);
+      };
 
       if (activeBill) {
         const msg = buildBillText(activeBill);
         const dueDate = activeBill.dueDate || addDaysStr(activeBill.date, 3);
+        const overdue = isOverdue(activeBill);
         return (
           <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 no-print">
-              <button onClick={() => setSelectedBillId(null)} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">← {t.back}</button>
-              <div className="flex flex-wrap gap-2">
-                <button onClick={() => onEditBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-amber-300 flex items-center gap-1.5"><Icon name="edit" size={14} /> {t.editBill}</button>
-                <button onClick={() => onDuplicateBill(activeBill)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-sky-300 flex items-center gap-1.5"><Icon name="duplicate" size={14} /> {t.duplicateBill}</button>
-                <button onClick={() => shareBillPhoto(activeBill)} className="px-4 py-2 rounded-full bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-lg"><Icon name="image" size={15} /> {t.sharePhotoWA}</button>
-                <button onClick={() => downloadBillPdf(activeBill)} className="ios-btn-gold px-4 py-2 rounded-full text-xs flex items-center gap-1.5"><Icon name="pdf" size={15} /> {t.downloadPdf}</button>
-                <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="whatsapp" size={15} /> {t.shareWA}</button>
-                <button onClick={() => openEmailBill && openEmailBill(activeBill, msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold text-sky-200 flex items-center gap-1.5"><Icon name="mail" size={14} /> {t.shareEmail}</button>
-                <button onClick={() => copyText(msg)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="copy" size={15} /> {t.copyMsg}</button>
-                <button onClick={() => {
-                  try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch {}
-                  if (onPrintBill) onPrintBill(activeBill);
-                  else window.print();
-                }} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"><Icon name="print" size={15} /> {t.printBill}</button>
-                {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs text-emerald-300 font-bold">{t.markPaid}</button>}
-                <button onClick={() => deleteBill(activeBill.id)} className="px-3 py-2 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={15} /></button>
+            <div className="space-y-2.5 no-print">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button onClick={() => { haptic(8); setSelectedBillId(null); }} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">← {t.back}</button>
+                <div className="flex items-center gap-1.5">
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border tnum ${
+                    activeBill.balance <= 0
+                      ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                      : overdue
+                      ? "bg-amber-500/20 border-amber-400/45 text-amber-200"
+                      : "bg-rose-500/15 border-rose-400/35 text-rose-200"
+                  }`}>
+                    {activeBill.balance <= 0 ? (isHi ? "जमा ✓" : "PAID ✓") : overdue ? (isHi ? "⚠ 3+ दिन बाकी" : "⚠ OVERDUE 3+d") : (isHi ? "बाकी" : "DUE")}
+                  </span>
+                  <button onClick={() => deleteBill(activeBill.id, activeBill.billNo)} aria-label="Delete bill" className="w-9 h-9 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center"><Icon name="trash" size={15} /></button>
+                </div>
+              </div>
+
+              <div className="ios-glass-sheet rounded-[24px] p-3 space-y-2.5">
+                <div className="grid grid-cols-3 gap-2">
+                  <button onClick={() => shareBillPhoto(activeBill)} className="py-2.5 px-2 rounded-2xl bg-emerald-400 text-slate-950 font-extrabold text-[11px] flex items-center justify-center gap-1 shadow-lg"><Icon name="image" size={14} /> <span className="truncate">{t.sharePhotoWA}</span></button>
+                  <button onClick={() => downloadBillPdf(activeBill)} className="ios-btn-gold py-2.5 px-2 rounded-2xl text-[11px] font-extrabold flex items-center justify-center gap-1"><Icon name="pdf" size={14} /> <span className="truncate">{t.downloadPdf}</span></button>
+                  <button onClick={() => {
+                    try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); } catch {}
+                    if (onPrintBill) onPrintBill(activeBill);
+                    else window.print();
+                  }} className="ios-btn-glass py-2.5 px-2 rounded-2xl text-[11px] font-bold flex items-center justify-center gap-1"><Icon name="print" size={14} /> <span className="truncate">{t.printBill}</span></button>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto ios27-no-scroll pb-0.5">
+                  <button onClick={() => onEditBill(activeBill)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-amber-300 flex items-center gap-1 shrink-0"><Icon name="edit" size={13} /> {t.editBill}</button>
+                  <button onClick={() => onDuplicateBill(activeBill)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-sky-300 flex items-center gap-1 shrink-0"><Icon name="duplicate" size={13} /> {t.duplicateBill}</button>
+                  <button onClick={() => openWhatsApp(activeBill.customerPhone, msg)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-emerald-300 flex items-center gap-1 shrink-0"><Icon name="whatsapp" size={13} /> {t.shareWA}</button>
+                  <button onClick={() => openEmailBill && openEmailBill(activeBill, msg)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-sky-200 flex items-center gap-1 shrink-0"><Icon name="mail" size={13} /> {t.shareEmail}</button>
+                  <button onClick={() => copyText(msg)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-200 flex items-center gap-1 shrink-0"><Icon name="copy" size={13} /> {t.copyMsg}</button>
+                  {activeBill.balance > 0 && <button onClick={() => markPaid(activeBill.id)} className="px-3 py-1.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[11px] text-emerald-200 font-extrabold shrink-0">✓ {t.markPaid}</button>}
+                </div>
               </div>
             </div>
 
@@ -6282,20 +6351,243 @@
         );
       }
 
-      const filtered = data.bills.filter((b) => (b.customerName + " " + b.billNo).toLowerCase().includes(q.toLowerCase()));
+      const needle = q.trim().toLowerCase();
+      const paidCount = data.bills.filter((b) => Number(b.balance || 0) <= 0).length;
+      const dueCount = data.bills.length - paidCount;
+      const overdueCount = data.bills.filter(isOverdue).length;
+      const todayCount = data.bills.filter((b) => String(b.date || "") === today).length;
+      const monthCount = data.bills.filter((b) => String(b.date || "").startsWith(monthPrefix)).length;
+
+      const filtered = data.bills.filter((b) => {
+        if (filterMode === "paid" && Number(b.balance || 0) > 0) return false;
+        if (filterMode === "due" && Number(b.balance || 0) <= 0) return false;
+        if (filterMode === "overdue" && !isOverdue(b)) return false;
+        if (filterMode === "today" && String(b.date || "") !== today) return false;
+        if (filterMode === "month" && !String(b.date || "").startsWith(monthPrefix)) return false;
+        if (!needle) return true;
+        const itemText = (b.items || []).map((it) => `${it.name || ""} ${it.hsn || ""}`).join(" ");
+        return `${b.customerName || ""} ${b.billNo || ""} ${b.customerPhone || ""} ${itemText}`.toLowerCase().includes(needle);
+      });
+
+      const sorted = [...filtered].sort((a, b) => {
+        if (sortMode === "high") return Number(b.grandTotal || 0) - Number(a.grandTotal || 0);
+        if (sortMode === "due") return Number(b.balance || 0) - Number(a.balance || 0);
+        return String(b.date || "").localeCompare(String(a.date || "")) || String(b.billNo || "").localeCompare(String(a.billNo || ""), undefined, { numeric: true });
+      });
+
+      const sumTotal = sorted.reduce((s, b) => s + Number(b.grandTotal || 0), 0);
+      const sumDue = sorted.reduce((s, b) => s + Math.max(0, Number(b.balance || 0)), 0);
+      const sumPaid = Math.max(0, sumTotal - sumDue);
+      const paidPct = sumTotal > 0 ? Math.min(100, Math.round((sumPaid / sumTotal) * 100)) : 0;
+      const avgBill = sorted.length > 0 ? Math.round(sumTotal / sorted.length) : 0;
+
+      const dateLabel = (d) => {
+        if (!d) return isHi ? "अन्य" : "Other";
+        if (d === today) return isHi ? "आज" : "Today";
+        if (d === yesterday) return isHi ? "कल" : "Yesterday";
+        return d;
+      };
+
+      const grouped = [];
+      if (sortMode === "newest") {
+        sorted.forEach((b) => {
+          const lbl = dateLabel(b.date);
+          let grp = grouped.find((g) => g.label === lbl);
+          if (!grp) { grp = { label: lbl, total: 0, items: [] }; grouped.push(grp); }
+          grp.items.push(b);
+          grp.total += Number(b.grandTotal || 0);
+        });
+      } else {
+        grouped.push({ label: sortMode === "high" ? (isHi ? "सबसे बड़ा बिल पहले" : "Highest Amount First") : (isHi ? "सबसे ज़्यादा बकाया पहले" : "Highest Due First"), total: sumTotal, items: sorted });
+      }
+
+      const filters = [
+        { id: "all", label: isHi ? "सभी" : "All", count: data.bills.length },
+        { id: "due", label: isHi ? "बकाया" : "Due", count: dueCount, warn: dueCount > 0 },
+        { id: "paid", label: isHi ? "जमा" : "Paid", count: paidCount },
+        { id: "overdue", label: isHi ? "3+ दिन" : "Overdue", count: overdueCount, danger: overdueCount > 0 },
+        { id: "today", label: isHi ? "आज" : "Today", count: todayCount },
+        { id: "month", label: isHi ? "इस माह" : "Month", count: monthCount }
+      ];
+
+      const cycleSort = () => {
+        haptic(6); playChime("tap");
+        setSortMode((m) => (m === "newest" ? "high" : m === "high" ? "due" : "newest"));
+      };
+      const sortLabel = sortMode === "newest" ? (isHi ? "नया पहले" : "Newest") : sortMode === "high" ? (isHi ? "बड़ा बिल" : "Highest ₹") : (isHi ? "बकाया पहले" : "Due First");
+
       return (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.bills} <span className="text-base font-semibold text-amber-300">({data.bills.length})</span></h1>
-            <div className="relative w-full sm:w-64"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t.search} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-sm" /><span className="absolute left-3.5 top-2.5 text-white/50"><Icon name="search" size={16} /></span></div>
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
+            <div>
+              <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold tnum">
+                {isHi ? "इनवॉइस और वसूली" : "INVOICES & COLLECTION"} • {data.bills.length}
+              </p>
+              <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.bills}</h1>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={cycleSort} className="ios27-chip px-3 py-2 rounded-full text-[11px] font-bold text-sky-200 flex items-center gap-1">
+                <Icon name="sync" size={12} /> {sortLabel}
+              </button>
+              <button type="button" onClick={() => exportCsv(sorted)} className="ios27-chip px-3 py-2 rounded-full text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+                <Icon name="download" size={12} /> CSV
+              </button>
+            </div>
           </div>
-          {filtered.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noBillsYet}</div> : (
-            <div className="grid md:grid-cols-2 gap-3.5">
-              {filtered.map((b) => (
-                <button key={b.id} onClick={() => setSelectedBillId(b.id)} className="text-left ios-glass-sheet rounded-[26px] p-4 hover:border-amber-300/60 flex items-center justify-between">
-                  <div><div className="font-bold text-base text-white">{b.customerName}</div><div className="text-xs text-white/55 mt-0.5">{b.billNo} • {b.date} • {b.items.length} items</div></div>
-                  <div className="text-right"><div className="font-extrabold text-amber-300 text-base">{fmtINR(b.grandTotal)}</div><span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold ${b.balance <= 0 ? "bg-emerald-500/25 text-emerald-300" : "bg-rose-500/25 text-rose-300"}`}>{b.balance <= 0 ? t.paid : `${t.balanceDue}: ${fmtINR(b.balance)}`}</span></div>
+
+          {/* Theme-Adaptive Summary Hero Card */}
+          <div className="lux-hero-card rounded-[28px] p-4 sm:p-5 space-y-3.5">
+            <div className="relative z-10 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10.5px] uppercase tracking-[0.14em] text-amber-200/80 font-bold">
+                  {filterMode === "all" ? (isHi ? "कुल बिलिंग" : "Total Billed") : (isHi ? "फ़िल्टर किए गए बिल्स" : "Filtered Total")} ({sorted.length})
+                </div>
+                <div className={`text-[30px] font-extrabold tracking-tight tnum lux-gold-text leading-tight mt-0.5 ${moneyCls}`}>{fmtINR(sumTotal)}</div>
+              </div>
+              <span className={`relative z-10 px-3 py-1 rounded-full text-[11px] font-extrabold border tnum ${paidPct >= 80 ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300" : "bg-amber-400/15 border-amber-300/35 text-amber-200"}`}>
+                {paidPct}% {isHi ? "वसूली" : "Collected"}
+              </span>
+            </div>
+
+            <div className="relative z-10 h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style={{ width: `${paidPct}%` }} />
+            </div>
+
+            <div className="relative z-10 grid grid-cols-3 gap-2">
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "जमा" : "Collected"}</div>
+                <div className={`text-sm font-extrabold text-emerald-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(sumPaid)}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "बकाया" : "Pending"}</div>
+                <div className={`text-sm font-extrabold text-rose-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(sumDue)}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "औसत बिल" : "Avg Bill"}</div>
+                <div className={`text-sm font-extrabold text-amber-200 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(avgBill)}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Search Bar */}
+          <div className="relative">
+            <Icon name="search" size={16} className="text-amber-300/75 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={isHi ? "ग्राहक, बिल नं., फ़ोन या आइटम खोजें..." : "Search customer, bill #, phone, item..."}
+              className="w-full ios-input rounded-[22px] pl-11 pr-10 py-2.5 text-sm"
+            />
+            {q && <button type="button" onClick={() => setQ("")} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"><Icon name="close" size={15} /></button>}
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex gap-1.5 overflow-x-auto ios27-no-scroll pb-0.5">
+            {filters.map((f) => {
+              const act = filterMode === f.id;
+              return (
+                <button key={f.id} type="button" onClick={() => { haptic(6); playChime("tap"); setFilterMode(f.id); }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 shrink-0 transition-all tnum ${
+                    act
+                      ? "ios26-pill-active font-black"
+                      : f.danger
+                      ? "bg-amber-500/15 border border-amber-400/40 text-amber-200"
+                      : f.warn
+                      ? "bg-rose-500/15 border border-rose-400/35 text-rose-200"
+                      : "ios27-chip text-slate-200"
+                  }`}>
+                  <span>{f.label}</span>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[9.5px] ${act ? "bg-slate-950/20 text-slate-950" : "bg-white/10 text-slate-200"}`}>{f.count}</span>
                 </button>
+              );
+            })}
+          </div>
+
+          {/* Date-Grouped Bill Cards */}
+          {sorted.length === 0 ? (
+            <div className="ios-glass-sheet rounded-[30px] p-10 text-center space-y-2">
+              <div className="text-2xl">🧾</div>
+              <div className="text-sm font-bold text-slate-200">{data.bills.length === 0 ? t.noBillsYet : (isHi ? "इस फ़िल्टर में कोई बिल नहीं मिला" : "No bills match this filter")}</div>
+              {(q || filterMode !== "all") && (
+                <button type="button" onClick={() => { setQ(""); setFilterMode("all"); }} className="ios-btn-glass px-4 py-1.5 rounded-full text-xs font-bold text-amber-200 mt-1">
+                  {isHi ? "सभी बिल दिखाएं" : "Show All Bills"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {grouped.map((grp) => (
+                <div key={grp.label} className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <span className="text-[11px] uppercase tracking-[0.14em] text-slate-400 font-bold">{grp.label}</span>
+                    <span className={`text-[11px] font-bold text-amber-200/80 tnum ${moneyCls}`}>{grp.items.length} • {fmtINR(grp.total)}</span>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-3">
+                    {grp.items.map((b) => {
+                      const overdue = isOverdue(b);
+                      const isPaid = Number(b.balance || 0) <= 0;
+                      const billSqft = (b.items || []).reduce((s, it) => s + (it.unit === "sheet" ? Number(it.sqft || 0) * Number(it.qty || 0) : 0), 0);
+                      const msg = buildBillText(b);
+                      return (
+                        <div key={b.id} onClick={() => { haptic(8); setSelectedBillId(b.id); }} role="button" tabIndex={0}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSelectedBillId(b.id); } }}
+                          className="text-left ios-glass-sheet rounded-[26px] p-3.5 sm:p-4 hover:border-amber-300/55 transition-all active:scale-[0.99] cursor-pointer space-y-2.5">
+                          <div className="flex items-center gap-3">
+                            <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center text-xs font-black shrink-0 border ${
+                              isPaid
+                                ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                                : overdue
+                                ? "bg-amber-500/20 border-amber-400/45 text-amber-200"
+                                : "bg-rose-500/15 border-rose-400/35 text-rose-200"
+                            }`}>
+                              {initials(b.customerName)}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <div className="font-extrabold text-[15px] text-white truncate">{b.customerName}</div>
+                                {overdue && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/45 text-[8.5px] font-black text-amber-200">3+d</span>}
+                              </div>
+                              <div className="text-[11px] text-slate-400 mt-0.5 tnum truncate">
+                                <span className="font-bold text-slate-300">{b.billNo}</span> • {(b.items || []).length} {isHi ? "आइटम" : ((b.items || []).length === 1 ? "item" : "items")}{billSqft > 0 ? ` • ${Math.round(billSqft)} sq.ft` : ""}
+                              </div>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <div className={`font-black text-amber-200 text-base tnum ${moneyCls}`}>{fmtINR(b.grandTotal)}</div>
+                              <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold tnum ${
+                                isPaid ? "bg-emerald-500/20 text-emerald-300" : overdue ? "bg-amber-500/20 text-amber-200" : "bg-rose-500/20 text-rose-200"
+                              }`}>
+                                {isPaid ? t.paid : <span className={moneyCls}>{isHi ? "बाकी" : "Due"}: {fmtINR(b.balance)}</span>}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* One-Tap Quick Actions Row */}
+                          <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.07]" onClick={(e) => e.stopPropagation()}>
+                            <button type="button" onClick={() => { haptic(8); openWhatsApp(b.customerPhone, msg); }}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[10.5px] font-bold flex items-center justify-center gap-1">
+                              <Icon name="whatsapp" size={12} /> WA
+                            </button>
+                            <button type="button" onClick={() => { haptic(8); onEditBill(b); }}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-amber-400/12 border border-amber-300/25 text-amber-200 text-[10.5px] font-bold flex items-center justify-center gap-1">
+                              <Icon name="edit" size={12} /> {isHi ? "एडिट" : "Edit"}
+                            </button>
+                            <button type="button" onClick={() => { haptic(6); copyText(msg); }}
+                              className="flex-1 py-1.5 px-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 text-[10.5px] font-bold flex items-center justify-center gap-1">
+                              <Icon name="copy" size={12} /> {isHi ? "कॉपी" : "Copy"}
+                            </button>
+                            {!isPaid && (
+                              <button type="button" onClick={() => markPaid(b.id)}
+                                className="flex-1 py-1.5 px-2 rounded-xl bg-sky-500/20 border border-sky-400/35 text-sky-200 text-[10.5px] font-extrabold flex items-center justify-center gap-1">
+                                ✓ {isHi ? "जमा" : "Paid"}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               ))}
             </div>
           )}
