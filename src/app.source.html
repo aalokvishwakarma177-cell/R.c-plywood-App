@@ -1657,6 +1657,43 @@
       return `RC-${String(maxNo + 1).padStart(3, "0")}`;
     };
 
+    const BILL_DRAFT_STORAGE_KEY = "rc_plywood_bill_draft_v1";
+    const makeBlankBillItem = () => ({ id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" });
+    const hasBillDraftContent = (draft) => {
+      if (!draft || typeof draft !== "object") return false;
+      if (draft.editingBill?.id && !draft.editingBill?.isDuplicate) return true;
+      if (String(draft.customName || "").trim()) return true;
+      if (String(draft.customPhone || "").trim()) return true;
+      if (String(draft.customAddress || "").trim()) return true;
+      if (String(draft.customerId || "").trim()) return true;
+      if (Number(draft.discount || 0) > 0) return true;
+      if (String(draft.paidAmount ?? "").trim() !== "") return true;
+      const list = Array.isArray(draft.items) ? draft.items : [];
+      return list.some((it) => it && (String(it.name || "").trim() || String(it.rate ?? "").trim() !== "" || String(it.hsn || "").trim()));
+    };
+    const readBillDraft = () => {
+      try {
+        const raw = localStorage.getItem(BILL_DRAFT_STORAGE_KEY);
+        if (!raw) return null;
+        const d = JSON.parse(raw);
+        if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+        return d;
+      } catch { return null; }
+    };
+    const saveBillDraft = (draft) => {
+      try {
+        if (hasBillDraftContent(draft)) {
+          localStorage.setItem(BILL_DRAFT_STORAGE_KEY, JSON.stringify({ ...draft, updatedAt: Date.now() }));
+          return true;
+        }
+        localStorage.removeItem(BILL_DRAFT_STORAGE_KEY);
+        return false;
+      } catch { return false; }
+    };
+    const clearBillDraft = () => {
+      try { localStorage.removeItem(BILL_DRAFT_STORAGE_KEY); } catch {}
+    };
+
     function useClock() {
       const [now, setNow] = useState(() => new Date());
       useEffect(() => { const id = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(id); }, []);
@@ -1738,6 +1775,7 @@
           )}
           {navItems.map((item, idx) => (
             <div key={item.id} className={`relative z-10 flex-1 flex flex-col items-center justify-center gap-0.5 py-2 rounded-[18px] transition-colors duration-150 ${currentHighlight === idx ? "text-slate-950 font-black" : "text-white/90 font-semibold"}`}>
+              {item.badge && currentHighlight !== idx && <span className="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[#071024]" title="Unsaved draft" />}
               <Icon name={item.icon} size={18} />
               <span className="text-[9.5px] leading-none tracking-tight truncate max-w-[48px]">{item.label}</span>
             </div>
@@ -3169,7 +3207,9 @@
 
       const [tab, setTab] = useState("dashboard");
       const [selectedBillId, setSelectedBillId] = useState(null);
-      const [editingBill, setEditingBill] = useState(null);
+      const [editingBill, setEditingBill] = useState(() => readBillDraft()?.editingBill || null);
+      const [hasBillDraft, setHasBillDraft] = useState(() => hasBillDraftContent(readBillDraft()));
+      const [draftVersion, setDraftVersion] = useState(0);
       const [toast, setToast] = useState("");
       const [showExpModal, setShowExpModal] = useState(false);
       const t = T[data.lang || "en"];
@@ -3398,6 +3438,9 @@
         setSelectedBillId(null);
         setEditingBill(null);
         if (clearKeys) {
+          clearBillDraft();
+          setHasBillDraft(false);
+          setDraftVersion((v) => v + 1);
           try {
             localStorage.removeItem(STORAGE_KEY);
             localStorage.removeItem(LOCAL_PAYMENT_QR_KEY);
@@ -4007,12 +4050,34 @@
         }
       };
 
-      const startEditBill = (bill) => { setEditingBill(bill); setSelectedBillId(null); setTab("newBill"); };
-      const duplicateBill = (bill) => { setEditingBill({ ...bill, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); notify("Loaded as New Copy ✓"); };
+      const loadBillDraftIntoEditor = (billObj) => {
+        const isEditReal = billObj && billObj.id && !billObj.isDuplicate;
+        const draftPayload = {
+          editingBill: billObj || null,
+          customerId: billObj?.customerId || "",
+          customName: billObj?.customerName || "",
+          customPhone: billObj?.customerPhone || "",
+          customAddress: billObj?.customerAddress || "",
+          gstPercent: billObj ? Number(billObj.gstPercent ?? data.settings.defaultGst ?? 18) : Number(data.settings.defaultGst ?? 18),
+          discount: billObj ? Number(billObj.discount || 0) : 0,
+          paidAmount: isEditReal ? String(billObj.paidAmount ?? "") : "",
+          items: billObj?.items?.length
+            ? billObj.items.map((it) => ({ ...it, id: it.id || uid(), hsn: it.hsn || "" }))
+            : [makeBlankBillItem()]
+        };
+        const saved = saveBillDraft(draftPayload);
+        setHasBillDraft(saved);
+        setEditingBill(billObj || null);
+        setDraftVersion((v) => v + 1);
+        setSelectedBillId(null);
+        setTab("newBill");
+      };
+      const startEditBill = (bill) => loadBillDraftIntoEditor(bill);
+      const duplicateBill = (bill) => { loadBillDraftIntoEditor({ ...bill, id: null, isDuplicate: true }); notify("Loaded as New Copy ✓"); };
 
       const navItems = [
         { id: "dashboard", label: t.nav.dashboard, icon: "dashboard" },
-        { id: "newBill", label: t.nav.newBill, icon: "plus" },
+        { id: "newBill", label: t.nav.newBill, icon: "plus", badge: hasBillDraft },
         { id: "bills", label: t.nav.bills, icon: "bill" },
         { id: "khata", label: t.nav.khata, icon: "khata" },
         { id: "stock", label: t.nav.stock, icon: "stock" },
@@ -4040,9 +4105,10 @@
                 </div>
                 <nav className="space-y-1.5 flex-1">
                   {navItems.map((item) => (
-                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); if (item.id !== "newBill") setEditingBill(null); }}
+                    <button key={item.id} onClick={() => { setTab(item.id); setSelectedBillId(null); }}
                       className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-[16px] text-[13.5px] font-semibold transition-all ${tab === item.id ? "ios26-pill-active font-extrabold" : "text-slate-300 hover:text-white hover:bg-white/[0.06]"}`}>
                       <Icon name={item.icon} size={17} /><span>{item.label}</span>
+                      {item.badge && <span className={`ml-auto w-2.5 h-2.5 rounded-full ${tab === item.id ? "bg-slate-950" : "bg-amber-400"}`} title="Unsaved draft" />}
                     </button>
                   ))}
                 </nav>
@@ -4095,9 +4161,23 @@
                 </div>
               )}
 
-              <div key={tab + (selectedBillId || "") + (editingBill?.id || "new")} className="ios-view-enter">
-                {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setEditingBill(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
-                {tab === "newBill" && <NewBillView t={t} data={data} setData={setData} notify={notify} editingBill={editingBill} onCancelEdit={() => { setEditingBill(null); setTab("bills"); }} onCreated={(id) => { setEditingBill(null); setSelectedBillId(id); setTab("bills"); }} onOpenSettings={() => setTab("settings")} />}
+              <div key={tab + (selectedBillId || "") + (tab === "newBill" ? `-d${draftVersion}` : "")} className="ios-view-enter">
+                {tab === "dashboard" && <DashboardView t={t} data={data} stats={stats} onNewBill={() => { setSelectedBillId(null); setTab("newBill"); }} onAddExpense={() => setShowExpModal(true)} onOpenBill={(id) => { setSelectedBillId(id); setTab("bills"); }} />}
+                {tab === "newBill" && (
+                  <NewBillView
+                    key={`nb-${draftVersion}`}
+                    t={t}
+                    data={data}
+                    setData={setData}
+                    notify={notify}
+                    editingBill={editingBill}
+                    onDraftChange={setHasBillDraft}
+                    onClearDraft={() => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setDraftVersion((v) => v + 1); }}
+                    onCancelEdit={() => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setTab("bills"); }}
+                    onCreated={(id) => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setSelectedBillId(id); setTab("bills"); }}
+                    onOpenSettings={() => setTab("settings")}
+                  />
+                )}
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
@@ -4111,8 +4191,8 @@
                     cloudUser={cloudUser}
                     activeShopId={activeShopId}
                     onCloudSignIn={handleCloudSignIn}
-                    onOpenInBillEditor={(draft) => { setEditingBill({ ...draft, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); }}
-                    onBillCreated={(billId) => { setEditingBill(null); setSelectedBillId(billId); setTab("bills"); }}
+                    onOpenInBillEditor={(draft) => loadBillDraftIntoEditor({ ...draft, id: null, isDuplicate: true })}
+                    onBillCreated={(billId) => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setSelectedBillId(billId); setTab("bills"); }}
                     onOpenSettings={() => setTab("settings")}
                     notify={notify}
                   />
@@ -4151,7 +4231,7 @@
             </main>
           </div>
 
-          <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }} />
+          <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { setTab(id); setSelectedBillId(null); }} />
 
           <AiHelperAgent
             key={cloudUser?.uid || "local"}
@@ -4162,8 +4242,8 @@
             cloudUser={cloudUser}
             activeShopId={activeShopId}
             openWhatsApp={openWhatsApp}
-            onNavigate={(id) => { setTab(id); setSelectedBillId(null); if (id !== "newBill") setEditingBill(null); }}
-            onOpenInBillEditor={(draft) => { setEditingBill({ ...draft, id: null, isDuplicate: true }); setSelectedBillId(null); setTab("newBill"); }}
+            onNavigate={(id) => { setTab(id); setSelectedBillId(null); }}
+            onOpenInBillEditor={(draft) => loadBillDraftIntoEditor({ ...draft, id: null, isDuplicate: true })}
             onOpenQrAdjust={(src) => {
               if (src) { setQrAdjustSource(src); return; }
               if (paymentQrUrl) setQrAdjustSource(paymentQrUrl);
@@ -4326,20 +4406,80 @@
       );
     }
 
-    function NewBillView({ t, data, setData, notify, editingBill, onCancelEdit, onCreated, onOpenSettings }) {
-      const isEditingReal = editingBill && editingBill.id && !editingBill.isDuplicate;
-      const [customerId, setCustomerId] = useState(editingBill?.customerId || "");
-      const [customName, setCustomName] = useState(editingBill?.customerName || "");
-      const [customPhone, setCustomPhone] = useState(editingBill?.customerPhone || "");
-      const [customAddress, setCustomAddress] = useState(editingBill?.customerAddress || "");
-      const [gstPercent, setGstPercent] = useState(editingBill ? Number(editingBill.gstPercent) : Number(data.settings.defaultGst ?? 18));
-      const [discount, setDiscount] = useState(editingBill ? Number(editingBill.discount || 0) : 0);
-      const [paidAmount, setPaidAmount] = useState(isEditingReal ? String(editingBill.paidAmount) : "");
-      const [items, setItems] = useState(
-        editingBill?.items?.length
-          ? editingBill.items.map((it) => ({ ...it, id: it.id || uid(), hsn: it.hsn || "" }))
-          : [{ id: uid(), stockId: "", name: "", hsn: "", unit: "sheet", length: 8, width: 4, qty: 1, rate: "", buyRate: "" }]
-      );
+    function NewBillView({ t, data, setData, notify, editingBill, onDraftChange, onClearDraft, onCancelEdit, onCreated, onOpenSettings }) {
+      const [initialDraft] = useState(() => readBillDraft());
+      const effectiveEditing = editingBill || initialDraft?.editingBill || null;
+      const isEditingReal = Boolean(effectiveEditing && effectiveEditing.id && !effectiveEditing.isDuplicate);
+      const [customerId, setCustomerId] = useState(() => initialDraft?.customerId ?? effectiveEditing?.customerId ?? "");
+      const [customName, setCustomName] = useState(() => initialDraft?.customName ?? effectiveEditing?.customerName ?? "");
+      const [customPhone, setCustomPhone] = useState(() => initialDraft?.customPhone ?? effectiveEditing?.customerPhone ?? "");
+      const [customAddress, setCustomAddress] = useState(() => initialDraft?.customAddress ?? effectiveEditing?.customerAddress ?? "");
+      const [gstPercent, setGstPercent] = useState(() => {
+        if (initialDraft?.gstPercent !== undefined) return Number(initialDraft.gstPercent);
+        if (effectiveEditing) return Number(effectiveEditing.gstPercent ?? data.settings.defaultGst ?? 18);
+        return Number(data.settings.defaultGst ?? 18);
+      });
+      const [discount, setDiscount] = useState(() => {
+        if (initialDraft?.discount !== undefined) return Number(initialDraft.discount || 0);
+        return effectiveEditing ? Number(effectiveEditing.discount || 0) : 0;
+      });
+      const [paidAmount, setPaidAmount] = useState(() => {
+        if (initialDraft?.paidAmount !== undefined) return String(initialDraft.paidAmount);
+        return isEditingReal ? String(effectiveEditing.paidAmount ?? "") : "";
+      });
+      const [items, setItems] = useState(() => {
+        if (Array.isArray(initialDraft?.items) && initialDraft.items.length > 0) {
+          return initialDraft.items.map((it) => ({ ...makeBlankBillItem(), ...it, id: it.id || uid(), hsn: it.hsn || "" }));
+        }
+        if (effectiveEditing?.items?.length) {
+          return effectiveEditing.items.map((it) => ({ ...makeBlankBillItem(), ...it, id: it.id || uid(), hsn: it.hsn || "" }));
+        }
+        return [makeBlankBillItem()];
+      });
+      const draftSnapshot = {
+        editingBill: effectiveEditing,
+        customerId,
+        customName,
+        customPhone,
+        customAddress,
+        gstPercent: Number(gstPercent || 0),
+        discount: Number(discount || 0),
+        paidAmount,
+        items
+      };
+      const draftHasContent = hasBillDraftContent(draftSnapshot);
+      const draftRef = useRef(draftSnapshot);
+      draftRef.current = draftSnapshot;
+      const skipFlushRef = useRef(false);
+      const onDraftChangeRef = useRef(onDraftChange);
+      onDraftChangeRef.current = onDraftChange;
+
+      useEffect(() => {
+        const flushDraft = () => {
+          if (skipFlushRef.current) return;
+          const saved = saveBillDraft(draftRef.current);
+          if (onDraftChangeRef.current) onDraftChangeRef.current(saved);
+        };
+        const timer = setTimeout(flushDraft, 150);
+        return () => clearTimeout(timer);
+      }, [effectiveEditing, customerId, customName, customPhone, customAddress, gstPercent, discount, paidAmount, items]);
+
+      useEffect(() => {
+        const flushNow = () => {
+          if (skipFlushRef.current) return;
+          const saved = saveBillDraft(draftRef.current);
+          if (onDraftChangeRef.current) onDraftChangeRef.current(saved);
+        };
+        const onVis = () => { if (document.visibilityState === "hidden") flushNow(); };
+        window.addEventListener("pagehide", flushNow);
+        document.addEventListener("visibilitychange", onVis);
+        return () => {
+          window.removeEventListener("pagehide", flushNow);
+          document.removeEventListener("visibilitychange", onVis);
+          flushNow();
+        };
+      }, []);
+
       const [ocrBusy, setOcrBusy] = useState(false);
       const [ocrProgress, setOcrProgress] = useState(0);
       const [ocrStatus, setOcrStatus] = useState("");
@@ -4433,16 +4573,17 @@
       };
 
       const calcRow = (it) => {
-        const q = Number(it.qty || 0), r = Number(it.rate || 0), br = Number(it.buyRate || 0);
-        if (it.unit === "sheet") { const sqft = Number(it.length || 0) * Number(it.width || 0); return { sqft, amount: sqft * q * r, cost: sqft * q * br }; }
+        const q = Math.max(0, Number(it.qty || 0)), r = Math.max(0, Number(it.rate || 0)), br = Math.max(0, Number(it.buyRate || 0));
+        if (it.unit === "sheet") { const sqft = Math.max(0, Number(it.length || 0)) * Math.max(0, Number(it.width || 0)); return { sqft, amount: sqft * q * r, cost: sqft * q * br }; }
         return { sqft: 0, amount: q * r, cost: q * br };
       };
 
       const subtotal = items.reduce((s, it) => s + calcRow(it).amount, 0);
       const totalCost = items.reduce((s, it) => s + calcRow(it).cost, 0);
-      const gstAmount = (subtotal * Number(gstPercent || 0)) / 100;
-      const grandTotal = Math.max(0, Math.round(subtotal + gstAmount - Number(discount || 0)));
-      const paid = paidAmount === "" ? grandTotal : Number(paidAmount || 0);
+      const safeDiscount = Math.max(0, Number(discount || 0));
+      const gstAmount = (subtotal * Math.max(0, Number(gstPercent || 0))) / 100;
+      const grandTotal = Math.max(0, Math.round(subtotal + gstAmount - safeDiscount));
+      const paid = paidAmount === "" ? grandTotal : Math.max(0, Number(paidAmount || 0));
       const balance = Math.max(0, grandTotal - paid);
 
       const handleSave = (e) => {
@@ -4454,19 +4595,21 @@
 
         if (isEditingReal) {
           const updatedBill = {
-            ...editingBill, customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
+            ...effectiveEditing, customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
             items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
-            subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+            subtotal, totalCost, gstPercent: Math.max(0, Number(gstPercent || 0)), gstAmount, discount: safeDiscount, grandTotal, paidAmount: paid, balance
           };
-          const oldBal = Number(editingBill.balance || 0);
+          const oldBal = Number(effectiveEditing.balance || 0);
           const balDelta = balance - oldBal;
           setData((d) => ({
             ...d,
-            bills: d.bills.map((b) => (b.id === editingBill.id ? updatedBill : b)),
-            customers: (editingBill.customerId && balDelta !== 0 && editingBill.customerId === finalCustId)
+            bills: d.bills.map((b) => (b.id === effectiveEditing.id ? updatedBill : b)),
+            customers: (effectiveEditing.customerId && balDelta !== 0 && effectiveEditing.customerId === finalCustId)
               ? d.customers.map((c) => c.id === finalCustId ? { ...c, balance: Math.max(0, Number(c.balance || 0) + balDelta) } : c)
               : d.customers
           }));
+          skipFlushRef.current = true;
+          clearBillDraft();
           notify(`${updatedBill.billNo} Updated ✓`); onCreated(updatedBill.id); return;
         }
 
@@ -4490,17 +4633,49 @@
           id: billId, billNo, date: todayStr(), dueDate: addDaysStr(todayStr(), 3),
           customerId: finalCustId, customerName: custName, customerPhone: custPhone, customerAddress: custAddr,
           items: validItems.map((it) => { const c = calcRow(it); return { ...it, sqft: c.sqft, amount: c.amount, cost: c.cost }; }),
-          subtotal, totalCost, gstPercent: Number(gstPercent || 0), gstAmount, discount: Number(discount || 0), grandTotal, paidAmount: paid, balance
+          subtotal, totalCost, gstPercent: Math.max(0, Number(gstPercent || 0)), gstAmount, discount: safeDiscount, grandTotal, paidAmount: paid, balance
         };
         setData((d) => ({ ...d, bills: [newBill, ...d.bills], customers: nextCustomers, stock: nextStock }));
+        skipFlushRef.current = true;
+        clearBillDraft();
         notify(`${billNo} Saved ✓`); onCreated(billId);
+      };
+
+      const handleClearDraftClick = () => {
+        const msg = data.lang === "hi"
+          ? "क्या आप इस अधूरे बिल ड्राफ्ट को साफ़ करना चाहते हैं?"
+          : "Clear this unsaved bill draft?";
+        if (!window.confirm(msg)) return;
+        skipFlushRef.current = true;
+        clearBillDraft();
+        if (onClearDraft) onClearDraft();
+        notify(data.lang === "hi" ? "ड्राफ्ट साफ़ हो गया ✓" : "Draft cleared ✓");
       };
 
       return (
         <form onSubmit={handleSave} className="space-y-5">
-          <div className="flex items-center justify-between">
-            <h1 className="text-3xl font-extrabold tracking-tight">{isEditingReal ? `${t.editBill} (${editingBill.billNo})` : t.nav.newBill}</h1>
-            {editingBill && <button type="button" onClick={onCancelEdit} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">{t.cancel}</button>}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-3xl font-extrabold tracking-tight">{isEditingReal ? `${t.editBill} (${effectiveEditing.billNo})` : t.nav.newBill}</h1>
+              {draftHasContent && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-amber-400/15 text-amber-200 border border-amber-300/35">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                  {data.lang === "hi" ? "ड्राफ्ट सुरक्षित" : "Draft Saved"}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {!isEditingReal && draftHasContent && (
+                <button type="button" onClick={handleClearDraftClick} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-rose-200 border-rose-400/30">
+                  {data.lang === "hi" ? "साफ़ करें" : "Clear"}
+                </button>
+              )}
+              {effectiveEditing && (
+                <button type="button" onClick={() => { skipFlushRef.current = true; clearBillDraft(); onCancelEdit(); }} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">
+                  {t.cancel}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="ios-glass-sheet rounded-[30px] p-5 grid md:grid-cols-2 lg:grid-cols-4 gap-3.5">
