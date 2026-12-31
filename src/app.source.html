@@ -4748,7 +4748,7 @@
                   />
                 )}
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} privacyMode={privacyMode} notify={notify} />}
-                {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} notify={notify} />}
+                {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} privacyMode={privacyMode} notify={notify} />}
                 {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
                 {tab === "files" && (
                   <FilesView
@@ -6821,68 +6821,472 @@
       );
     }
 
-    function KhataView({ t, data, setData, openWhatsApp, copyText, notify }) {
+    function KhataView({ t, data, setData, openWhatsApp, copyText, privacyMode = false, notify }) {
+      const isHi = data.lang === "hi";
       const [showAdd, setShowAdd] = useState(false);
-      const [name, setName] = useState(""), [phone, setPhone] = useState(""), [opening, setOpening] = useState("");
-      const [payTarget, setPayTarget] = useState(null), [payAmt, setPayAmt] = useState("");
+      const [name, setName] = useState(""), [phone, setPhone] = useState(""), [opening, setOpening] = useState(""), [addr, setAddr] = useState("");
+      const [q, setQ] = useState("");
+      const [filterMode, setFilterMode] = useState("all");
+      const [sortMode, setSortMode] = useState("due");
+      const [activeCustId, setActiveCustId] = useState(null);
+      const [txnTarget, setTxnTarget] = useState(null); // { customer, mode: 'got' | 'gave' }
+      const [txnAmt, setTxnAmt] = useState("");
+      const [txnNote, setTxnNote] = useState("");
+      const [txnPayMode, setTxnPayMode] = useState("Cash");
+      const moneyCls = privacyMode ? "privacy-blur inline-block" : "";
+      const initials = (n) => String(n || "RC").trim().split(/\s+/).slice(0, 2).map((w) => w[0] || "").join("").toUpperCase() || "RC";
+      const safeTel = (ph) => String(ph || "").replace(/[^0-9+]/g, "");
+
+      const activeCust = data.customers.find((c) => c.id === activeCustId) || null;
 
       const addCustomer = (e) => {
-        e.preventDefault(); if (!name.trim()) return;
-        const bal = Number(opening || 0);
-        setData((d) => ({ ...d, customers: [{ id: uid(), name: name.trim(), phone: phone.trim(), balance: bal, ledger: bal > 0 ? [{ id: uid(), date: todayStr(), type: "opening", amount: bal, paid: 0, note: "Opening Balance" }] : [] }, ...d.customers] }));
-        setName(""); setPhone(""); setOpening(""); setShowAdd(false); notify("Customer Added ✓");
+        e.preventDefault();
+        if (!name.trim()) return;
+        haptic(12);
+        const bal = Math.max(0, Number(opening || 0));
+        const newCust = {
+          id: uid(),
+          name: name.trim(),
+          phone: phone.trim(),
+          address: addr.trim(),
+          balance: bal,
+          ledger: bal > 0 ? [{ id: uid(), date: todayStr(), type: "opening", amount: bal, paid: 0, note: isHi ? "शुरुआती बकाया" : "Opening Balance" }] : []
+        };
+        setData((d) => ({ ...d, customers: [newCust, ...d.customers] }));
+        setName(""); setPhone(""); setOpening(""); setAddr(""); setShowAdd(false);
+        playChime("tap");
+        notify(isHi ? "नया ग्राहक जोड़ा गया ✓" : "Customer Added ✓");
       };
 
-      const recordPayment = (e) => {
-        e.preventDefault(); const amt = Number(payAmt || 0); if (!payTarget || amt <= 0) return;
-        setData((d) => ({ ...d, customers: d.customers.map((c) => c.id === payTarget.id ? { ...c, balance: Math.max(0, Number(c.balance || 0) - amt), ledger: [{ id: uid(), date: todayStr(), type: "payment", amount: 0, paid: amt, note: "Payment Received" }, ...(c.ledger || [])] } : c) }));
-        setPayTarget(null); setPayAmt(""); notify("Payment Recorded ✓");
+      const openTxn = (customer, mode) => {
+        haptic(8);
+        setTxnTarget({ customer, mode });
+        setTxnAmt("");
+        setTxnNote("");
+        setTxnPayMode("Cash");
       };
 
-      const reminderMsg = (c) => `Namaste ${c.name} ji,\n${data.settings.shopName || "R.C. Plywood"} ki taraf se reminder: Aapka kul bakaya (Khata Balance) *${fmtINR(c.balance)}* hai. Kripya jald jama karein. Dhanyavaad!`;
+      const submitTxn = (e) => {
+        e.preventDefault();
+        const amt = Math.max(0, Number(txnAmt || 0));
+        if (!txnTarget || amt <= 0) return;
+        const { customer, mode } = txnTarget;
+        const isGot = mode === "got";
+        const prevBal = Math.max(0, Number(customer.balance || 0));
+        const nextBal = isGot ? Math.max(0, prevBal - amt) : prevBal + amt;
+        const noteParts = [txnNote.trim() || (isGot ? (isHi ? "पेमेंट जमा" : "Payment Received") : (isHi ? "उधार दिया" : "Credit Given"))];
+        if (isGot && txnPayMode) noteParts.push(`(${txnPayMode})`);
+        const entry = {
+          id: uid(),
+          date: todayStr(),
+          type: isGot ? "payment" : "udhar",
+          amount: isGot ? 0 : amt,
+          paid: isGot ? amt : 0,
+          note: noteParts.join(" ")
+        };
+        setData((d) => ({
+          ...d,
+          customers: d.customers.map((c) => c.id === customer.id ? { ...c, balance: nextBal, ledger: [entry, ...(c.ledger || [])] } : c)
+        }));
+        setTxnTarget(null); setTxnAmt(""); setTxnNote("");
+        if (isGot && prevBal > 0 && nextBal === 0) {
+          fireConfetti(); playChime("save"); haptic(24);
+          notify(isHi ? `${customer.name} का पूरा खाता साफ़ ✓` : `${customer.name} Fully Settled ✓`);
+        } else {
+          playChime("tap"); haptic(12);
+          notify(isGot ? (isHi ? "पेमेंट जमा हुआ ✓" : "Payment Recorded ✓") : (isHi ? "उधार दर्ज हुआ ✓" : "Udhar Added ✓"));
+        }
+      };
+
+      const deleteCustomer = (c) => {
+        const msg = isHi
+          ? `क्या आप "${c.name}" का पूरा खाता हटाना चाहते हैं?`
+          : `Delete "${c.name}" and all ledger entries?`;
+        if (!window.confirm(msg)) return;
+        haptic(14);
+        setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }));
+        if (activeCustId === c.id) setActiveCustId(null);
+        notify(isHi ? "ग्राहक हटाया गया" : "Customer deleted");
+      };
+
+      const reminderMsg = (c) => {
+        const shop = data.settings.shopName || "R.C. Plywood";
+        return isHi
+          ? `नमस्ते ${c.name} जी,\n${shop} की तरफ़ से विनम्र रिमाइंडर: आपका कुल बकाया (खाता बैलेंस) *${fmtINR(c.balance)}* है। कृपया जल्द जमा करवा दें। धन्यवाद!`
+          : `Namaste ${c.name} ji,\nReminder from ${shop}: Your pending Khata balance is *${fmtINR(c.balance)}*. Kindly clear it soon. Thank you!`;
+      };
+
+      const statementMsg = (c) => {
+        const shop = data.settings.shopName || "R.C. Plywood";
+        const recent = (c.ledger || []).slice(0, 8).map((en) => {
+          const isPay = en.type === "payment" || Number(en.paid || 0) > 0;
+          const val = isPay ? `+${fmtINR(en.paid)}` : `-${fmtINR(en.amount)}`;
+          return `• ${en.date}: ${val} (${en.note || en.type})`;
+        }).join("\n");
+        return isHi
+          ? `📒 *${shop} — खाता स्टेटमेंट*\nग्राहक: *${c.name}*\nकुल बकाया: *${fmtINR(c.balance)}*\n\n${recent || "कोई एंट्री नहीं"}`
+          : `📒 *${shop} — Khata Statement*\nCustomer: *${c.name}*\nBalance Due: *${fmtINR(c.balance)}*\n\n${recent || "No entries yet"}`;
+      };
+
+      const exportCsv = () => {
+        if (!data.customers.length) { notify(isHi ? "एक्सपोर्ट के लिए कोई ग्राहक नहीं" : "No customers to export"); return; }
+        const esc = (v) => {
+          let s = String(v ?? "");
+          if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+          return `"${s.replace(/"/g, '""')}"`;
+        };
+        const header = ["Name", "Phone", "Address", "Balance Due", "Total Received", "Entries"];
+        const rows = data.customers.map((c) => {
+          const rec = (c.ledger || []).reduce((s, e) => s + Number(e.paid || 0), 0);
+          return [c.name, c.phone || "", c.address || "", c.balance || 0, rec, (c.ledger || []).length].map(esc).join(",");
+        });
+        const blob = new Blob(["\uFEFF" + [header.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = `RC-Plywood-Khata-${todayStr()}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        haptic(10);
+        notify(isHi ? `${data.customers.length} खाता CSV सेव ✓` : `Exported ${data.customers.length} accounts ✓`);
+      };
+
+      const totalDue = data.customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
+      const totalReceived = data.customers.reduce((s, c) => s + (c.ledger || []).reduce((ls, en) => ls + Math.max(0, Number(en.paid || 0)), 0), 0);
+      const dueCustCount = data.customers.filter((c) => Number(c.balance || 0) > 0).length;
+      const settledCount = data.customers.length - dueCustCount;
+      const highDueCount = data.customers.filter((c) => Number(c.balance || 0) >= 10000).length;
+      const recoveryDenom = totalDue + totalReceived;
+      const recoveryPct = recoveryDenom > 0 ? Math.round((totalReceived / recoveryDenom) * 100) : (data.customers.length > 0 ? 100 : 0);
+
+      const needle = q.trim().toLowerCase();
+      const filtered = data.customers.filter((c) => {
+        if (filterMode === "due" && Number(c.balance || 0) <= 0) return false;
+        if (filterMode === "settled" && Number(c.balance || 0) > 0) return false;
+        if (filterMode === "high" && Number(c.balance || 0) < 10000) return false;
+        if (!needle) return true;
+        return `${c.name || ""} ${c.phone || ""} ${c.address || ""}`.toLowerCase().includes(needle);
+      });
+
+      const sorted = [...filtered].sort((a, b) => {
+        if (sortMode === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+        if (sortMode === "recent") {
+          const da = String((a.ledger || [])[0]?.date || "");
+          const db = String((b.ledger || [])[0]?.date || "");
+          return db.localeCompare(da);
+        }
+        return Number(b.balance || 0) - Number(a.balance || 0);
+      });
+
+      const cycleSort = () => {
+        haptic(6); playChime("tap");
+        setSortMode((m) => (m === "due" ? "name" : m === "name" ? "recent" : "due"));
+      };
+      const sortLabel = sortMode === "due" ? (isHi ? "बकाया पहले" : "Highest Due") : sortMode === "name" ? "A → Z" : (isHi ? "हाल के" : "Recent");
+
+      const filters = [
+        { id: "all", label: isHi ? "सभी" : "All", count: data.customers.length },
+        { id: "due", label: isHi ? "बाकी" : "Due", count: dueCustCount, warn: dueCustCount > 0 },
+        { id: "high", label: "₹10k+", count: highDueCount, danger: highDueCount > 0 },
+        { id: "settled", label: isHi ? "साफ़" : "Settled", count: settledCount }
+      ];
 
       return (
         <div className="space-y-4">
-          <div className="flex items-center justify-between"><h1 className="text-3xl font-extrabold tracking-tight">{t.nav.khata}</h1><button onClick={() => setShowAdd(!showAdd)} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5"><Icon name="plus" size={15} /> {t.addCustomer}</button></div>
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
+            <div>
+              <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold tnum">
+                {isHi ? "डिजिटल उधार खाता" : "DIGITAL LEDGER"} • {data.customers.length}
+              </p>
+              <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.khata}</h1>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button type="button" onClick={exportCsv} className="ios27-chip px-3 py-2 rounded-full text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+                <Icon name="download" size={12} /> CSV
+              </button>
+              <button type="button" onClick={() => { haptic(8); playChime("tap"); setShowAdd((v) => !v); }} className="ios-btn-gold px-3.5 py-2 rounded-full text-xs font-extrabold flex items-center gap-1">
+                <Icon name={showAdd ? "close" : "plus"} size={14} /> {showAdd ? (isHi ? "बंद" : "Close") : t.addCustomer}
+              </button>
+            </div>
+          </div>
+
+          {/* Summary Hero Card */}
+          <div className="lux-hero-card rounded-[28px] p-4 sm:p-5 space-y-3.5">
+            <div className="relative z-10 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10.5px] uppercase tracking-[0.14em] text-amber-200/80 font-bold">{isHi ? "कुल लेना बाकी (उधार)" : "Total Pending Udhar"}</div>
+                <div className={`text-[30px] font-extrabold tracking-tight tnum lux-gold-text leading-tight mt-0.5 ${moneyCls}`}>{fmtINR(totalDue)}</div>
+              </div>
+              <span className={`px-3 py-1 rounded-full text-[11px] font-extrabold border tnum ${recoveryPct >= 75 ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300" : "bg-amber-400/15 border-amber-300/35 text-amber-200"}`}>
+                {recoveryPct}% {isHi ? "वसूली" : "Recovered"}
+              </span>
+            </div>
+
+            <div className="relative z-10 h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style={{ width: `${recoveryPct}%` }} />
+            </div>
+
+            <div className="relative z-10 grid grid-cols-3 gap-2">
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "बाकी ग्राहक" : "Due Parties"}</div>
+                <div className="text-sm font-extrabold text-rose-300 tnum mt-0.5">{dueCustCount}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "साफ़ खाते" : "Settled"}</div>
+                <div className="text-sm font-extrabold text-emerald-300 tnum mt-0.5">{settledCount}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "कुल जमा" : "Received"}</div>
+                <div className={`text-sm font-extrabold text-amber-200 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(totalReceived)}</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Add Customer Form */}
           {showAdd && (
-            <form onSubmit={addCustomer} className="ios-glass-sheet rounded-[28px] p-4 grid md:grid-cols-4 gap-3 items-end">
-              <div><label className="text-xs text-white/65 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <div><label className="text-xs text-white/65 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} className="w-full ios-input rounded-2xl px-3 py-2 text-sm" /></div>
-              <button type="submit" className="ios-btn-gold py-2.5 rounded-2xl text-sm">{t.save}</button>
+            <form onSubmit={addCustomer} className="ios-glass-sheet border border-amber-300/35 rounded-[28px] p-4 space-y-3 ios-view-enter">
+              <div className="text-xs font-extrabold text-amber-200">{isHi ? "➕ नया ग्राहक खाता जोड़ें" : "➕ Add New Customer Account"}</div>
+              <div className="grid md:grid-cols-2 gap-2.5">
+                <div><label className="text-[10.5px] text-white/60 block mb-1">{t.custName}</label><input required value={name} onChange={(e) => setName(e.target.value)} placeholder={isHi ? "जैसे: राजेश फर्नीचर" : "e.g. Rajesh Furniture"} className="w-full ios-input rounded-2xl px-3.5 py-2 text-sm" /></div>
+                <div><label className="text-[10.5px] text-white/60 block mb-1">{t.phone}</label><input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98XXXXXXXX" className="w-full ios-input rounded-2xl px-3.5 py-2 text-sm tnum" /></div>
+                <div><label className="text-[10.5px] text-white/60 block mb-1">{t.openingBal}</label><input type="number" min="0" value={opening} onChange={(e) => setOpening(e.target.value)} placeholder="0" className="w-full ios-input rounded-2xl px-3.5 py-2 text-sm tnum" /></div>
+                <div><label className="text-[10.5px] text-white/60 block mb-1">{t.custAddress}</label><input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="Area / Village" className="w-full ios-input rounded-2xl px-3.5 py-2 text-sm" /></div>
+              </div>
+              <button type="submit" className="w-full ios-btn-gold py-2.5 rounded-2xl text-sm font-black">{t.save}</button>
             </form>
           )}
-          {data.customers.length === 0 ? <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">{t.noKhataYet}</div> : (
-            <div className="grid md:grid-cols-2 gap-3.5">
-              {data.customers.map((c) => (
-                <div key={c.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
-                  <div className="flex items-start justify-between">
-                    <div><div className="font-bold text-base">{c.name}</div><div className="text-xs text-white/55">{c.phone || "No phone"}</div></div>
-                    <div className="text-right"><div className="text-[11px] text-white/55">{t.balanceDue}</div><div className={`text-lg font-extrabold ${c.balance > 0 ? "text-amber-300" : "text-emerald-400"}`}>{fmtINR(c.balance)}</div></div>
+
+          {/* Search + Sort */}
+          <div className="flex gap-2 items-center">
+            <div className="relative flex-1">
+              <Icon name="search" size={16} className="text-amber-300/75 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={isHi ? "नाम या फ़ोन खोजें..." : "Search name, phone..."} className="w-full ios-input rounded-[22px] pl-11 pr-9 py-2.5 text-sm" />
+              {q && <button type="button" onClick={() => setQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="close" size={14} /></button>}
+            </div>
+            <button type="button" onClick={cycleSort} className="ios27-chip px-3 py-2.5 rounded-[22px] text-[11px] font-bold text-sky-200 flex items-center gap-1 shrink-0">
+              <Icon name="sync" size={12} /> {sortLabel}
+            </button>
+          </div>
+
+          {/* Filter Pills */}
+          <div className="flex gap-1.5 overflow-x-auto ios27-no-scroll pb-0.5">
+            {filters.map((f) => {
+              const act = filterMode === f.id;
+              return (
+                <button key={f.id} type="button" onClick={() => { haptic(6); playChime("tap"); setFilterMode(f.id); }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 shrink-0 tnum transition-all ${
+                    act ? "ios26-pill-active font-black"
+                      : f.danger ? "bg-amber-500/15 border border-amber-400/40 text-amber-200"
+                      : f.warn ? "bg-rose-500/15 border border-rose-400/35 text-rose-200"
+                      : "ios27-chip text-slate-200"
+                  }`}>
+                  <span>{f.label}</span>
+                  <span className={`px-1.5 rounded-full text-[9.5px] ${act ? "bg-slate-950/20 text-slate-950" : "bg-white/10 text-slate-200"}`}>{f.count}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Customer Cards */}
+          {sorted.length === 0 ? (
+            <div className="ios-glass-sheet rounded-[30px] p-10 text-center space-y-2">
+              <div className="text-2xl">📒</div>
+              <div className="text-sm font-bold text-slate-200">{data.customers.length === 0 ? t.noKhataYet : (isHi ? "कोई ग्राहक नहीं मिला" : "No matching customers")}</div>
+              {(q || filterMode !== "all") && (
+                <button type="button" onClick={() => { setQ(""); setFilterMode("all"); }} className="ios-btn-glass px-4 py-1.5 rounded-full text-xs font-bold text-amber-200">
+                  {isHi ? "सभी दिखाएं" : "Show All"}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-3">
+              {sorted.map((c) => {
+                const bal = Math.max(0, Number(c.balance || 0));
+                const isHigh = bal >= 10000;
+                const tel = safeTel(c.phone);
+                const lastEntry = (c.ledger || [])[0];
+                return (
+                  <div key={c.id} onClick={() => { haptic(8); playChime("tap"); setActiveCustId(c.id); }} role="button" tabIndex={0}
+                    onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveCustId(c.id); } }}
+                    className="ios-glass-sheet rounded-[26px] p-3.5 sm:p-4 hover:border-amber-300/55 transition-all active:scale-[0.99] cursor-pointer space-y-2.5">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-11 h-11 rounded-[16px] flex items-center justify-center text-xs font-black shrink-0 border ${
+                        bal <= 0 ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                          : isHigh ? "bg-amber-500/20 border-amber-400/45 text-amber-200"
+                          : "bg-rose-500/15 border-rose-400/35 text-rose-200"
+                      }`}>
+                        {initials(c.name)}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="font-extrabold text-[15px] text-white truncate">{c.name}</div>
+                          {isHigh && <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-300/40 text-[8.5px] font-black text-amber-200">HIGH</span>}
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 truncate tnum">
+                          {c.phone || (isHi ? "फ़ोन नहीं" : "No phone")} • {(c.ledger || []).length} {isHi ? "एंट्री" : ((c.ledger || []).length === 1 ? "entry" : "entries")}
+                          {lastEntry?.date ? ` • ${lastEntry.date}` : ""}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`font-black text-base tnum ${bal > 0 ? (isHigh ? "text-amber-300" : "text-rose-300") : "text-emerald-300"} ${moneyCls}`}>{fmtINR(bal)}</div>
+                        <div className="text-[9.5px] font-bold text-slate-400">{bal > 0 ? (isHi ? "लेना बाकी" : "You'll get") : (isHi ? "साफ़ ✓" : "Settled ✓")}</div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.07]" onClick={(e) => e.stopPropagation()}>
+                      {bal > 0 && (
+                        <button type="button" onClick={() => openTxn(c, "got")} className="flex-1 py-1.5 px-2 rounded-xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[10.5px] font-extrabold">
+                          + {isHi ? "जमा" : "Got"}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => openTxn(c, "gave")} className="flex-1 py-1.5 px-2 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200 text-[10.5px] font-bold">
+                        − {isHi ? "उधार" : "Gave"}
+                      </button>
+                      {bal > 0 && (
+                        <button type="button" onClick={() => { haptic(8); openWhatsApp(c.phone, reminderMsg(c)); }} className="py-1.5 px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-300 text-[10.5px] font-bold flex items-center gap-1">
+                          <Icon name="whatsapp" size={12} /> WA
+                        </button>
+                      )}
+                      {tel && (
+                        <a href={`tel:${tel}`} onClick={() => haptic(6)} className="py-1.5 px-2.5 rounded-xl bg-sky-500/15 border border-sky-400/25 text-sky-200 text-[10.5px] font-bold">
+                          📞
+                        </a>
+                      )}
+                      <button type="button" onClick={() => { haptic(6); copyText(bal > 0 ? reminderMsg(c) : statementMsg(c)); }} className="py-1.5 px-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 text-[10.5px]">
+                        <Icon name="copy" size={12} />
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    {c.balance > 0 && (
-                      <>
-                        <button onClick={() => setPayTarget(c)} className="ios-btn-gold px-3.5 py-1.5 rounded-full text-xs">{t.receivePayment}</button>
-                        <button onClick={() => openWhatsApp(c.phone, reminderMsg(c))} className="px-3.5 py-1.5 rounded-full bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1"><Icon name="whatsapp" size={14} /> {t.sendReminder}</button>
-                        <button onClick={() => copyText(reminderMsg(c))} className="ios-btn-glass px-2.5 py-1.5 rounded-full text-xs"><Icon name="copy" size={14} /></button>
-                      </>
-                    )}
-                    <button onClick={() => setData((d) => ({ ...d, customers: d.customers.filter((x) => x.id !== c.id) }))} className="ml-auto px-2.5 py-1.5 rounded-full bg-rose-500/25 text-rose-300 text-xs"><Icon name="trash" size={14} /></button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
-          {payTarget && (
-            <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-4">
-              <form onSubmit={recordPayment} className="ios-glass-sheet rounded-[32px] p-5 w-full max-w-sm space-y-4">
-                <div className="flex justify-between items-center"><h3 className="font-bold">{t.receivePayment} — {payTarget.name}</h3><button type="button" onClick={() => setPayTarget(null)}><Icon name="close" size={18} /></button></div>
-                <div className="text-xs text-amber-300 font-semibold">{t.balanceDue}: {fmtINR(payTarget.balance)}</div>
-                <input required type="number" min="1" max={payTarget.balance} value={payAmt} onChange={(e) => setPayAmt(e.target.value)} placeholder="Amount (₹)" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <div className="flex gap-2"><button type="button" onClick={() => setPayTarget(null)} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs">{t.cancel}</button><button type="submit" className="flex-1 ios-btn-gold py-2.5 rounded-2xl text-xs">{t.save}</button></div>
+
+          {/* Customer Passbook / Full Ledger Modal (portal escapes ios-view-enter stacking context) */}
+          {activeCust && ReactDOM.createPortal(
+            <div className="fixed inset-0 z-[80] ios27-backdrop flex items-end sm:items-center justify-center p-2.5 sm:p-4 no-print" onClick={() => setActiveCustId(null)}>
+              <div className="ios27-sheet w-full max-w-md rounded-[32px] p-4 sm:p-5 pb-6 space-y-3.5 max-h-[86dvh] overflow-y-auto ios27-no-scroll" onClick={(e) => e.stopPropagation()}>
+                <div className="w-10 h-1 rounded-full bg-white/25 mx-auto sm:hidden" />
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className={`w-12 h-12 rounded-[18px] flex items-center justify-center text-sm font-black shrink-0 border ${Number(activeCust.balance || 0) > 0 ? "bg-rose-500/20 border-rose-400/35 text-rose-200" : "bg-emerald-500/20 border-emerald-400/35 text-emerald-200"}`}>
+                      {initials(activeCust.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-base text-white truncate">{activeCust.name}</h3>
+                      <div className="text-[11px] text-slate-400 truncate tnum">{activeCust.phone || (isHi ? "फ़ोन नहीं" : "No phone")}{activeCust.address ? ` • ${activeCust.address}` : ""}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button type="button" onClick={() => deleteCustomer(activeCust)} aria-label="Delete customer" className="w-8 h-8 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center"><Icon name="trash" size={14} /></button>
+                    <button type="button" onClick={() => setActiveCustId(null)} className="w-8 h-8 rounded-full ios-btn-glass flex items-center justify-center"><Icon name="close" size={15} /></button>
+                  </div>
+                </div>
+
+                <div className="lux-hero-card rounded-[24px] p-4 flex items-center justify-between gap-2">
+                  <div className="relative z-10">
+                    <div className="text-[10px] uppercase tracking-[0.14em] text-amber-200/80 font-bold">{Number(activeCust.balance || 0) > 0 ? (isHi ? "कुल बकाया" : "Total Balance Due") : (isHi ? "खाता साफ़ है" : "Account Settled")}</div>
+                    <div className={`text-2xl font-black tnum mt-0.5 ${Number(activeCust.balance || 0) > 0 ? "lux-gold-text" : "text-emerald-300"} ${moneyCls}`}>{fmtINR(activeCust.balance || 0)}</div>
+                  </div>
+                  <button type="button" onClick={() => openWhatsApp(activeCust.phone, statementMsg(activeCust))} className="relative z-10 px-3 py-2 rounded-2xl bg-emerald-500/20 border border-emerald-400/35 text-emerald-200 text-[11px] font-extrabold flex items-center gap-1">
+                    <Icon name="whatsapp" size={14} /> {isHi ? "स्टेटमेंट" : "Statement"}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" onClick={() => openTxn(activeCust, "got")} className="py-2.5 rounded-2xl bg-emerald-400 text-slate-950 text-xs font-black">+ {isHi ? "पैसा मिला (जमा)" : "Got Payment"}</button>
+                  <button type="button" onClick={() => openTxn(activeCust, "gave")} className="py-2.5 rounded-2xl bg-rose-500/20 border border-rose-400/35 text-rose-200 text-xs font-extrabold">− {isHi ? "उधार दिया" : "Give Udhar"}</button>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-[10px] uppercase tracking-[0.16em] text-slate-400 font-bold px-1">{isHi ? "पासबुक इतिहास (Passbook)" : "Passbook Timeline"} ({(activeCust.ledger || []).length})</div>
+                  {(!activeCust.ledger || activeCust.ledger.length === 0) ? (
+                    <div className="rounded-2xl bg-black/25 border border-white/[0.08] py-6 text-center text-xs text-slate-400">{isHi ? "अभी कोई एंट्री नहीं है" : "No ledger entries yet"}</div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {activeCust.ledger.map((en) => {
+                        const isPay = en.type === "payment" || Number(en.paid || 0) > 0;
+                        const val = isPay ? Number(en.paid || 0) : Number(en.amount || 0);
+                        return (
+                          <div key={en.id || `${en.date}-${val}`} className="rounded-[18px] bg-black/28 border border-white/[0.08] px-3 py-2.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-white truncate">{en.note || (isPay ? "Payment" : "Udhar")}</div>
+                              <div className="text-[10px] text-slate-400 tnum mt-0.5">{en.date}</div>
+                            </div>
+                            <span className={`text-xs font-black tnum shrink-0 px-2.5 py-1 rounded-full ${isPay ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"} ${moneyCls}`}>
+                              {isPay ? "+" : "−"}{fmtINR(val)}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>,
+            document.body
+          )}
+
+          {/* Bottom-Sheet Receive Payment / Give Udhar Modal (portal escapes ios-view-enter stacking context) */}
+          {txnTarget && ReactDOM.createPortal(
+            <div className="fixed inset-0 z-[90] ios27-backdrop flex items-end sm:items-center justify-center p-2.5 sm:p-4 no-print" onClick={() => setTxnTarget(null)}>
+              <form onSubmit={submitTxn} className="ios27-sheet w-full max-w-sm rounded-[32px] p-4 sm:p-5 pb-6 space-y-3.5" onClick={(e) => e.stopPropagation()}>
+                <div className="w-10 h-1 rounded-full bg-white/25 mx-auto sm:hidden" />
+                <div className="flex justify-between items-center gap-2">
+                  <div className="min-w-0">
+                    <h3 className="font-extrabold text-sm text-white truncate">{txnTarget.customer.name}</h3>
+                    <div className="text-[10.5px] text-amber-200 font-semibold tnum">{t.balanceDue}: {fmtINR(txnTarget.customer.balance || 0)}</div>
+                  </div>
+                  <button type="button" onClick={() => setTxnTarget(null)} className="w-8 h-8 rounded-full ios-btn-glass flex items-center justify-center"><Icon name="close" size={15} /></button>
+                </div>
+
+                {/* Mode Switcher */}
+                <div className="grid grid-cols-2 gap-1.5 bg-black/35 p-1 rounded-2xl border border-white/10">
+                  <button type="button" onClick={() => setTxnTarget((x) => ({ ...x, mode: "got" }))}
+                    className={`py-2 rounded-xl text-xs font-extrabold transition-all ${txnTarget.mode === "got" ? "bg-emerald-400 text-slate-950" : "text-slate-300"}`}>
+                    + {isHi ? "पैसा मिला" : "Got Payment"}
+                  </button>
+                  <button type="button" onClick={() => setTxnTarget((x) => ({ ...x, mode: "gave" }))}
+                    className={`py-2 rounded-xl text-xs font-extrabold transition-all ${txnTarget.mode === "gave" ? "bg-rose-500 text-white" : "text-slate-300"}`}>
+                    − {isHi ? "उधार दिया" : "Give Udhar"}
+                  </button>
+                </div>
+
+                <input required type="number" min="1" value={txnAmt} onChange={(e) => setTxnAmt(e.target.value)} placeholder="₹ Amount" className="w-full ios-input rounded-2xl px-4 py-3 text-lg font-black text-center tnum" />
+
+                <div className="flex flex-wrap gap-1.5 justify-center">
+                  {[500, 1000, 2000, 5000].map((v) => (
+                    <button key={v} type="button" onClick={() => { haptic(6); setTxnAmt(String(v)); }} className="ios27-chip px-3 py-1 rounded-full text-[11px] font-bold tnum text-slate-200">₹{v}</button>
+                  ))}
+                  {txnTarget.mode === "got" && Number(txnTarget.customer.balance || 0) > 0 && (
+                    <button type="button" onClick={() => { haptic(6); setTxnAmt(String(txnTarget.customer.balance)); }} className="px-3 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/20 border border-emerald-400/40 text-emerald-200">
+                      {isHi ? "पूरा जमा" : "Full Due"}
+                    </button>
+                  )}
+                </div>
+
+                {txnTarget.mode === "got" && (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {["Cash", "UPI", "Bank"].map((m) => (
+                      <button key={m} type="button" onClick={() => { haptic(5); setTxnPayMode(m); }}
+                        className={`py-1.5 rounded-xl text-[11px] font-bold transition-all ${txnPayMode === m ? "ios26-pill-active font-black" : "ios27-chip text-slate-300"}`}>
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <input value={txnNote} onChange={(e) => setTxnNote(e.target.value)} placeholder={isHi ? "नोट (वैकल्पिक, जैसे: 18mm प्लाई)" : "Note (optional)"} className="w-full ios-input rounded-2xl px-3.5 py-2 text-xs" />
+
+                <div className="flex gap-2 pt-0.5">
+                  <button type="button" onClick={() => setTxnTarget(null)} className="flex-1 ios-btn-glass py-3 rounded-2xl text-xs font-bold">{t.cancel}</button>
+                  <button type="submit" className={`flex-1 py-3 rounded-2xl text-xs font-black ${txnTarget.mode === "got" ? "bg-emerald-400 text-slate-950" : "bg-rose-500 text-white"}`}>
+                    {txnTarget.mode === "got" ? (isHi ? "जमा सेव करें" : "Save Payment") : (isHi ? "उधार जोड़ें" : "Save Udhar")}
+                  </button>
+                </div>
               </form>
-            </div>
+            </div>,
+            document.body
           )}
         </div>
       );
