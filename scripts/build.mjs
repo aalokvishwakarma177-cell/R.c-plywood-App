@@ -45,19 +45,28 @@ const compiled = babel.transformSync(babelMatch[1], {
 
 if (!compiled || !compiled.code) throw new Error("Babel compilation failed");
 
-// 3. Inject pre-compiled Tailwind CSS right before </head> (after custom <style>, matching Tailwind CDN cascade order)
-let out = html.replace(
+// 3. Inline pinned React 18.3.1 so BOTH Cloud Run & Cloudflare Workers work in 1 single HTTP request (zero 302s, zero CDN lag)
+const reactJs = fs.readFileSync(path.join(root, "vendor", "react.production.min.js"), "utf8").replace(/<\/script/gi, "<\\/script");
+const reactDomJs = fs.readFileSync(path.join(root, "vendor", "react-dom.production.min.js"), "utf8").replace(/<\/script/gi, "<\\/script");
+
+let out = html
+  .replace(/  <link rel="preload" href="\/vendor\/react(?:-dom)?\.production\.min\.js" as="script" \/>\n/g, "")
+  .replace(/<script src="\/vendor\/react\.production\.min\.js"><\/script>/, () => `<script>${reactJs}</script>`)
+  .replace(/<script src="\/vendor\/react-dom\.production\.min\.js"><\/script>/, () => `<script>${reactDomJs}</script>`);
+
+// 4. Inject pre-compiled Tailwind CSS right before </head> (after custom <style>, matching Tailwind CDN cascade order)
+out = out.replace(
   "</head>",
   `  <style id="tw-precompiled">${twCss}</style>\n</head>`
 );
 out = out.replace(
   babelMatch[0],
-  `<script>${compiled.code}</script>`
+  () => `<script>${compiled.code}</script>`
 );
 
-// Guard: verify no runtime babel or tailwind CDN remains
-if (out.includes("babel/standalone") || out.includes("cdn.tailwindcss.com")) {
-  throw new Error("Unexpected runtime compiler left in output");
+// Guard: verify no runtime babel, tailwind CDN, or unpkg remains
+if (out.includes("babel/standalone") || out.includes("cdn.tailwindcss.com") || out.includes("unpkg.com") || out.includes("/vendor/react")) {
+  throw new Error("Unexpected external runtime dependency left in output");
 }
 
 fs.writeFileSync(outPath, out, "utf8");

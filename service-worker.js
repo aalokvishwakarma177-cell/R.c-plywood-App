@@ -1,9 +1,7 @@
-const CACHE_NAME = "rc-plywood-shell-v34";
+const CACHE_NAME = "rc-plywood-shell-v34b";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
-  "/vendor/react.production.min.js",
-  "/vendor/react-dom.production.min.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png"
