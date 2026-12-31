@@ -8484,7 +8484,7 @@
           <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
             <div>
               <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold">
-                {isHiS ? "कंट्रोल हब • v37" : "CONTROL HUB • v37"}
+                {isHiS ? "कंट्रोल हब • v38" : "CONTROL HUB • v38"}
               </p>
               <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.settings}</h1>
             </div>
@@ -8983,7 +8983,7 @@
           </div>
 
           <div className="text-center text-[10px] text-slate-500 font-semibold pt-1 pb-2">
-            R.C. Plywood Ultra • v37 • Single-File Fast Engine • Free Starter Tier
+            R.C. Plywood Ultra • v38 • Single-File Fast Engine • Free Starter Tier
           </div>
         </div>
       );
@@ -8993,7 +8993,8 @@
       const isHi = lang === "hi";
       const [q, setQ] = useState("");
       const [catFilter, setCatFilter] = useState("all");
-      const [pendingFile, setPendingFile] = useState(null);
+      const [pendingFiles, setPendingFiles] = useState([]);
+      const [uploadBatchLabel, setUploadBatchLabel] = useState("");
       const [upName, setUpName] = useState("");
       const [upCat, setUpCat] = useState("bill");
       const [upNote, setUpNote] = useState("");
@@ -9201,37 +9202,68 @@
       };
 
       const onPickFile = (e) => {
-        const f = e.target.files?.[0];
+        const picked = Array.from(e.target.files || []);
         e.target.value = "";
-        if (!f) return;
+        if (!picked.length) return;
         setErrMsg("");
-        setPendingFile(f);
-        setUpName(f.name || "document");
-        setUpCat(f.type?.startsWith("image/") ? "bill" : "other");
-        setUpNote("");
+        setPendingFiles((prev) => {
+          const merged = [...prev, ...picked].slice(0, 10);
+          if (prev.length === 0 && merged.length === 1) {
+            setUpName(merged[0].name || "document");
+            setUpCat(merged[0].type?.startsWith("image/") ? "bill" : "other");
+          } else if (merged.length > 1) {
+            if (!upName.trim() || prev.length === 0) setUpName(`Batch-${todayStr()}`);
+            if (merged.every((f) => String(f.type || "").startsWith("image/"))) setUpCat("bill");
+          }
+          if (prev.length + picked.length > 10) {
+            notify(isHi ? "एक बार में अधिकतम 10 फ़ाइलें चुन सकते हैं" : "Max 10 files per batch");
+          }
+          return merged;
+        });
+      };
+
+      const removePendingFile = (idx) => {
+        setPendingFiles((prev) => prev.filter((_, i) => i !== idx));
       };
 
       const doUpload = async (e, andMakeBill = false) => {
         if (e && e.preventDefault) e.preventDefault();
-        if (!pendingFile || !cloudUser || !activeShopId || !window.__RC_CLOUD__) return;
-        const fileToProcess = pendingFile;
+        if (!pendingFiles.length || !cloudUser || !activeShopId || !window.__RC_CLOUD__) return;
+        const batch = [...pendingFiles];
         setUploading(true);
         setUpPct(5);
         setErrMsg("");
+        const uploadedUrls = [];
         try {
-          const uploaded = await window.__RC_CLOUD__.uploadShopFile(
-            activeShopId,
-            cloudUser,
-            fileToProcess,
-            { name: upName.trim() || fileToProcess.name, category: upCat, note: upNote.trim(), date: todayStr() },
-            (pct) => setUpPct(pct)
-          );
-          setPendingFile(null);
+          for (let i = 0; i < batch.length; i++) {
+            const fileToProcess = batch[i];
+            setUploadBatchLabel(`${i + 1}/${batch.length}`);
+            const itemName = batch.length === 1
+              ? (upName.trim() || fileToProcess.name)
+              : `${(upName.trim() || `Page`).replace(/\.[^.]+$/, "")}-${i + 1}`;
+            const uploaded = await window.__RC_CLOUD__.uploadShopFile(
+              activeShopId,
+              cloudUser,
+              fileToProcess,
+              { name: itemName, category: upCat, note: upNote.trim(), date: todayStr() },
+              (pct) => {
+                const overall = Math.round(((i + (Number(pct || 0) / 100)) / batch.length) * 100);
+                setUpPct(Math.max(5, overall));
+              }
+            );
+            if (String(fileToProcess.type || "").startsWith("image/")) {
+              uploadedUrls.push(uploaded?.localDataUrl || fileToProcess);
+            }
+          }
+          setPendingFiles([]);
           setUpName("");
           setUpNote("");
-          notify(isHi ? "फ़ाइल क्लाउड में सेव ✓" : "File saved to Cloud ✓");
-          if (andMakeBill && String(fileToProcess.type || "").startsWith("image/")) {
-            await scanIntoDigitalBill(uploaded?.localDataUrl || fileToProcess);
+          setUploadBatchLabel("");
+          notify(batch.length > 1
+            ? (isHi ? `${batch.length} फ़ाइलें क्लाउड में सेव ✓` : `${batch.length} files saved to Cloud ✓`)
+            : (isHi ? "फ़ाइल क्लाउड में सेव ✓" : "File saved to Cloud ✓"));
+          if (andMakeBill && uploadedUrls.length > 0) {
+            await scanIntoDigitalBill(uploadedUrls[0]);
           }
         } catch (err) {
           setErrMsg(err?.message || String(err));
@@ -9239,6 +9271,7 @@
         } finally {
           setUploading(false);
           setUpPct(0);
+          setUploadBatchLabel("");
         }
       };
 
@@ -9352,12 +9385,12 @@
                 <input type="file" accept="image/*" capture="environment" onChange={onPickFile} className="hidden" />
               </label>
               <label className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 text-emerald-300 cursor-pointer">
-                <Icon name="image" size={14} /> {isHi ? "गैलरी" : "Gallery"}
-                <input type="file" accept="image/*" onChange={onPickFile} className="hidden" />
+                <Icon name="image" size={14} /> {isHi ? "गैलरी (1+)" : "Gallery (1+)"}
+                <input type="file" accept="image/*" multiple onChange={onPickFile} className="hidden" />
               </label>
               <label className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 text-sky-300 cursor-pointer">
                 <Icon name="upload" size={14} /> {isHi ? "PDF / फ़ाइल" : "PDF / File"}
-                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx,*/*" onChange={onPickFile} className="hidden" />
+                <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.txt,.csv,.doc,.docx,.xls,.xlsx,*/*" multiple onChange={onPickFile} className="hidden" />
               </label>
             </div>
           </div>
@@ -9369,14 +9402,31 @@
             </div>
           )}
 
-          {pendingFile && (
+          {pendingFiles.length > 0 && (
             <form onSubmit={doUpload} className="ios-glass-sheet border border-amber-400/45 rounded-[28px] p-4 space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="text-xs font-bold text-amber-300">{isHi ? "क्लाउड में अपलोड करें" : "Upload to Cloud"} • {fmtSize(pendingFile.size)}</div>
-                <button type="button" onClick={() => setPendingFile(null)}><Icon name="close" size={16} /></button>
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-amber-300">
+                  {isHi ? `क्लाउड में अपलोड करें (${pendingFiles.length})` : `Upload to Cloud (${pendingFiles.length})`} • {fmtSize(pendingFiles.reduce((s, f) => s + Number(f.size || 0), 0))}
+                </div>
+                <button type="button" onClick={() => setPendingFiles([])}><Icon name="close" size={16} /></button>
+              </div>
+              <div className="flex flex-wrap gap-1.5 items-center">
+                {pendingFiles.map((f, idx) => (
+                  <div key={`${f.name}-${idx}`} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.08] border border-white/15 text-[10.5px] text-white max-w-[190px]">
+                    <span className="font-bold text-amber-300">#{idx + 1}</span>
+                    <span className="truncate">{f.name || "photo.jpg"}</span>
+                    <button type="button" onClick={() => removePendingFile(idx)} className="text-rose-300 font-black ml-0.5">✕</button>
+                  </div>
+                ))}
+                {pendingFiles.length < 10 && (
+                  <label className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/18 border border-amber-300/40 text-[10.5px] font-bold text-amber-200 cursor-pointer">
+                    <Icon name="camera" size={12} /> {isHi ? "+ और फ़ोटो" : "+ Snap Next"}
+                    <input type="file" accept="image/*" capture="environment" onChange={onPickFile} className="hidden" />
+                  </label>
+                )}
               </div>
               <div className="grid sm:grid-cols-3 gap-2.5">
-                <input required value={upName} onChange={(e) => setUpName(e.target.value)} placeholder={isHi ? "फ़ाइल का नाम" : "File name"} className="ios-input rounded-2xl px-3 py-2 text-xs sm:col-span-2" />
+                <input required value={upName} onChange={(e) => setUpName(e.target.value)} placeholder={isHi ? "फ़ाइल/बैच का नाम" : "File / batch name"} className="ios-input rounded-2xl px-3 py-2 text-xs sm:col-span-2" />
                 <select value={upCat} onChange={(e) => setUpCat(e.target.value)} className="ios-input rounded-2xl px-3 py-2 text-xs">
                   {CATS.filter((c) => c.id !== "all").map((c) => <option key={c.id} value={c.id}>{isHi ? c.hi : c.en}</option>)}
                 </select>
@@ -9384,14 +9434,16 @@
               <input value={upNote} onChange={(e) => setUpNote(e.target.value)} placeholder={isHi ? "नोट / ग्राहक / बिल नं. (वैकल्पिक)" : "Note / customer / bill no. (optional)"} className="w-full ios-input rounded-2xl px-3 py-2 text-xs" />
               {uploading ? (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] text-emerald-300">{isHi ? `अपलोड हो रहा है... ${upPct}%` : `Uploading... ${upPct}%`}</div>
+                  <div className="text-[11px] text-emerald-300">{isHi ? `अपलोड हो रहा है ${uploadBatchLabel}... ${upPct}%` : `Uploading ${uploadBatchLabel}... ${upPct}%`}</div>
                   <div className="h-2 rounded-full bg-white/10 overflow-hidden"><div className="h-full bg-amber-400 transition-all" style={{ width: `${upPct}%` }} /></div>
                 </div>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setPendingFile(null)} className="ios-btn-glass px-4 py-2 rounded-2xl text-xs font-bold">{t.cancel}</button>
-                  <button type="submit" className="flex-1 min-w-[120px] ios-btn-glass border border-amber-400/35 text-amber-200 py-2 rounded-2xl text-xs font-bold">{isHi ? "सिर्फ सेव करें" : "Upload & Sync"}</button>
-                  {String(pendingFile.type || "").startsWith("image/") && (
+                  <button type="button" onClick={() => setPendingFiles([])} className="ios-btn-glass px-4 py-2 rounded-2xl text-xs font-bold">{t.cancel}</button>
+                  <button type="submit" className="flex-1 min-w-[120px] ios-btn-glass border border-amber-400/35 text-amber-200 py-2 rounded-2xl text-xs font-bold">
+                    {pendingFiles.length > 1 ? (isHi ? `सभी सेव करें (${pendingFiles.length})` : `Upload All (${pendingFiles.length})`) : (isHi ? "सिर्फ सेव करें" : "Upload & Sync")}
+                  </button>
+                  {pendingFiles.some((f) => String(f.type || "").startsWith("image/")) && (
                     <button type="button" onClick={() => doUpload(null, true)} className="flex-1 min-w-[165px] ios-btn-gold py-2 px-3 rounded-2xl text-xs flex items-center justify-center gap-1.5">
                       <Icon name="bill" size={14} /> {isHi ? "सेव + डिजिटल बिल बनाएं" : "Save + Make Digital Bill"}
                     </button>
@@ -10428,13 +10480,19 @@
       };
     };
 
-    const runGeminiVisionPhotoAssistant = async (prepared, userText, data, isHi) => {
+    const runGeminiVisionPhotoAssistant = async (preparedInput, userText, data, isHi) => {
       const key = getGeminiKey();
-      if (!key || !prepared?.b64) return null;
+      const prepList = (Array.isArray(preparedInput) ? preparedInput : [preparedInput]).filter((p) => p && p.b64).slice(0, 4);
+      if (!key || prepList.length === 0) return null;
+      const multi = prepList.length > 1;
       const aiPrefs = getAiPrefs();
-      const ask = String(userText || "").trim() || (isHi
-        ? "इस फ़ोटो को ध्यान से देखकर बताइए यह क्या है — अगर बिल/कच्ची पर्ची है तो सभी आइटम (हिंदी/इंग्लिश/हैंडराइटिंग) सही-सही निकालें, अगर QR है तो बताएं, अगर प्लाईवुड/हार्डवेयर है तो नाम, कैटेगरी और HSN सुझाएँ।"
-        : "Analyze this photo carefully: if it is a bill/handwritten challan extract all items (Hindi/English/Hinglish); if it is a payment QR tell me; if it is plywood/hardware suggest name, category, and HSN.");
+      const ask = String(userText || "").trim() || (multi
+        ? (isHi
+            ? `मैंने एक साथ ${prepList.length} फ़ोटो भेजी हैं — सभी फ़ोटो को ध्यान से एक साथ पढ़ें। अगर यह मल्टी-पेज बिल/पर्ची है तो सभी पेज के आइटम मिलाकर एक पूरा बिल निकालें (कोई आइटम छूटे या दो बार न आए); अगर सामान है तो हर फ़ोटो के बारे में बताएं।`
+            : `I sent ${prepList.length} photos together — analyze ALL of them carefully. If they are multi-page bill/challan photos, merge EVERY line item into one combined deduplicated bill draft; otherwise describe each item clearly.`)
+        : (isHi
+            ? "इस फ़ोटो को ध्यान से देखकर बताइए यह क्या है — अगर बिल/कच्ची पर्ची है तो सभी आइटम (हिंदी/इंग्लिश/हैंडराइटिंग) सही-सही निकालें, अगर QR है तो बताएं, अगर प्लाईवुड/हार्डवेयर है तो नाम, कैटेगरी और HSN सुझाएँ।"
+            : "Analyze this photo carefully: if it is a bill/handwritten challan extract all items (Hindi/English/Hinglish); if it is a payment QR tell me; if it is plywood/hardware suggest name, category, and HSN."));
 
       const langRule = aiPrefs.replyLang === "hi"
         ? "ALWAYS reply in clear Hindi (Devanagari देवनागरी)."
@@ -10446,16 +10504,22 @@
 
       const sysPrompt = [
         "You are 'R.C. Vision AI' — an expert Indian plywood/hardware & multilingual OCR assistant (Hindi Devanagari, Hinglish, English, cursive handwriting & faint yellow carbon copies).",
+        multi ? `MULTI-IMAGE BATCH: You are receiving ${prepList.length} images together. Read ALL ${prepList.length} pages/photos thoroughly in order, and if it is a bill/challan merge every item cleanly without duplicating overlapping lines.` : "",
         langRule,
         "Convert Devanagari digits (०१२३४५६७८९) to ASCII digits (0-9) inside JSON numbers. Keep replies crisp & helpful (max 7–10 lines unless listing many bill items). Use ₹ for rupees.",
         PLYWOOD_EXPERT_KB,
         aiPrefs.customNote ? `Owner note: ${aiPrefs.customNote}` : "",
-        "1) If the photo is a BILL, INVOICE, or HANDWRITTEN CHALLAN (including circled qty ①-⑳, crossed-out edits, Devanagari text, blank Rate column): read EVERY single row accurately, verify math, and append on the very last line: [BILL_DRAFT:{\"customerName\":\"\",\"customerPhone\":\"\",\"items\":[{\"name\":\"\",\"hsn\":\"\",\"unit\":\"piece\",\"length\":1,\"width\":1,\"qty\":1,\"rate\":0}]}]. (Use unit='sheet' only when priced per sq.ft with size L×W; if Rate is blank set rate = round(amount/qty, 2).)",
-        "2) If the photo is a PAYMENT QR CODE (PhonePe, GPay, Paytm, BharatPe, Bank QR): say it's a QR code and append [QR_FROM_PHOTO] on the last line.",
-        "3) If the photo shows PLYWOOD, LAMINATE, MDF, FEVICOL, TAPE, or HARDWARE: identify likely name, category, grade/thickness hint, HSN, and append [STOCK_SUGGEST] on the last line.",
+        "1) If the photo(s) are a BILL, INVOICE, or HANDWRITTEN CHALLAN (including circled qty ①-⑳, crossed-out edits, Devanagari text, blank Rate column): read EVERY single row accurately, verify math, and append on the very last line: [BILL_DRAFT:{\"customerName\":\"\",\"customerPhone\":\"\",\"items\":[{\"name\":\"\",\"hsn\":\"\",\"unit\":\"piece\",\"length\":1,\"width\":1,\"qty\":1,\"rate\":0}]}]. (Use unit='sheet' only when priced per sq.ft with size L×W; if Rate is blank set rate = round(amount/qty, 2).)",
+        "2) If a photo is a PAYMENT QR CODE (PhonePe, GPay, Paytm, BharatPe, Bank QR): say it's a QR code and append [QR_FROM_PHOTO] on the last line.",
+        "3) If the photo(s) show PLYWOOD, LAMINATE, MDF, FEVICOL, TAPE, or HARDWARE: identify likely name, category, grade/thickness hint, HSN, and append [STOCK_SUGGEST] on the last line.",
         "4) If the user asks to send a WhatsApp reminder, append [WA_ACTION:{\"name\":\"\",\"phone\":\"\",\"message\":\"\"}].",
         "User message: " + ask
       ].filter(Boolean).join("\n");
+
+      const contentParts = [
+        ...prepList.map((p) => ({ inlineData: { mimeType: p.mimeType, data: p.b64 } })),
+        { text: sysPrompt }
+      ];
 
       const queue = buildGeminiModelQueue();
       const tried = new Set();
@@ -10467,15 +10531,15 @@
         if (!model || tried.has(model)) continue;
         tried.add(model);
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 45000);
+        const timer = setTimeout(() => ctrl.abort(), multi ? 60000 : 45000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             signal: ctrl.signal,
             body: JSON.stringify({
-              contents: [{ role: "user", parts: [{ inlineData: { mimeType: prepared.mimeType, data: prepared.b64 } }, { text: sysPrompt }] }],
-              generationConfig: { maxOutputTokens: 4096, temperature: 0.15 }
+              contents: [{ role: "user", parts: contentParts }],
+              generationConfig: { maxOutputTokens: multi ? 6144 : 4096, temperature: 0.15 }
             })
           });
           clearTimeout(timer);
@@ -10555,9 +10619,13 @@
       const [refreshingModels, setRefreshingModels] = useState(false);
       const [deviceVoices, setDeviceVoices] = useState([]);
       const [activeVoiceLabel, setActiveVoiceLabel] = useState("");
-      const [pendingPhoto, setPendingPhoto] = useState(null); // { file, dataUrl, prepared? }
+      const [pendingPhotos, setPendingPhotos] = useState([]); // [{ id, file, dataUrl, prepared? }] max 4
       const [showCamMenu, setShowCamMenu] = useState(false);
       const recRef = useRef(null);
+      const wantListeningRef = useRef(false);
+      const voiceBaseTextRef = useRef("");
+      const voiceSessionFinalRef = useRef("");
+      const micRestartTimerRef = useRef(null);
       const audioRef = useRef(null);
       const audioCacheRef = useRef(new Map());
       const ttsAbortRef = useRef(null);
@@ -10653,7 +10721,10 @@
       };
 
       const stopListening = () => {
+        wantListeningRef.current = false;
+        try { if (micRestartTimerRef.current) { clearTimeout(micRestartTimerRef.current); micRestartTimerRef.current = null; } } catch {}
         try { recRef.current?.stop(); } catch {}
+        recRef.current = null;
         setListening(false);
       };
 
@@ -10797,36 +10868,62 @@
           ];
 
       const onPickAiPhoto = async (e) => {
-        const file = e.target.files?.[0];
+        const filesPicked = Array.from(e.target.files || []);
         e.target.value = "";
         setShowCamMenu(false);
-        if (!file) return;
+        if (!filesPicked.length) return;
+        const room = Math.max(0, 4 - pendingPhotos.length);
+        if (room <= 0) {
+          notify(isHi ? "एक साथ अधिकतम 4 फ़ोटो भेज सकते हैं" : "Max 4 photos at a time");
+          return;
+        }
+        const take = filesPicked.slice(0, room);
+        if (filesPicked.length > room) {
+          notify(isHi ? `पहले ${room} फ़ोटो जोड़ी गईं (अधिकतम 4)` : `Added ${room} photo(s) (max 4 per batch)`);
+        }
         try {
           const isUltra = aiPrefs.scanMode === "ultra" || aiPrefs.scanMode === "hindi";
-          const prepared = await prepareAiPhoto(file, isUltra ? 1800 : 1200, isUltra ? 0.90 : 0.84);
-          setPendingPhoto({ file, dataUrl: prepared.dataUrl, prepared });
+          const added = [];
+          for (const file of take) {
+            const prepared = await prepareAiPhoto(file, isUltra ? 1800 : 1200, isUltra ? 0.90 : 0.84);
+            added.push({ id: uid(), file, dataUrl: prepared.dataUrl, prepared });
+          }
+          setPendingPhotos((prev) => [...prev, ...added].slice(0, 4));
           setVoiceNote("");
+          if (added.length > 1) {
+            notify(isHi ? `${added.length} फ़ोटो एक साथ जोड़ी गईं ✓` : `${added.length} photos attached ✓`);
+          }
         } catch {
           notify(isHi ? "फ़ोटो लोड नहीं हो पाई" : "Could not load photo");
         }
       };
 
-      const saveAiPhotoToCloud = async (fileObj, noteText = "AI Camera") => {
-        if (!fileObj) return;
+      const removePendingPhoto = (id) => {
+        setPendingPhotos((prev) => prev.filter((p) => p.id !== id));
+      };
+
+      const saveAiPhotoToCloud = async (fileOrList, noteText = "AI Camera") => {
+        const list = (Array.isArray(fileOrList) ? fileOrList : [fileOrList]).filter(Boolean);
+        if (!list.length) return;
         if (!cloudUser || !activeShopId || !window.__RC_CLOUD__) {
           notify(isHi ? "क्लाउड पर सेव करने के लिए Google साइन-इन करें" : "Sign in with Google to save to Cloud Files");
           onNavigate && onNavigate("files");
           return;
         }
         try {
-          await window.__RC_CLOUD__.uploadShopFile(activeShopId, cloudUser, fileObj, {
-            id: "ai_" + Date.now().toString(36),
-            name: fileObj.name || `AI-Photo-${todayStr()}.jpg`,
-            category: "other",
-            note: String(noteText || "AI Camera").slice(0, 200),
-            date: todayStr()
-          });
-          notify(isHi ? "फ़ोटो क्लाउड फ़ाइलों में सेव ✓" : "Photo saved to Cloud Files ✓");
+          for (let i = 0; i < list.length; i++) {
+            const fileObj = list[i];
+            await window.__RC_CLOUD__.uploadShopFile(activeShopId, cloudUser, fileObj, {
+              id: "ai_" + Date.now().toString(36) + "_" + i,
+              name: fileObj.name || `AI-Photo-${todayStr()}-${i + 1}.jpg`,
+              category: "other",
+              note: String(noteText || "AI Camera").slice(0, 200),
+              date: todayStr()
+            });
+          }
+          notify(list.length > 1
+            ? (isHi ? `${list.length} फ़ोटो क्लाउड फ़ाइलों में सेव ✓` : `${list.length} photos saved to Cloud Files ✓`)
+            : (isHi ? "फ़ोटो क्लाउड फ़ाइलों में सेव ✓" : "Photo saved to Cloud Files ✓"));
         } catch (err) {
           notify(isHi ? "फ़ाइल सेव नहीं हो पाई" : "File save failed");
         }
@@ -10839,27 +10936,52 @@
       };
 
       const sendMessage = async (rawText, opts = {}) => {
-        const attached = opts.photo !== undefined ? opts.photo : pendingPhoto;
+        // Always stop mic manually ONLY when the user clicks Send
+        const wasListening = listening || wantListeningRef.current;
+        if (wasListening) stopListening();
+
+        const attachedList = opts.photos !== undefined
+          ? opts.photos
+          : opts.photo !== undefined
+          ? (opts.photo ? [opts.photo] : [])
+          : pendingPhotos;
         const text = String(rawText ?? input).trim();
-        if ((!text && !attached) || busy) return;
-        const fromVoice = Boolean(opts.fromVoice);
+        if ((!text && attachedList.length === 0) || busy) return;
+        const fromVoice = Boolean(opts.fromVoice || wasListening);
         setInput("");
+        voiceBaseTextRef.current = "";
+        voiceSessionFinalRef.current = "";
         setVoiceNote("");
         setShowCamMenu(false);
-        if (attached && opts.photo === undefined) setPendingPhoto(null);
+        if (attachedList.length > 0 && opts.photo === undefined && opts.photos === undefined) setPendingPhotos([]);
         stopSpeaking();
 
-        const displayTxt = text || (isHi ? "📷 फ़ोटो भेजी — कृपया जाँचें" : "📷 Sent a photo — please analyze");
-        const userMsg = { id: uid(), role: "user", text: displayTxt, photoUrl: attached?.dataUrl || "" };
+        const count = attachedList.length;
+        const displayTxt = text || (count > 1
+          ? (isHi ? `📷 ${count} फ़ोटो भेजी गईं — कृपया सभी को एक साथ जाँचें` : `📷 Sent ${count} photos — please analyze all together`)
+          : (isHi ? "📷 फ़ोटो भेजी — कृपया जाँचें" : "📷 Sent a photo — please analyze"));
+        const userMsg = {
+          id: uid(),
+          role: "user",
+          text: displayTxt,
+          photoUrl: attachedList[0]?.dataUrl || "",
+          photoUrls: attachedList.map((p) => p.dataUrl).filter(Boolean)
+        };
         setMessages((prev) => [...prev, userMsg]);
 
-        // --- PHOTO / CAMERA VISION MODE ---
-        if (attached) {
+        // --- MULTI-PHOTO / CAMERA VISION MODE ---
+        if (attachedList.length > 0) {
           setBusy(true);
           try {
-            const prep = attached.prepared || await prepareAiPhoto(attached.file, 1200, 0.84);
-            const rawFile = attached.file;
-            const photoUrl = prep.dataUrl;
+            const isUltra = aiPrefs.scanMode === "ultra" || aiPrefs.scanMode === "hindi";
+            const preps = [];
+            const rawFiles = [];
+            for (const att of attachedList) {
+              const prep = att.prepared || await prepareAiPhoto(att.file, isUltra ? 1800 : 1200, isUltra ? 0.90 : 0.84);
+              preps.push(prep);
+              if (att.file) rawFiles.push(att.file);
+            }
+            const firstPhotoUrl = preps[0]?.dataUrl || "";
 
             // Fast explicit QR intent shortcut
             if (/\bqr\b|क्यूआर/i.test(text)) {
@@ -10867,8 +10989,8 @@
                 text: isHi
                   ? "✨ बढ़िया! नीचे **'QR एडजस्ट करें'** दबाएँ — AI फालतू बैनर काटकर साफ़ B&W स्क्वेयर QR बना देगा।"
                   : "✨ Awesome! Tap **'Adjust as QR'** below — AI will auto-crop & sharpen this into a crisp square QR code.",
-                qrPhotoUrl: photoUrl,
-                saveFileObj: rawFile
+                qrPhotoUrl: firstPhotoUrl,
+                saveFileObjs: rawFiles
               }, fromVoice);
               setBusy(false);
               return;
@@ -10876,16 +10998,16 @@
 
             if (getGeminiKey()) {
               try {
-                const vis = await runGeminiVisionPhotoAssistant(prep, text, data, isHi);
+                const vis = await runGeminiVisionPhotoAssistant(preps, text, data, isHi);
                 if (vis?.text) {
                   pushAssistantReply({
                     text: vis.text,
-                    badge: "Vision AI",
+                    badge: preps.length > 1 ? `Vision AI (${preps.length})` : "Vision AI",
                     billDraft: vis.billDraft || null,
-                    qrPhotoUrl: (vis.qrFromPhoto || prep.qrLikely) ? photoUrl : "",
+                    qrPhotoUrl: (vis.qrFromPhoto || preps.some((p) => p.qrLikely)) ? firstPhotoUrl : "",
                     stockSuggest: Boolean(vis.stockSuggest),
                     whatsapp: vis.whatsapp || null,
-                    saveFileObj: rawFile
+                    saveFileObjs: rawFiles
                   }, fromVoice);
                   setBusy(false);
                   return;
@@ -10893,50 +11015,63 @@
               } catch {}
             }
 
-            // Free Offline Fallback: Smart QR check OR Tesseract OCR Bill Reader!
-            if (prep.qrLikely) {
+            // Free Offline Fallback: QR check OR multi-page Tesseract OCR merge!
+            if (preps.length === 1 && preps[0].qrLikely) {
               pushAssistantReply({
                 text: isHi
                   ? "📲 इस फ़ोटो में **पेमेंट QR कोड** जैसा पैटर्न दिखा! नीचे **'✨ QR एडजस्ट करें'** दबाकर साफ़ स्क्वेयर QR बना लें (या बिल स्कैन करने के लिए नीचे 'बिल बनाएं' / Settings में Free Gemini AI चालू करें)।"
                   : "📲 This photo looks like a **Payment QR Code**! Tap **'✨ Adjust as QR'** below to auto-crop & sharpen it (or add a Free Gemini key in Settings for full AI vision).",
-                qrPhotoUrl: photoUrl,
-                saveFileObj: rawFile
+                qrPhotoUrl: firstPhotoUrl,
+                saveFileObjs: rawFiles
               }, fromVoice);
               setBusy(false);
               return;
             }
 
             try {
-              const ocr = await runBillOcr(prep.dataUrl, { lang: "eng+hin", mode: "auto", isHi });
-              const parsed = parseOcrBill(ocr?.text || "");
-              const draft = parsed?.items?.length ? normalizeAiBillDraft(parsed, data?.settings?.defaultGst ?? 18) : null;
+              const mergedItems = [];
+              let detectedCust = "";
+              let detectedPhone = "";
+              const snippets = [];
+              for (let i = 0; i < preps.length; i++) {
+                const ocr = await runBillOcr(preps[i].dataUrl, { lang: "eng+hin", mode: "auto", isHi });
+                const parsed = parseOcrBill(ocr?.text || "");
+                if (!detectedCust && parsed?.customerName) detectedCust = parsed.customerName;
+                if (!detectedPhone && parsed?.customerPhone) detectedPhone = parsed.customerPhone;
+                if (parsed?.items?.length) mergedItems.push(...parsed.items);
+                const sn = String(ocr?.text || "").trim().slice(0, 140);
+                if (sn) snippets.push(preps.length > 1 ? `[Page ${i + 1}] ${sn}` : sn);
+              }
+              const draft = mergedItems.length
+                ? normalizeAiBillDraft({ customerName: detectedCust, customerPhone: detectedPhone, items: mergedItems }, data?.settings?.defaultGst ?? 18)
+                : null;
               if (draft) {
                 pushAssistantReply({
                   text: isHi
-                    ? `🧾 फ़ोटो से **${draft.items.length} आइटम** पढ़े गए${draft.customerName ? ` (${draft.customerName})` : ""}!\nनीचे **'डिजिटल बिल खोलें'** दबाकर चेक/एडिट करके सेव कर लें।\n_(हाथ से लिखी पीली पर्ची के लिए Settings में Free Gemini AI चालू करें)_`
-                    : `🧾 Read **${draft.items.length} items** from the photo${draft.customerName ? ` (${draft.customerName})` : ""}!\nTap **'Open Digital Bill'** below to review & save.\n_(Enable Free Gemini AI in Settings for handwritten yellow challans)_`,
+                    ? `🧾 ${preps.length} फ़ोटो से कुल **${draft.items.length} आइटम** पढ़े गए${draft.customerName ? ` (${draft.customerName})` : ""}!\nनीचे **'डिजिटल बिल खोलें'** दबाकर चेक/एडिट करके सेव कर लें।\n_(हाथ से लिखी पीली पर्ची के लिए Settings में Free Gemini AI चालू करें)_`
+                    : `🧾 Read **${draft.items.length} items** across ${preps.length} photo(s)${draft.customerName ? ` (${draft.customerName})` : ""}!\nTap **'Open Digital Bill'** below to review & save.\n_(Enable Free Gemini AI in Settings for handwritten yellow challans)_`,
                   billDraft: draft,
-                  qrPhotoUrl: photoUrl,
-                  saveFileObj: rawFile
+                  qrPhotoUrl: firstPhotoUrl,
+                  saveFileObjs: rawFiles
                 }, fromVoice);
               } else {
-                const snippet = String(ocr?.text || "").trim().slice(0, 260);
+                const snippet = snippets.join("\n").slice(0, 300);
                 pushAssistantReply({
                   text: isHi
-                    ? `📸 फ़ोटो मिल गई!${snippet ? `\nपढ़ा गया टेक्स्ट:\n${snippet}` : " साफ़ टेक्स्ट नहीं पढ़ा गया (हाथ से लिखी पर्ची के लिए Settings में Free Gemini AI चालू करें)।"}\nआप इसे **QR बना सकते हैं**, **फ़ाइलों में सेव** कर सकते हैं या **स्टॉक** में जोड़ सकते हैं।`
-                    : `📸 Got the photo!${snippet ? `\nDetected text:\n${snippet}` : " No crisp printed text detected (enable Free Gemini AI in Settings for handwritten challans & full photo AI)."}\nYou can **adjust it as QR**, **save to Files**, or **add to Stock**.`,
-                  qrPhotoUrl: photoUrl,
+                    ? `📸 ${preps.length} फ़ोटो मिल गईं!${snippet ? `\nपढ़ा गया टेक्स्ट:\n${snippet}` : " साफ़ टेक्स्ट नहीं पढ़ा गया (हाथ से लिखी पर्ची के लिए Settings में Free Gemini AI चालू करें)।"}\nआप इन्हें **फ़ाइलों में सेव**, **QR एडजस्ट** या **स्टॉक** में जोड़ सकते हैं।`
+                    : `📸 Got ${preps.length} photo(s)!${snippet ? `\nDetected text:\n${snippet}` : " No crisp printed text detected (enable Free Gemini AI in Settings for handwritten challans & full photo AI)."}\nYou can **save to Files**, **adjust as QR**, or **add to Stock**.`,
+                  qrPhotoUrl: firstPhotoUrl,
                   stockSuggest: true,
-                  saveFileObj: rawFile
+                  saveFileObjs: rawFiles
                 }, fromVoice);
               }
             } catch {
               pushAssistantReply({
                 text: isHi
-                  ? "📸 फ़ोटो मिल गई! ऑफ़लाइन स्कैन में दिक्कत आई — आप इसे **फ़ाइलों में सेव** कर सकते हैं या **QR एडजस्ट** कर सकते हैं (हाथ से लिखे बिल के लिए Settings में Free Gemini AI चालू करें)।"
-                  : "📸 Photo received! Offline scan couldn't decode text — you can **save it to Files** or **adjust as QR** (enable Free Gemini AI in Settings for full vision).",
-                qrPhotoUrl: photoUrl,
-                saveFileObj: rawFile
+                  ? `📸 ${preps.length} फ़ोटो मिल गईं! ऑफ़लाइन स्कैन में दिक्कत आई — आप इन्हें **फ़ाइलों में सेव** कर सकते हैं या **QR एडजस्ट** कर सकते हैं।`
+                  : `📸 ${preps.length} photo(s) received! Offline scan couldn't decode text — you can **save to Files** or **adjust as QR**.`,
+                qrPhotoUrl: firstPhotoUrl,
+                saveFileObjs: rawFiles
               }, fromVoice);
             }
           } finally {
@@ -10973,9 +11108,81 @@
       };
       sendMessageRef.current = sendMessage;
 
+      const startRecSession = () => {
+        const SpeechRec = typeof window !== "undefined" ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;
+        if (!SpeechRec) return false;
+        try {
+          const rec = new SpeechRec();
+          rec.lang = voiceLang;
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.maxAlternatives = 1;
+          voiceSessionFinalRef.current = "";
+
+          rec.onstart = () => {
+            setListening(true);
+            setVoiceNote("");
+          };
+          rec.onresult = (event) => {
+            let interim = "";
+            let fin = "";
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+              const seg = event.results[i][0]?.transcript || "";
+              if (event.results[i].isFinal) fin += seg;
+              else interim += seg;
+            }
+            if (fin) {
+              voiceSessionFinalRef.current = (voiceSessionFinalRef.current + " " + fin).trim();
+            }
+            const combined = [voiceBaseTextRef.current, voiceSessionFinalRef.current, interim.trim()].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+            anyTranscriptRef.current = combined;
+            setInput(combined);
+          };
+          rec.onerror = (event) => {
+            const err = event?.error || "";
+            if (err === "no-speech") {
+              // Keep listening quietly while user thinks!
+              return;
+            }
+            if (err === "not-allowed" || err === "service-not-allowed" || err === "audio-capture") {
+              wantListeningRef.current = false;
+              setListening(false);
+              setVoiceNote(isHi ? "माइक परमिशन बंद है — फ़ोन/ब्राउज़र Settings में Mic Allow करें।" : "Mic permission denied — allow Microphone in browser/app settings.");
+            } else if (err && err !== "aborted") {
+              setVoiceNote(isHi ? `माइक: ${err}` : `Mic: ${err}`);
+            }
+          };
+          rec.onend = () => {
+            // NEVER auto-send! Commit spoken text into base buffer so nothing is lost.
+            const committed = [voiceBaseTextRef.current, voiceSessionFinalRef.current].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+            if (committed) {
+              voiceBaseTextRef.current = committed;
+              setInput(committed);
+            }
+            voiceSessionFinalRef.current = "";
+            if (wantListeningRef.current) {
+              // Seamlessly restart recognition on Android/Chrome silence timeout until user clicks Stop or Send!
+              try { if (micRestartTimerRef.current) clearTimeout(micRestartTimerRef.current); } catch {}
+              micRestartTimerRef.current = setTimeout(() => {
+                if (wantListeningRef.current) startRecSession();
+              }, 140);
+            } else {
+              recRef.current = null;
+              setListening(false);
+            }
+          };
+          recRef.current = rec;
+          rec.start();
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
       const toggleMic = () => {
         setVoiceNote("");
-        if (listening) {
+        if (listening || wantListeningRef.current) {
+          // Manual pause/stop ONLY — NEVER sends automatically! Text stays in input box!
           stopListening();
           return;
         }
@@ -10989,55 +11196,11 @@
           return;
         }
         stopSpeaking();
-        try {
-          const rec = new SpeechRec();
-          rec.lang = voiceLang;
-          rec.continuous = false;
-          rec.interimResults = true;
-          rec.maxAlternatives = 1;
-          finalTranscriptRef.current = "";
-          anyTranscriptRef.current = "";
-
-          rec.onstart = () => {
-            setListening(true);
-            setVoiceNote("");
-          };
-          rec.onresult = (event) => {
-            let interim = "";
-            let fin = "";
-            for (let i = event.resultIndex; i < event.results.length; i++) {
-              const t = event.results[i][0]?.transcript || "";
-              if (event.results[i].isFinal) fin += t;
-              else interim += t;
-            }
-            if (fin) finalTranscriptRef.current = (finalTranscriptRef.current + " " + fin).trim();
-            const combined = (finalTranscriptRef.current + " " + interim).trim();
-            anyTranscriptRef.current = combined;
-            setInput(combined);
-          };
-          rec.onerror = (event) => {
-            const err = event?.error || "";
-            if (err === "not-allowed" || err === "service-not-allowed") {
-              setVoiceNote(isHi ? "माइक परमिशन बंद है — फ़ोन/ब्राउज़र Settings में Mic Allow करें।" : "Mic permission denied — allow Microphone in browser/app settings.");
-            } else if (err === "no-speech") {
-              setVoiceNote(isHi ? "आवाज़ सुनाई नहीं दी — फिर से माइक दबाकर बोलें।" : "Didn't catch any speech — tap mic and try again.");
-            } else if (err && err !== "aborted") {
-              setVoiceNote(isHi ? `माइक एरर: ${err}` : `Mic error: ${err}`);
-            }
-            setListening(false);
-          };
-          rec.onend = () => {
-            setListening(false);
-            const spoken = (finalTranscriptRef.current || anyTranscriptRef.current).trim();
-            finalTranscriptRef.current = "";
-            anyTranscriptRef.current = "";
-            if (spoken) {
-              sendMessageRef.current && sendMessageRef.current(spoken, { fromVoice: true });
-            }
-          };
-          recRef.current = rec;
-          rec.start();
-        } catch (err) {
+        voiceBaseTextRef.current = String(input || "").trim();
+        voiceSessionFinalRef.current = "";
+        wantListeningRef.current = true;
+        if (!startRecSession()) {
+          wantListeningRef.current = false;
           setListening(false);
           setVoiceNote(isHi ? "माइक शुरू नहीं हो पाया — दोबारा कोशिश करें।" : "Could not start mic — please retry.");
         }
@@ -11140,7 +11303,7 @@
                       type="button"
                       onClick={() => {
                         stopSpeaking();
-                        setPendingPhoto(null);
+                        setPendingPhotos([]);
                         setShowCamMenu(false);
                         try { localStorage.removeItem(AI_CHAT_STORAGE_KEY); } catch {}
                         setMessages([{ id: uid(), role: "assistant", text: welcomeText }]);
@@ -11365,10 +11528,16 @@
                     return (
                       <div key={m.id} className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}>
                         <div className={`max-w-[89%] rounded-[20px] px-3.5 py-2.5 text-[12px] leading-relaxed whitespace-pre-wrap break-words ${m.role === "user" ? "ai-bubble-user font-semibold rounded-br-[6px]" : "ai-bubble-bot text-slate-50 rounded-bl-[6px]"}`}>
-                          {m.photoUrl && (
+                          {Array.isArray(m.photoUrls) && m.photoUrls.length > 1 ? (
+                            <div className="grid grid-cols-2 gap-1 mb-1.5">
+                              {m.photoUrls.map((u, idx) => (
+                                <img key={idx} src={u} alt={`Sent photo ${idx + 1}`} className="w-24 h-24 object-cover rounded-lg border border-black/15 shadow-sm" />
+                              ))}
+                            </div>
+                          ) : m.photoUrl ? (
                             <img src={m.photoUrl} alt="Sent photo" className="w-40 max-h-48 object-cover rounded-xl mb-1.5 border border-black/15 shadow-sm" />
-                          )}
-                          {!m.photoUrl && m.hasPhoto && (
+                          ) : null}
+                          {!m.photoUrl && (!m.photoUrls || !m.photoUrls.length) && m.hasPhoto && (
                             <div className="text-[10px] opacity-75 mb-0.5">📷 {isHi ? "फ़ोटो भेजी गई थी" : "Photo attachment"}</div>
                           )}
                           {m.badge && (
@@ -11409,14 +11578,16 @@
                                   {isHi ? "स्टॉक खोलें" : "Add to Stock"}
                                 </button>
                               )}
-                              {m.saveFileObj && (
+                              {(m.saveFileObjs?.length > 0 || m.saveFileObj) && (
                                 <button
                                   type="button"
-                                  onClick={() => saveAiPhotoToCloud(m.saveFileObj, cleanText.slice(0, 100))}
+                                  onClick={() => saveAiPhotoToCloud(m.saveFileObjs?.length ? m.saveFileObjs : m.saveFileObj, cleanText.slice(0, 100))}
                                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-white/10 border border-white/20 text-white/90 font-bold text-[10px] active:scale-95 transition-all"
                                 >
                                   <Icon name="folder" size={11} />
-                                  {isHi ? "फ़ाइलों में सेव" : "Save File"}
+                                  {m.saveFileObjs?.length > 1
+                                    ? (isHi ? `सभी सेव करें (${m.saveFileObjs.length})` : `Save All (${m.saveFileObjs.length})`)
+                                    : (isHi ? "फ़ाइलों में सेव" : "Save File")}
                                 </button>
                               )}
                               {m.whatsapp && (
@@ -11476,7 +11647,7 @@
                         ))}
                       </div>
                       <span className="text-[11px] font-bold text-rose-200">
-                        {isHi ? `सुन रहा हूँ (${voiceLang === "hi-IN" ? "हिंदी" : "English"})...` : `Listening (${voiceLang === "hi-IN" ? "Hindi" : "English"})...`}
+                        {isHi ? `सुन रहा हूँ (${voiceLang === "hi-IN" ? "हिंदी" : "EN"}) • भेजने के लिए 'भेजें' दबाएँ` : `Listening (${voiceLang === "hi-IN" ? "HI" : "EN"}) • tap Send when ready`}
                       </span>
                     </div>
                   )}
@@ -11517,49 +11688,70 @@
                       onClick={() => camInputRef.current?.click()}
                       className="ios-btn-gold py-2.5 px-3 rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5"
                     >
-                      <Icon name="camera" size={14} /> {isHi ? "कैमरा खोलें" : "Take Photo"}
+                      <Icon name="camera" size={14} /> {pendingPhotos.length > 0 ? (isHi ? "अगली फ़ोटो लें" : "Snap Next") : (isHi ? "कैमरा खोलें" : "Take Photo")}
                     </button>
                     <button
                       type="button"
                       onClick={() => galInputRef.current?.click()}
                       className="ios-btn-glass py-2.5 px-3 rounded-xl text-[11px] font-bold text-sky-100 inline-flex items-center justify-center gap-1.5"
                     >
-                      <Icon name="image" size={14} /> {isHi ? "गैलरी चुनें" : "Gallery"}
+                      <Icon name="image" size={14} /> {isHi ? "गैलरी (1–4)" : "Gallery (1–4)"}
                     </button>
                   </div>
                 )}
 
-                {/* Attached Photo Preview Strip + Quick Photo Actions */}
-                {pendingPhoto && (
-                  <div className="relative z-10 shrink-0 mx-3 mb-2 p-2 rounded-2xl bg-white/[0.08] border border-amber-300/35 flex items-center gap-2.5">
-                    <div className="relative shrink-0">
-                      <img src={pendingPhoto.dataUrl} alt="Ready" className="w-12 h-12 rounded-xl object-cover border border-white/25" />
-                      <button
-                        type="button"
-                        onClick={() => setPendingPhoto(null)}
-                        aria-label="Remove photo"
-                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white text-[10px] font-black flex items-center justify-center shadow"
-                      >
-                        ✕
-                      </button>
+                {/* Attached Multi-Photo Preview Strip (up to 4 photos!) + Quick Actions */}
+                {pendingPhotos.length > 0 && (
+                  <div className="relative z-10 shrink-0 mx-3 mb-2 p-2.5 rounded-2xl bg-white/[0.08] border border-amber-300/35 space-y-2">
+                    <div className="flex items-center gap-2 overflow-x-auto ios27-no-scroll">
+                      {pendingPhotos.map((ph, idx) => (
+                        <div key={ph.id} className="relative shrink-0">
+                          <img src={ph.dataUrl} alt={`Ready ${idx + 1}`} className="w-12 h-12 rounded-xl object-cover border border-amber-300/40" />
+                          <span className="absolute bottom-0.5 left-0.5 px-1 rounded bg-black/70 text-[8.5px] font-black text-amber-200">{idx + 1}</span>
+                          <button
+                            type="button"
+                            onClick={() => removePendingPhoto(ph.id)}
+                            aria-label={`Remove photo ${idx + 1}`}
+                            className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center shadow"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                      {pendingPhotos.length < 4 && (
+                        <button
+                          type="button"
+                          onClick={() => camInputRef.current?.click()}
+                          aria-label={isHi ? "एक और फ़ोटो खींचें" : "Snap next photo"}
+                          className="shrink-0 w-12 h-12 rounded-xl bg-amber-400/15 border border-dashed border-amber-300/50 text-amber-200 flex flex-col items-center justify-center text-[8.5px] font-extrabold gap-0.5"
+                        >
+                          <Icon name="camera" size={14} />
+                          <span>+ {pendingPhotos.length}/4</span>
+                        </button>
+                      )}
+                      {pendingPhotos.length > 1 && (
+                        <button type="button" onClick={() => setPendingPhotos([])} className="shrink-0 px-2 py-1 rounded-full bg-rose-500/20 border border-rose-400/35 text-[9px] font-bold text-rose-200 ml-auto">
+                          {isHi ? "सभी हटाएँ" : "Clear All"}
+                        </button>
+                      )}
                     </div>
-                    <div className="flex-1 min-w-0 flex flex-wrap gap-1">
-                      <button type="button" onClick={() => sendMessage(isHi ? "इस बिल फ़ोटो से डिजिटल बिल बनाओ" : "Convert this bill photo into a digital bill")} className="px-2 py-1 rounded-full bg-amber-300/20 border border-amber-300/40 text-[9.5px] font-bold text-amber-100">
-                        {isHi ? "🧾 बिल बनाओ" : "🧾 Make Bill"}
+                    <div className="flex flex-wrap gap-1 items-center">
+                      <button type="button" onClick={() => sendMessage(pendingPhotos.length > 1 ? (isHi ? `इन सभी ${pendingPhotos.length} बिल फ़ोटो को मिलाकर एक डिजिटल बिल बनाओ` : `Combine all ${pendingPhotos.length} bill photos into one digital bill`) : (isHi ? "इस बिल फ़ोटो से डिजिटल बिल बनाओ" : "Convert this bill photo into a digital bill"))} className="px-2 py-1 rounded-full bg-amber-300/20 border border-amber-300/40 text-[9.5px] font-bold text-amber-100">
+                        {pendingPhotos.length > 1 ? (isHi ? `🧾 जोड़कर बिल (${pendingPhotos.length})` : `🧾 Combine Bill (${pendingPhotos.length})`) : (isHi ? "🧾 बिल बनाओ" : "🧾 Make Bill")}
                       </button>
                       <button type="button" onClick={() => sendMessage(isHi ? "इस फ़ोटो को पेमेंट QR कोड में एडजस्ट करो" : "Adjust this photo as Payment QR code")} className="px-2 py-1 rounded-full bg-sky-400/20 border border-sky-300/40 text-[9.5px] font-bold text-sky-100">
                         {isHi ? "✨ QR बनाओ" : "✨ Make QR"}
                       </button>
-                      <button type="button" onClick={() => sendMessage(isHi ? "ये क्या सामान है? नाम, कैटेगरी और HSN बताओ" : "Identify this item: name, category & HSN")} className="px-2 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-[9.5px] font-bold text-emerald-100">
+                      <button type="button" onClick={() => sendMessage(isHi ? "ये क्या सामान है? नाम, कैटेगरी और HSN बताओ" : "Identify these items: name, category & HSN")} className="px-2 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-[9.5px] font-bold text-emerald-100">
                         {isHi ? "📦 पहचानो" : "📦 Identify"}
                       </button>
                     </div>
                   </div>
                 )}
 
-                {/* Hidden Camera & Gallery File Inputs */}
+                {/* Hidden Camera & Multi-Select Gallery File Inputs */}
                 <input ref={camInputRef} type="file" accept="image/*" capture="environment" onChange={onPickAiPhoto} className="hidden" />
-                <input ref={galInputRef} type="file" accept="image/*" onChange={onPickAiPhoto} className="hidden" />
+                <input ref={galInputRef} type="file" accept="image/*" multiple onChange={onPickAiPhoto} className="hidden" />
 
                 {/* Liquid Glass Pill Input Dock (Camera + Mic + Text + Send) */}
                 <form onSubmit={(e) => { e.preventDefault(); sendMessage(); }} className="relative z-10 shrink-0 p-3 pt-2 border-t border-white/12 bg-black/20">
@@ -11568,9 +11760,14 @@
                       type="button"
                       aria-label={isHi ? "कैमरा या फ़ोटो जोड़ें" : "Camera or attach photo"}
                       onClick={() => setShowCamMenu((v) => !v)}
-                      className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-all ${showCamMenu || pendingPhoto ? "bg-sky-400/30 border border-sky-300/60 text-sky-100" : "bg-white/10 border border-white/20 text-sky-200 hover:bg-sky-400/20"}`}
+                      className={`shrink-0 w-9 h-9 rounded-full flex items-center justify-center relative transition-all ${showCamMenu || pendingPhotos.length > 0 ? "bg-sky-400/30 border border-sky-300/60 text-sky-100" : "bg-white/10 border border-white/20 text-sky-200 hover:bg-sky-400/20"}`}
                     >
                       <Icon name="camera" size={16} />
+                      {pendingPhotos.length > 0 && (
+                        <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-amber-400 text-[#091020] text-[9px] font-black flex items-center justify-center shadow">
+                          {pendingPhotos.length}
+                        </span>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -11582,13 +11779,16 @@
                     </button>
                     <input
                       value={input}
-                      onChange={(e) => setInput(e.target.value)}
-                      placeholder={listening ? (isHi ? "बोलिए..." : "Speak now...") : pendingPhoto ? (isHi ? "फ़ोटो के बारे में पूछें..." : "Ask about photo...") : (isHi ? "बोलें, फ़ोटो या लिखें..." : "Ask, speak or snap...")}
+                      onChange={(e) => {
+                        setInput(e.target.value);
+                        if (!listening) voiceBaseTextRef.current = e.target.value;
+                      }}
+                      placeholder={listening ? (isHi ? "बोलिए — 'भेजें' दबाने तक जारी रहेगा" : "Speak — tap Send when done") : pendingPhotos.length > 0 ? (isHi ? `${pendingPhotos.length} फ़ोटो तैयार — लिखें या भेजें` : `${pendingPhotos.length} photo(s) ready — ask or Send`) : (isHi ? "बोलें, फ़ोटो या लिखें..." : "Ask, speak or snap...")}
                       className="flex-1 min-w-0 bg-transparent text-white placeholder:text-slate-300/65 px-1.5 py-2 text-xs focus:outline-none"
                     />
                     <button
                       type="submit"
-                      disabled={busy || (!input.trim() && !pendingPhoto)}
+                      disabled={busy || (!input.trim() && pendingPhotos.length === 0)}
                       className="ios-btn-gold px-3.5 py-2 rounded-full text-xs shrink-0 disabled:opacity-40"
                     >
                       {isHi ? "भेजें" : "Send"}
