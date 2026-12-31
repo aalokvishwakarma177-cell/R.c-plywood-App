@@ -4616,6 +4616,45 @@
         notify(data.lang === "hi" ? "कैलकुलेटर से बिल में जोड़ा गया ✓" : "Added from Calculator to Bill ✓");
       };
 
+      const addStockItemToBill = (it) => {
+        haptic(14);
+        playChime("tap");
+        const existing = readBillDraft();
+        const prevItems = Array.isArray(existing?.items) ? existing.items : [];
+        const hasRealPrev = prevItems.some((row) => row && (String(row.name || "").trim() || String(row.rate ?? "").trim() !== ""));
+        const isSheet = it.unit !== "piece";
+        const newRow = {
+          id: uid(),
+          stockId: it.id || "",
+          name: String(it.name || "Plywood").trim(),
+          hsn: String(it.hsn || guessHsn(it.name || "Plywood")).trim(),
+          unit: isSheet ? "sheet" : "piece",
+          length: isSheet ? 8 : 1,
+          width: isSheet ? 4 : 1,
+          qty: 1,
+          rate: Number(it.sellRate || 0),
+          buyRate: Number(it.buyRate || 0) > 0 ? Number(it.buyRate) : ""
+        };
+        const nextDraft = {
+          editingBill: existing?.editingBill || null,
+          customerId: existing?.customerId || "",
+          customName: existing?.customName || "",
+          customPhone: existing?.customPhone || "",
+          customAddress: existing?.customAddress || "",
+          gstPercent: Number(existing?.gstPercent ?? data.settings.defaultGst ?? 18),
+          discount: Number(existing?.discount || 0),
+          paidAmount: existing?.paidAmount ?? "",
+          items: hasRealPrev ? [...prevItems, newRow] : [newRow]
+        };
+        const saved = saveBillDraft(nextDraft);
+        setHasBillDraft(saved);
+        setEditingBill(nextDraft.editingBill);
+        setDraftVersion((v) => v + 1);
+        setSelectedBillId(null);
+        setTab("newBill");
+        notify(data.lang === "hi" ? `${newRow.name} बिल में जोड़ा गया ✓` : `${newRow.name} added to Bill ✓`);
+      };
+
       const navItems = [
         { id: "dashboard", label: t.nav.dashboard, icon: "dashboard" },
         { id: "newBill", label: t.nav.newBill, icon: "plus", badge: hasBillDraft },
@@ -4749,7 +4788,7 @@
                 )}
                 {tab === "bills" && <BillsView t={t} data={data} setData={setData} selectedBillId={selectedBillId} setSelectedBillId={setSelectedBillId} onEditBill={startEditBill} onDuplicateBill={duplicateBill} buildBillText={buildBillText} openWhatsApp={openWhatsApp} openEmailBill={openEmailBill} shareBillPhoto={shareBillPhoto} downloadBillPdf={downloadBillPdf} onPrintBill={printBillSmart} copyText={copyText} paymentQrUrl={paymentQrUrl} onOpenPaymentSettings={() => setTab("settings")} onOpenQrAdjust={(src) => setQrAdjustSource(src || paymentQrUrl)} privacyMode={privacyMode} notify={notify} />}
                 {tab === "khata" && <KhataView t={t} data={data} setData={setData} openWhatsApp={openWhatsApp} copyText={copyText} privacyMode={privacyMode} notify={notify} />}
-                {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} notify={notify} />}
+                {tab === "stock" && <StockView t={t} lang={data.lang || "en"} data={data} setData={setData} files={files} cloudUser={cloudUser} activeShopId={activeShopId} openWhatsApp={openWhatsApp} onAddToBill={addStockItemToBill} privacyMode={privacyMode} showBuyRate={prefs.showBuyRate !== false} notify={notify} />}
                 {tab === "files" && (
                   <FilesView
                     t={t}
@@ -7327,7 +7366,7 @@
       }
     };
 
-    function StockView({ t, lang, data, setData, files, cloudUser, activeShopId, notify }) {
+    function StockView({ t, lang, data, setData, files, cloudUser, activeShopId, openWhatsApp, onAddToBill, privacyMode = false, showBuyRate = true, notify }) {
       const isHi = lang === "hi";
       const blankForm = { name: "", category: "Plywood", hsn: "", unit: "sheet", buyRate: "", sellRate: "", qty: "", minAlert: 5, swatch: "teak" };
       const [showForm, setShowForm] = useState(false);
@@ -7338,9 +7377,12 @@
       const [removePhoto, setRemovePhoto] = useState(false);
       const [saving, setSaving] = useState(false);
       const [searchQ, setSearchQ] = useState("");
+      const [filterMode, setFilterMode] = useState("all"); // all | low | out | photo | <category>
+      const [sortMode, setSortMode] = useState("low"); // low | value | rate | name
       const [cloudPhotoUrls, setCloudPhotoUrls] = useState({});
       const [localPhotos, setLocalPhotos] = useState(() => readLocalStockPhotos());
-      const [zoomPhoto, setZoomPhoto] = useState(null); // { name, url, sellRate, category }
+      const [zoomPhoto, setZoomPhoto] = useState(null); // { name, url, sellRate, category, unit }
+      const moneyCls = privacyMode ? "privacy-blur inline-block" : "";
 
       // Map stockId -> linked cloud file metadata from existing Files store (zero firestore.rules edits!)
       const stockFileMap = useMemo(() => {
@@ -7386,6 +7428,7 @@
       };
 
       const startAdd = () => {
+        haptic(8); playChime("tap");
         if (showForm && !editingId) { resetForm(); return; }
         setForm(blankForm);
         setEditingId(null);
@@ -7396,6 +7439,7 @@
       };
 
       const startEdit = (it) => {
+        haptic(8); playChime("tap");
         setForm({
           name: it.name || "",
           category: it.category || "Plywood",
@@ -7436,6 +7480,7 @@
         e.preventDefault();
         if (!form.name.trim() || saving) return;
         setSaving(true);
+        haptic(14);
         const stockId = editingId || uid();
         const nextItem = {
           id: stockId,
@@ -7443,15 +7488,14 @@
           category: form.category || "Plywood",
           hsn: String(form.hsn || guessHsn(form.name)).trim(),
           unit: form.unit === "piece" ? "piece" : "sheet",
-          buyRate: Number(form.buyRate || 0),
-          sellRate: Number(form.sellRate || 0),
-          qty: Number(form.qty || 0),
-          minAlert: Number(form.minAlert || 5),
+          buyRate: Math.max(0, Number(form.buyRate || 0)),
+          sellRate: Math.max(0, Number(form.sellRate || 0)),
+          qty: Math.max(0, Number(form.qty || 0)),
+          minAlert: Math.max(0, Number(form.minAlert || 5)),
           swatch: form.swatch || "teak"
         };
 
         try {
-          // 1. Update stock item record (exact firestore.rules StockItem schema)
           setData((d) => ({
             ...d,
             stock: editingId
@@ -7459,7 +7503,6 @@
               : [nextItem, ...d.stock]
           }));
 
-          // 2. Sync photo via existing Cloud Files store (delete old first because size/chunkCount/mimeType are immutable on update)
           const oldFile = stockFileMap[stockId];
           if (removePhoto) {
             writeLocalStockPhoto(stockId, "");
@@ -7502,6 +7545,7 @@
             }
           }
 
+          playChime("save");
           notify(editingId ? (isHi ? "रेट / स्टॉक अपडेट ✓" : "Stock Updated ✓") : (isHi ? "रेट / स्टॉक सेव ✓" : "Stock Added ✓"));
           resetForm();
         } finally {
@@ -7509,10 +7553,14 @@
         }
       };
 
-      const adjustQty = (id, delta) => setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty) + delta) } : s)) }));
+      const adjustQty = (id, delta) => {
+        haptic(6); playChime("tap");
+        setData((d) => ({ ...d, stock: d.stock.map((s) => (s.id === id ? { ...s, qty: Math.max(0, Number(s.qty || 0) + delta) } : s)) }));
+      };
 
       const deleteStock = async (it) => {
-        if (!confirm(isHi ? `"${it.name}" को स्टॉक से हटाएं?` : `Delete "${it.name}" from stock?`)) return;
+        if (!window.confirm(isHi ? `"${it.name}" को स्टॉक से हटाएं?` : `Delete "${it.name}" from stock?`)) return;
+        haptic(14);
         setData((d) => ({ ...d, stock: d.stock.filter((x) => x.id !== it.id) }));
         writeLocalStockPhoto(it.id, "");
         setLocalPhotos((prev) => { const n = { ...prev }; delete n[it.id]; return n; });
@@ -7524,31 +7572,174 @@
         notify(isHi ? "हटाया गया" : "Deleted");
       };
 
-      const filteredStock = (data.stock || []).filter((it) => {
+      const shareStockQuote = (it) => {
+        haptic(8);
+        const shop = data.settings.shopName || "R.C. Plywood";
+        const u = it.unit === "piece" ? (isHi ? "पीस" : "pc") : (isHi ? "शीट / वर्गफ़ीट" : "sheet");
+        const msg = isHi
+          ? `*${shop} — ताज़ा रेट*\n• *${it.name}* (${it.category || "Plywood"})\n• रेट: *${fmtINR(it.sellRate)}* / ${u}${it.hsn ? `\n• HSN: ${it.hsn}` : ""}\n• उपलब्धता: ${Number(it.qty || 0) > 0 ? "स्टॉक में उपलब्ध ✓" : "ऑर्डर पर उपलब्ध"}\n\nसंपर्क: ${data.settings.phone || ""}`
+          : `*${shop} — Price Quote*\n• *${it.name}* (${it.category || "Plywood"})\n• Rate: *${fmtINR(it.sellRate)}* / ${u}${it.hsn ? `\n• HSN: ${it.hsn}` : ""}\n• Availability: ${Number(it.qty || 0) > 0 ? "In Stock ✓" : "On Order"}\n\nContact: ${data.settings.phone || ""}`;
+        if (openWhatsApp) openWhatsApp("", msg);
+      };
+
+      const exportStockCsv = () => {
+        haptic(10); playChime("tap");
+        const csvCell = (v) => {
+          const s = String(v ?? "");
+          const safe = /^[=+\-@\t\r]/.test(s) ? "'" + s : s;
+          return `"${safe.replace(/"/g, '""')}"`;
+        };
+        const header = ["Name", "Category", "HSN", "Unit", "BuyRate", "SellRate", "Qty", "MinAlert", "StockValue"];
+        const rows = (data.stock || []).map((it) => [
+          it.name, it.category, it.hsn, it.unit,
+          Number(it.buyRate || 0), Number(it.sellRate || 0),
+          Number(it.qty || 0), Number(it.minAlert ?? 5),
+          Math.round(Number(it.qty || 0) * Number(it.sellRate || 0))
+        ].map(csvCell).join(","));
+        const blob = new Blob([header.join(",") + "\n" + rows.join("\n")], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `rc-plywood-stock-${todayStr()}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 2500);
+        notify(isHi ? "स्टॉक CSV डाउनलोड ✓" : "Stock CSV exported ✓");
+      };
+
+      // Summary stats
+      const stockList = data.stock || [];
+      const totalUnits = stockList.reduce((s, it) => s + Math.max(0, Number(it.qty || 0)), 0);
+      const totalStockValue = stockList.reduce((s, it) => s + Math.max(0, Number(it.qty || 0)) * Math.max(0, Number(it.sellRate || 0)), 0);
+      const estProfitItems = stockList.filter((it) => Number(it.buyRate || 0) > 0 && Number(it.sellRate || 0) > 0 && Number(it.qty || 0) > 0);
+      const estProfit = estProfitItems.reduce((s, it) => s + (Number(it.sellRate) - Number(it.buyRate)) * Number(it.qty), 0);
+      const lowCount = stockList.filter((it) => Number(it.qty || 0) > 0 && Number(it.qty || 0) <= Number(it.minAlert ?? 5)).length;
+      const outCount = stockList.filter((it) => Number(it.qty || 0) <= 0).length;
+      const photoCount = stockList.filter((it) => Boolean(getPhotoUrl(it.id))).length;
+      const healthyCount = Math.max(0, stockList.length - lowCount - outCount);
+      const healthyPct = stockList.length > 0 ? Math.round((healthyCount / stockList.length) * 100) : 100;
+
+      // Dynamic categories present in stock
+      const activeCats = useMemo(() => {
+        const counts = {};
+        stockList.forEach((it) => { const c = it.category || "Plywood"; counts[c] = (counts[c] || 0) + 1; });
+        return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      }, [stockList]);
+
+      const filters = [
+        { id: "all", label: isHi ? "सभी" : "All", count: stockList.length },
+        { id: "low", label: isHi ? "कम स्टॉक" : "Low", count: lowCount, warn: lowCount > 0 },
+        { id: "out", label: isHi ? "ख़त्म (0)" : "Out", count: outCount, danger: outCount > 0 },
+        ...(photoCount > 0 ? [{ id: "photo", label: isHi ? "फ़ोटो" : "Photo", count: photoCount }] : []),
+        ...activeCats.slice(0, 6).map(([cat, cnt]) => ({ id: `cat:${cat}`, label: cat, count: cnt }))
+      ];
+
+      const cycleSort = () => {
+        haptic(6); playChime("tap");
+        const order = ["low", "value", "rate", "name"];
+        setSortMode((cur) => order[(order.indexOf(cur) + 1) % order.length]);
+      };
+      const sortLabel = sortMode === "low" ? (isHi ? "कम स्टॉक" : "Low First")
+        : sortMode === "value" ? (isHi ? "ज़्यादा वैल्यू" : "High Value")
+        : sortMode === "rate" ? (isHi ? "ज़्यादा रेट" : "Top Rate")
+        : (isHi ? "नाम A→Z" : "A → Z");
+
+      const filteredStock = stockList.filter((it) => {
+        const qty = Number(it.qty || 0);
+        const minA = Number(it.minAlert ?? 5);
+        if (filterMode === "low" && !(qty > 0 && qty <= minA)) return false;
+        if (filterMode === "out" && qty > 0) return false;
+        if (filterMode === "photo" && !getPhotoUrl(it.id)) return false;
+        if (filterMode.startsWith("cat:") && (it.category || "Plywood") !== filterMode.slice(4)) return false;
         if (!searchQ.trim()) return true;
         return `${it.name || ""} ${it.category || ""} ${it.hsn || ""}`.toLowerCase().includes(searchQ.toLowerCase());
+      }).sort((a, b) => {
+        if (sortMode === "value") return (Number(b.qty || 0) * Number(b.sellRate || 0)) - (Number(a.qty || 0) * Number(a.sellRate || 0));
+        if (sortMode === "rate") return Number(b.sellRate || 0) - Number(a.sellRate || 0);
+        if (sortMode === "name") return String(a.name || "").localeCompare(String(b.name || ""));
+        // low first: out (0) -> low -> healthy
+        const rank = (it) => {
+          const q = Number(it.qty || 0);
+          if (q <= 0) return 0;
+          if (q <= Number(it.minAlert ?? 5)) return 1;
+          return 2;
+        };
+        const ra = rank(a), rb = rank(b);
+        return ra !== rb ? ra - rb : String(a.name || "").localeCompare(String(b.name || ""));
       });
 
+      const formBuy = Number(form.buyRate || 0);
+      const formSell = Number(form.sellRate || 0);
+      const formMargin = formBuy > 0 && formSell > 0 ? formSell - formBuy : null;
+      const formMarginPct = formMargin !== null ? Math.round((formMargin / formBuy) * 100) : null;
+
       return (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.stock} <span className="text-base font-semibold text-amber-300">({data.stock.length})</span></h1>
-            <button onClick={startAdd} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs flex items-center gap-1.5">
-              <Icon name="plus" size={15} /> {isHi ? "फ़ोटो + रेट जोड़ें" : "Add Photo / Rate"}
-            </button>
+        <div className="space-y-4 pb-28 ios-view-enter">
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
+            <div>
+              <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold tnum">
+                {isHi ? "इन्वेंटरी स्टूडियो" : "INVENTORY STUDIO"} • {stockList.length}
+              </p>
+              <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.stock}</h1>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {stockList.length > 0 && (
+                <button type="button" onClick={exportStockCsv} className="ios27-chip px-3 py-2 rounded-full text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+                  <Icon name="download" size={12} /> CSV
+                </button>
+              )}
+              <button type="button" onClick={startAdd} className="ios-btn-gold px-3.5 py-2 rounded-full text-xs font-extrabold flex items-center gap-1">
+                <Icon name={showForm && !editingId ? "close" : "plus"} size={14} /> {showForm && !editingId ? (isHi ? "बंद" : "Close") : (isHi ? "फ़ोटो + रेट" : "Add Item")}
+              </button>
+            </div>
           </div>
 
+          {/* Inventory Summary Hero Card */}
+          <div className="lux-hero-card rounded-[28px] p-4 sm:p-5 space-y-3.5">
+            <div className="relative z-10 flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[10.5px] uppercase tracking-[0.14em] text-amber-200/80 font-bold">{isHi ? "कुल स्टॉक वैल्यू" : "Total Stock Value"}</div>
+                <div className={`text-[30px] font-extrabold tracking-tight tnum lux-gold-text leading-tight mt-0.5 ${moneyCls}`}>{fmtINR(totalStockValue)}</div>
+              </div>
+              <span className={`px-3 py-1 rounded-full text-[11px] font-extrabold border tnum ${lowCount + outCount > 0 ? "bg-rose-500/15 border-rose-400/35 text-rose-200" : "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"}`}>
+                {healthyPct}% {isHi ? "सुरक्षित" : "In Stock"}
+              </span>
+            </div>
+
+            <div className="relative z-10 h-2.5 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+              <div className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-sky-400 transition-all duration-300" style={{ width: `${healthyPct}%` }} />
+            </div>
+
+            <div className="relative z-10 grid grid-cols-3 gap-2">
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "कुल शीट/पीस" : "Total Units"}</div>
+                <div className="text-sm font-extrabold text-sky-300 tnum mt-0.5">{totalUnits}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{isHi ? "कम / ख़त्म" : "Low / Out"}</div>
+                <div className={`text-sm font-extrabold tnum mt-0.5 ${lowCount + outCount > 0 ? "text-rose-300" : "text-emerald-300"}`}>{lowCount + outCount}</div>
+              </div>
+              <div className="rounded-[18px] bg-black/28 border border-white/[0.08] px-2.5 py-2">
+                <div className="text-[9.5px] text-slate-400 font-medium">{showBuyRate && estProfit > 0 ? (isHi ? "संभावित लाभ" : "Est. Profit") : (isHi ? "फ़ोटो कार्ड" : "With Photo")}</div>
+                <div className={`text-sm font-extrabold tnum mt-0.5 truncate ${showBuyRate && estProfit > 0 ? "text-emerald-300 " + moneyCls : "text-amber-200"}`}>
+                  {showBuyRate && estProfit > 0 ? fmtINR(estProfit) : photoCount}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Add / Edit Item Form */}
           {showForm && (
-            <form onSubmit={saveStock} className="ios-glass-sheet border border-amber-400/40 rounded-[30px] p-5 space-y-3.5">
+            <form onSubmit={saveStock} className="ios-glass-sheet border border-amber-400/40 rounded-[30px] p-4 sm:p-5 space-y-3.5 ios-view-enter">
               <div className="flex items-center justify-between">
-                <h2 className="font-bold text-sm text-amber-300">
-                  {editingId ? (isHi ? "स्टॉक / रेट एडिट करें" : "Edit Stock / Rate") : (isHi ? "नया प्लाई / आइटम (फ़ोटो + नाम + रेट)" : "New Item (Photo + Name + Rate)")}
+                <h2 className="font-extrabold text-sm text-amber-300">
+                  {editingId ? (isHi ? "✏️ स्टॉक / रेट एडिट करें" : "✏️ Edit Stock / Rate") : (isHi ? "➕ नया प्लाई / आइटम (फ़ोटो + नाम + रेट)" : "➕ New Item (Photo + Name + Rate)")}
                 </h2>
-                <button type="button" onClick={resetForm}><Icon name="close" size={16} /></button>
+                <button type="button" onClick={resetForm} className="w-8 h-8 rounded-full ios-btn-glass flex items-center justify-center"><Icon name="close" size={15} /></button>
               </div>
 
               {/* Step 1: Photo first */}
-              <div className="rounded-2xl bg-black/30 border border-white/10 p-3 flex flex-wrap items-center gap-3">
+              <div className="rounded-[22px] bg-black/30 border border-white/10 p-3 flex flex-wrap items-center gap-3">
                 {photoPreview && !removePhoto ? (
                   <img src={photoPreview} alt="Stock preview" className="w-20 h-20 rounded-2xl object-cover border border-amber-400/50 shrink-0" />
                 ) : (
@@ -7584,89 +7775,186 @@
               </div>
 
               {/* Step 2: Name + Category + HSN */}
-              <div className="grid md:grid-cols-4 gap-3">
+              <div className="grid md:grid-cols-4 gap-2.5">
                 <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={isHi ? "2. नाम (जैसे जोन्सबे प्लाई 18mm 8x4)" : "2. Name (e.g. Jonesbay Ply 18mm 8x4)"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm md:col-span-2" />
                 <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm">
                   <option>Plywood</option><option>MDF</option><option>Masking Tape</option><option>Fevicol</option>
                   <option>Blockboard</option><option>Laminate</option><option>Flush Door</option><option>Hardware</option>
                 </select>
-                <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder="HSN (e.g. 4412)" className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <div className="relative">
+                  <input value={form.hsn} onChange={(e) => setForm({ ...form, hsn: e.target.value })} placeholder={`HSN (${guessHsn(form.name || form.category) || "4412"})`} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" />
+                </div>
               </div>
 
               {/* Step 3: Rates + Qty */}
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
                 <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm"><option value="sheet">{t.sheet}</option><option value="piece">{t.piece}</option></select>
-                <input required type="number" step="0.5" min="0" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={isHi ? "बिक्री रेट ₹ *" : "Sell Rate ₹ *"} className="ios-input border-amber-400/50 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-amber-200" />
-                <input type="number" step="0.5" min="0" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={isHi ? "खरीद रेट ₹" : "Buy Rate ₹"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <input type="number" min="0" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={isHi ? "संख्या (0 भी ठीक)" : "Qty (optional)"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
-                <input type="number" min="0" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
+                <input required type="number" step="0.5" min="0" value={form.sellRate} onChange={(e) => setForm({ ...form, sellRate: e.target.value })} placeholder={isHi ? "बिक्री रेट ₹ *" : "Sell Rate ₹ *"} className="ios-input border-amber-400/50 rounded-2xl px-3.5 py-2.5 text-sm font-bold text-amber-200 tnum" />
+                <input type="number" step="0.5" min="0" value={form.buyRate} onChange={(e) => setForm({ ...form, buyRate: e.target.value })} placeholder={isHi ? "खरीद रेट ₹" : "Buy Rate ₹"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" />
+                <input type="number" min="0" value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} placeholder={isHi ? "संख्या (0 भी ठीक)" : "Qty (optional)"} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" />
+                <input type="number" min="0" value={form.minAlert} onChange={(e) => setForm({ ...form, minAlert: e.target.value })} placeholder={t.minAlert} className="ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" />
               </div>
 
+              {formMargin !== null && (
+                <div className={`rounded-2xl px-3.5 py-2 text-[11px] font-bold flex items-center justify-between border ${formMargin >= 0 ? "bg-emerald-500/12 border-emerald-400/30 text-emerald-200" : "bg-rose-500/12 border-rose-400/30 text-rose-200"}`}>
+                  <span>{isHi ? "प्रति यूनिट मुनाफ़ा" : "Margin per unit"}</span>
+                  <span className="tnum font-black">{formMargin >= 0 ? "+" : ""}{fmtINR(formMargin)} ({formMarginPct}%)</span>
+                </div>
+              )}
+
               <div>
-                <div className="text-xs text-white/65 mb-2">{t.swatch}</div>
-                <div className="flex flex-wrap gap-2">
+                <div className="text-[11px] text-white/65 mb-2 font-semibold">{t.swatch}</div>
+                <div className="flex flex-wrap gap-1.5">
                   {SWATCHES.map((sw) => (
-                    <button type="button" key={sw.id} onClick={() => setForm({ ...form, swatch: sw.id })} className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-xs border ${form.swatch === sw.id ? "border-amber-400 bg-white/15 font-bold" : "border-white/15"}`}><span className={`w-3.5 h-3.5 rounded-full ${sw.cls}`}></span>{sw.label}</button>
+                    <button type="button" key={sw.id} onClick={() => { haptic(5); setForm({ ...form, swatch: sw.id }); }} className={`px-3 py-1.5 rounded-full flex items-center gap-2 text-[11px] border transition-all ${form.swatch === sw.id ? "border-amber-400 bg-white/15 font-bold text-amber-200" : "border-white/15 text-slate-300"}`}>
+                      <span className={`w-3.5 h-3.5 rounded-full ${sw.cls}`}></span>{sw.label}
+                    </button>
                   ))}
                 </div>
               </div>
 
               <div className="flex gap-2">
-                <button type="button" onClick={resetForm} className="ios-btn-glass px-5 py-2.5 rounded-full text-xs font-bold">{t.cancel}</button>
-                <button type="submit" disabled={saving} className="ios-btn-gold px-6 py-2.5 rounded-full text-sm disabled:opacity-60">
+                <button type="button" onClick={resetForm} className="flex-1 ios-btn-glass py-2.5 rounded-2xl text-xs font-bold">{t.cancel}</button>
+                <button type="submit" disabled={saving} className="flex-[2] ios-btn-gold py-2.5 rounded-2xl text-sm font-black disabled:opacity-60">
                   {saving ? (isHi ? "सेव हो रहा है..." : "Saving...") : (editingId ? (isHi ? "अपडेट करें" : "Update Item") : t.save)}
                 </button>
               </div>
             </form>
           )}
 
-          {data.stock.length > 0 && (
-            <div className="relative">
-              <input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} placeholder={isHi ? "जोन्सबे / नाम / HSN खोजें..." : "Search ply name, category, or HSN..."} className="w-full ios-input rounded-full pl-9 pr-4 py-2 text-xs" />
-              <span className="absolute left-3 top-2 text-white/50"><Icon name="search" size={14} /></span>
+          {/* Search + Sort */}
+          {stockList.length > 0 && (
+            <div className="flex gap-2 items-center">
+              <div className="relative flex-1">
+                <Icon name="search" size={16} className="text-amber-300/75 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input value={searchQ} onChange={(e) => setSearchQ(e.target.value)} placeholder={isHi ? "नाम, कैटेगरी या HSN..." : "Search name, HSN..."} className="w-full ios-input rounded-[22px] pl-11 pr-9 py-2.5 text-sm" />
+                {searchQ && <button type="button" onClick={() => setSearchQ("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="close" size={14} /></button>}
+              </div>
+              <button type="button" onClick={cycleSort} className="ios27-chip px-3 py-2.5 rounded-[22px] text-[11px] font-bold text-sky-200 flex items-center gap-1 shrink-0">
+                <Icon name="sync" size={12} /> {sortLabel}
+              </button>
             </div>
           )}
 
+          {/* Filter Pills */}
+          {stockList.length > 0 && (
+            <div className="flex gap-1.5 overflow-x-auto ios27-no-scroll pb-0.5">
+              {filters.map((f) => {
+                const act = filterMode === f.id;
+                return (
+                  <button key={f.id} type="button" onClick={() => { haptic(6); playChime("tap"); setFilterMode(f.id); }}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1.5 shrink-0 tnum transition-all ${
+                      act ? "ios26-pill-active font-black"
+                        : f.danger ? "bg-rose-500/18 border border-rose-400/40 text-rose-200"
+                        : f.warn ? "bg-amber-500/15 border border-amber-400/35 text-amber-200"
+                        : "ios27-chip text-slate-200"
+                    }`}>
+                    <span>{f.label}</span>
+                    <span className={`px-1.5 rounded-full text-[9.5px] ${act ? "bg-slate-950/20 text-slate-950" : "bg-white/10 text-slate-200"}`}>{f.count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Stock Grid */}
           {filteredStock.length === 0 ? (
-            <div className="ios-glass-sheet rounded-[30px] p-10 text-center text-sm text-white/55">
-              {data.stock.length === 0 ? (isHi ? "अभी कोई स्टॉक या रेट सेव नहीं है। ऊपर '+ फ़ोटो + रेट जोड़ें' दबाएँ।" : t.noStockYet) : (isHi ? "खोज से कोई आइटम नहीं मिला।" : "No matching stock items.")}
+            <div className="ios-glass-sheet rounded-[30px] p-10 text-center space-y-2">
+              <div className="text-2xl">🪵</div>
+              <div className="text-sm font-bold text-slate-200">
+                {stockList.length === 0 ? (isHi ? "अभी कोई स्टॉक या रेट सेव नहीं है। ऊपर '+ फ़ोटो + रेट' दबाएँ।" : t.noStockYet) : (isHi ? "इस फ़िल्टर में कोई आइटम नहीं मिला।" : "No matching stock items.")}
+              </div>
+              {(searchQ || filterMode !== "all") && (
+                <button type="button" onClick={() => { setSearchQ(""); setFilterMode("all"); }} className="ios-btn-glass px-4 py-1.5 rounded-full text-xs font-bold text-amber-200">
+                  {isHi ? "सभी दिखाएं" : "Show All"}
+                </button>
+              )}
             </div>
           ) : (
-            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {filteredStock.map((it) => {
                 const imgUrl = getPhotoUrl(it.id);
+                const qty = Math.max(0, Number(it.qty || 0));
+                const minA = Number(it.minAlert ?? 5);
+                const isOut = qty <= 0;
+                const isLow = qty > 0 && qty <= minA;
+                const buy = Number(it.buyRate || 0);
+                const sell = Number(it.sellRate || 0);
+                const profitUnit = buy > 0 && sell > 0 ? sell - buy : null;
+                const profitPct = profitUnit !== null ? Math.round((profitUnit / buy) * 100) : null;
+
                 return (
-                  <div key={it.id} className="ios-glass-sheet rounded-[28px] p-4 space-y-3">
+                  <div key={it.id} className="ios-glass-sheet rounded-[26px] p-3.5 sm:p-4 space-y-3 hover:border-amber-300/45 transition-all">
                     <div className="flex items-center gap-3">
                       {imgUrl ? (
-                        <button type="button" onClick={() => setZoomPhoto({ name: it.name, url: imgUrl, sellRate: it.sellRate, category: it.category, unit: it.unit })} className="w-16 h-16 rounded-2xl overflow-hidden border border-amber-400/45 shrink-0 shadow-md">
+                        <button type="button" onClick={() => { haptic(8); setZoomPhoto({ name: it.name, url: imgUrl, sellRate: sell, category: it.category, unit: it.unit }); }} className="w-16 h-16 rounded-[18px] overflow-hidden border border-amber-400/50 shrink-0 shadow-md relative">
                           <img src={imgUrl} alt={it.name} className="w-full h-full object-cover" />
                         </button>
                       ) : (
-                        <div className={`w-16 h-16 rounded-2xl swatch-${it.swatch || "teak"} border border-white/30 shrink-0 shadow-md`}></div>
+                        <div className={`w-16 h-16 rounded-[18px] swatch-${SWATCHES.some((s) => s.id === it.swatch) ? it.swatch : "teak"} border border-white/25 shrink-0 shadow-md`} />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="font-bold text-sm truncate">{it.name}</div>
-                        <div className="text-[11px] text-white/60">{it.category} • {it.unit === "piece" ? t.piece : t.sheet}{it.hsn ? ` • HSN: ${it.hsn}` : ""}</div>
-                        {imgUrl && <div className="text-[10px] text-emerald-300 mt-0.5">{isHi ? "फ़ोटो देखने के लिए टैप करें" : "Tap photo to zoom"}</div>}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="font-extrabold text-[14.5px] text-white truncate">{it.name}</div>
+                          <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[8.5px] font-black border ${
+                            isOut ? "bg-rose-500/20 border-rose-400/40 text-rose-200"
+                              : isLow ? "bg-amber-500/20 border-amber-400/40 text-amber-200"
+                              : "bg-emerald-500/15 border-emerald-400/35 text-emerald-300"
+                          }`}>
+                            {isOut ? "OUT" : isLow ? "LOW" : "OK"}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-400 mt-0.5 truncate tnum">
+                          {it.category || "Plywood"} • {it.unit === "piece" ? t.piece : t.sheet}{it.hsn ? ` • ${it.hsn}` : ""}
+                        </div>
+                        {imgUrl && <div className="text-[9.5px] text-emerald-300/90 mt-0.5">{isHi ? "फ़ोटो ज़ूम के लिए टैप करें" : "Tap photo to zoom"}</div>}
                       </div>
                     </div>
-                    <div className="flex justify-between text-xs bg-black/30 rounded-2xl p-2.5 border border-white/10">
-                      <span>{isHi ? "खरीद" : "Buy"}: {fmtINR(it.buyRate)}</span>
-                      <span className="text-amber-300 font-extrabold">{isHi ? "रेट" : "Rate"}: {fmtINR(it.sellRate)}</span>
+
+                    <div className={`grid gap-1.5 bg-black/28 rounded-[18px] p-2 border border-white/[0.08] text-center ${showBuyRate ? "grid-cols-3" : "grid-cols-2"}`}>
+                      {showBuyRate && (
+                        <div>
+                          <div className="text-[9px] text-slate-400">{isHi ? "खरीद" : "Buy"}</div>
+                          <div className={`text-xs font-bold text-slate-200 tnum ${moneyCls}`}>{buy > 0 ? fmtINR(buy) : "—"}</div>
+                        </div>
+                      )}
+                      <div>
+                        <div className="text-[9px] text-amber-200/80">{isHi ? "बिक्री रेट" : "Sell Rate"}</div>
+                        <div className="text-xs font-black text-amber-300 tnum">{fmtINR(sell)}</div>
+                      </div>
+                      <div>
+                        <div className="text-[9px] text-slate-400">{profitUnit !== null ? (isHi ? "मार्जिन" : "Margin") : (isHi ? "स्टॉक वैल्यू" : "Value")}</div>
+                        <div className={`text-xs font-extrabold tnum truncate ${profitUnit !== null ? (profitUnit >= 0 ? "text-emerald-300" : "text-rose-300") : "text-sky-300"} ${moneyCls}`}>
+                          {profitUnit !== null ? `${profitPct >= 0 ? "+" : ""}${profitPct}%` : fmtINR(qty * sell)}
+                        </div>
+                      </div>
                     </div>
+
+                    {/* Qty stepper + edit/delete */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <button onClick={() => adjustQty(it.id, -1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">-</button>
-                        <span className={`text-sm font-extrabold px-1.5 ${it.qty <= it.minAlert ? "text-rose-400" : "text-emerald-400"}`}>{it.qty}</span>
-                        <button onClick={() => adjustQty(it.id, 1)} className="ios-btn-glass w-8 h-8 rounded-full font-bold">+</button>
+                      <div className="flex items-center gap-1.5 bg-black/30 rounded-full px-1 py-0.5 border border-white/10">
+                        <button type="button" onClick={() => adjustQty(it.id, -1)} aria-label="Decrease quantity" className="w-7 h-7 rounded-full ios-btn-glass font-black text-sm flex items-center justify-center">−</button>
+                        <span className={`text-sm font-black px-2 tnum min-w-[28px] text-center ${isOut ? "text-rose-300" : isLow ? "text-amber-300" : "text-emerald-300"}`}>{qty}</span>
+                        <button type="button" onClick={() => adjustQty(it.id, 1)} aria-label="Increase quantity" className="w-7 h-7 rounded-full ios-btn-glass font-black text-sm flex items-center justify-center">+</button>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        <button onClick={() => startEdit(it)} className="ios-btn-glass border border-amber-400/40 px-3 py-1.5 rounded-full text-[11px] font-bold text-amber-200 inline-flex items-center gap-1">
-                          <Icon name="edit" size={12} /> {isHi ? "एडिट" : "Edit"}
+                        <button type="button" onClick={() => startEdit(it)} className="ios-btn-glass border border-amber-400/35 px-2.5 py-1.5 rounded-full text-[10.5px] font-bold text-amber-200 inline-flex items-center gap-1">
+                          <Icon name="edit" size={11} /> {isHi ? "एडिट" : "Edit"}
                         </button>
-                        <button onClick={() => deleteStock(it)} className="p-2 rounded-full bg-rose-500/25 text-rose-300"><Icon name="trash" size={14} /></button>
+                        <button type="button" onClick={() => deleteStock(it)} aria-label="Delete stock item" className="w-7 h-7 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-300 flex items-center justify-center"><Icon name="trash" size={12} /></button>
                       </div>
+                    </div>
+
+                    {/* Quick shop actions */}
+                    <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-white/[0.07]">
+                      {onAddToBill && (
+                        <button type="button" onClick={() => onAddToBill(it)} className="py-1.5 px-2 rounded-xl bg-amber-400/18 border border-amber-300/35 text-amber-200 text-[10.5px] font-extrabold flex items-center justify-center gap-1">
+                          <Icon name="plus" size={11} /> {isHi ? "बिल में जोड़ें" : "Add to Bill"}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => shareStockQuote(it)} className="py-1.5 px-2 rounded-xl bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[10.5px] font-bold flex items-center justify-center gap-1">
+                        <Icon name="whatsapp" size={12} /> {isHi ? "रेट शेयर" : "WA Quote"}
+                      </button>
                     </div>
                   </div>
                 );
@@ -7674,19 +7962,21 @@
             </div>
           )}
 
-          {zoomPhoto && (
-            <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4" onClick={() => setZoomPhoto(null)}>
-              <div className="ios-glass-sheet rounded-[28px] p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
+          {/* Fullscreen Stock Photo Zoom Modal (portal escapes ios-view-enter stacking context) */}
+          {zoomPhoto && ReactDOM.createPortal(
+            <div className="fixed inset-0 z-[85] ios27-backdrop flex items-center justify-center p-4 no-print" onClick={() => setZoomPhoto(null)}>
+              <div className="ios27-sheet rounded-[30px] p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="font-bold text-sm truncate">{zoomPhoto.name}</div>
-                    <div className="text-xs text-amber-300 font-extrabold">{zoomPhoto.category} • {fmtINR(zoomPhoto.sellRate)} / {zoomPhoto.unit === "piece" ? t.piece : t.sheet}</div>
+                    <div className="font-extrabold text-sm text-white truncate">{zoomPhoto.name}</div>
+                    <div className="text-xs text-amber-300 font-extrabold tnum">{zoomPhoto.category} • {fmtINR(zoomPhoto.sellRate)} / {zoomPhoto.unit === "piece" ? t.piece : t.sheet}</div>
                   </div>
-                  <button type="button" onClick={() => setZoomPhoto(null)}><Icon name="close" size={18} /></button>
+                  <button type="button" onClick={() => setZoomPhoto(null)} className="w-8 h-8 rounded-full ios-btn-glass flex items-center justify-center"><Icon name="close" size={16} /></button>
                 </div>
                 <img src={zoomPhoto.url} alt={zoomPhoto.name} className="w-full max-h-[68vh] object-contain rounded-2xl bg-black/40" />
               </div>
-            </div>
+            </div>,
+            document.body
           )}
         </div>
       );
@@ -7891,8 +8181,17 @@
       const [aiShow, setAiShow] = useState(false);
       const [aiTesting, setAiTesting] = useState(false);
       const [aiMsg, setAiMsg] = useState(() => getGeminiKey() ? `✓ Saved (${getGeminiModel() || "auto-detect"})` : "");
+      const [expTitle, setExpTitle] = useState("");
+      const [expAmt, setExpAmt] = useState("");
       useEffect(() => { setS(data.settings); }, [data.settings]);
       const isHiS = data.lang === "hi";
+      const jumpTo = (id) => {
+        haptic(6); playChime("tap");
+        try {
+          const el = document.getElementById(id);
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch {}
+      };
       const handleQrFileChange = async (e) => {
         const file = e.target.files?.[0];
         e.target.value = "";
@@ -7943,12 +8242,38 @@
         await onLinkPartner(partnerInput.trim());
         setPartnerInput("");
       };
-      const saveSettings = (e) => { e.preventDefault(); setData((d) => ({ ...d, settings: s })); notify(t.save + " ✓"); };
+      const saveSettings = (e) => {
+        e.preventDefault();
+        haptic(12); playChime("save");
+        const nextS = { ...s, defaultGst: Math.max(0, Math.min(100, Number(s.defaultGst ?? 18) || 0)) };
+        setS(nextS);
+        setData((d) => ({ ...d, settings: nextS }));
+        notify(t.save + " ✓");
+      };
+      const setQuickDefaultGst = (rate) => {
+        haptic(6); playChime("tap");
+        const nextS = { ...s, defaultGst: rate };
+        setS(nextS);
+        setData((d) => ({ ...d, settings: nextS }));
+        notify(isHiS ? `डिफ़ॉल्ट GST ${rate}% सेट ✓` : `Default GST set to ${rate}% ✓`);
+      };
+      const addExpenseQuick = (e) => {
+        e.preventDefault();
+        const amt = Math.max(0, Number(expAmt || 0));
+        if (!expTitle.trim() || amt <= 0) return;
+        haptic(10); playChime("tap");
+        const entry = { id: uid(), title: expTitle.trim(), amount: amt, date: todayStr() };
+        setData((d) => ({ ...d, expenses: [entry, ...(d.expenses || [])] }));
+        setExpTitle(""); setExpAmt("");
+        notify(isHiS ? "खर्च जोड़ा गया ✓" : "Expense added ✓");
+      };
       const exportData = () => {
+        haptic(10); playChime("tap");
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a"); a.href = url; a.download = `rc-plywood-backup-${todayStr()}.json`; a.click();
         setTimeout(() => URL.revokeObjectURL(url), 3000);
+        notify(isHiS ? "बैकअप JSON डाउनलोड ✓" : "Backup exported ✓");
       };
       const importData = (e) => {
         const file = e.target.files?.[0]; if (!file) return;
@@ -7958,6 +8283,7 @@
             const parsed = JSON.parse(String(reader.result || ""));
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Invalid format");
             setData(normalizeAppState(parsed));
+            playChime("save");
             notify("Restored ✓");
           } catch {
             notify("Invalid JSON backup file");
@@ -7997,25 +8323,134 @@
         } catch (err) { notify("Sync Pull failed: " + err.message); }
       };
 
+      // Profile completeness & storage stats
+      const profileChecks = [
+        Boolean(String(s.shopName || "").trim()),
+        Boolean(String(s.phone || "").trim()),
+        Boolean(String(s.gstin || "").trim()),
+        Boolean(String(s.email || "").trim()),
+        Boolean(String(s.address || "").trim()),
+        Boolean(String(s.bankName || "").trim() && String(s.accountNo || "").trim()),
+        Boolean(String(s.upiId || "").trim()),
+        Boolean(paymentQrUrl)
+      ];
+      const profilePct = Math.round((profileChecks.filter(Boolean).length / profileChecks.length) * 100);
+      const totalExp = (data.expenses || []).reduce((sum, ex) => sum + Math.max(0, Number(ex.amount || 0)), 0);
+      const storageKB = useMemo(() => {
+        try {
+          let bytes = 0;
+          for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i) || "";
+            if (k.startsWith("rc_plywood")) bytes += (k.length + (localStorage.getItem(k) || "").length) * 2;
+          }
+          return Math.max(1, Math.round(bytes / 1024));
+        } catch { return 0; }
+      }, [data.bills?.length, data.customers?.length, data.stock?.length, data.expenses?.length, paymentQrUrl]);
+      const storagePct = Math.min(100, Math.round((storageKB / 5120) * 100));
+      const aiActive = Boolean(getGeminiKey());
+
+      const jumpChips = [
+        { id: "rc-set-style", label: isHiS ? "🎨 लुक" : "🎨 Style" },
+        { id: "rc-set-cloud", label: isHiS ? "☁ क्लाउड" : "☁ Cloud" },
+        { id: "rc-set-shop", label: isHiS ? "🏪 दुकान" : "🏪 Shop" },
+        { id: "rc-set-qr", label: "QR" },
+        { id: "rc-set-ai", label: isHiS ? "✨ AI की" : "✨ AI Key" },
+        { id: "rc-set-exp", label: isHiS ? "💸 खर्च" : "💸 Exp." },
+        { id: "rc-set-backup", label: isHiS ? "💾 बैकअप" : "💾 Backup" }
+      ];
+
       return (
-        <div className="space-y-5 max-w-2xl">
-          <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.settings}</h1>
+        <div className="space-y-4 pb-28 max-w-2xl ios-view-enter">
+          {/* Header */}
+          <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
+            <div>
+              <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold">
+                {isHiS ? "कंट्रोल हब • v36" : "CONTROL HUB • v36"}
+              </p>
+              <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.settings}</h1>
+            </div>
+            <button type="button" onClick={() => { haptic(8); playChime("tap"); toggleLang(); }} className="ios27-chip px-3.5 py-2 rounded-full text-xs font-extrabold text-amber-200 flex items-center gap-1.5">
+              🌐 {data.lang === "en" ? "हिंदी" : "English"}
+            </button>
+          </div>
 
-          {onUpdatePref && (
-            <CustomizationStudio
-              lang={data.lang || "en"}
-              prefs={prefs}
-              appTheme={appTheme}
-              soundOn={soundOn}
-              onUpdatePref={onUpdatePref}
-              onResetPrefs={onResetPrefs}
-              onSetTheme={onSetTheme}
-              onToggleSound={onToggleSound}
-              notify={notify}
-            />
-          )}
+          {/* Account & Profile Completeness Hero Card */}
+          <div className="lux-hero-card rounded-[28px] p-4 sm:p-5 space-y-3.5">
+            <div className="relative z-10 flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-[10.5px] uppercase tracking-[0.14em] text-amber-200/80 font-bold truncate">
+                  {cloudUser ? (cloudUser.email || "Google Account") : (isHiS ? "लोकल मोड (ऑफ़लाइन तैयार)" : "LOCAL MODE • OFFLINE READY")}
+                </div>
+                <div className="text-xl sm:text-2xl font-extrabold tracking-tight text-white truncate mt-0.5">{s.shopName || "R.C. Plywood"}</div>
+              </div>
+              <span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
+                cloudStatus === "synced" ? "bg-emerald-500/20 border-emerald-400/35 text-emerald-300" :
+                cloudStatus === "syncing" ? "bg-sky-500/20 border-sky-400/35 text-sky-300" :
+                cloudStatus === "error" ? "bg-rose-500/20 border-rose-400/35 text-rose-300" :
+                "bg-white/10 border-white/15 text-slate-200"
+              }`}>
+                {cloudStatus === "synced" ? (isJointLinked ? (isHiS ? "2-ID सिंक ✓" : "2-ID Sync ✓") : t.cloudConnected) :
+                 cloudStatus === "syncing" ? t.cloudSyncing :
+                 cloudStatus === "error" ? t.cloudError : t.cloudOffline}
+              </span>
+            </div>
 
-          <div className="ios-glass-sheet border border-emerald-400/30 rounded-[30px] p-5 space-y-3.5">
+            <div className="relative z-10 space-y-1.5">
+              <div className="flex items-center justify-between text-[10.5px]">
+                <span className="text-slate-300 font-semibold">{isHiS ? "दुकान प्रोफ़ाइल (बिल, बैंक, QR)" : "Shop Profile Completeness"}</span>
+                <span className={`font-extrabold tnum ${profilePct >= 85 ? "text-emerald-300" : "text-amber-300"}`}>{profilePct}%</span>
+              </div>
+              <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+                <div className="h-full rounded-full bg-gradient-to-r from-amber-300 via-emerald-400 to-sky-400 transition-all duration-300" style={{ width: `${profilePct}%` }} />
+              </div>
+            </div>
+
+            <div className="relative z-10 grid grid-cols-4 gap-1.5">
+              <div className="rounded-[16px] bg-black/28 border border-white/[0.08] px-2 py-1.5 text-center">
+                <div className="text-[9px] text-slate-400">{isHiS ? "बिल" : "Bills"}</div>
+                <div className="text-sm font-black text-amber-200 tnum">{(data.bills || []).length}</div>
+              </div>
+              <div className="rounded-[16px] bg-black/28 border border-white/[0.08] px-2 py-1.5 text-center">
+                <div className="text-[9px] text-slate-400">{isHiS ? "खाता" : "Khata"}</div>
+                <div className="text-sm font-black text-emerald-300 tnum">{(data.customers || []).length}</div>
+              </div>
+              <div className="rounded-[16px] bg-black/28 border border-white/[0.08] px-2 py-1.5 text-center">
+                <div className="text-[9px] text-slate-400">{isHiS ? "स्टॉक" : "Stock"}</div>
+                <div className="text-sm font-black text-sky-300 tnum">{(data.stock || []).length}</div>
+              </div>
+              <div className="rounded-[16px] bg-black/28 border border-white/[0.08] px-2 py-1.5 text-center">
+                <div className="text-[9px] text-slate-400">{isHiS ? "GST" : "GST"}</div>
+                <div className="text-sm font-black text-white tnum">{Number(s.defaultGst ?? 18)}%</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick-Jump Section Strip */}
+          <div className="flex gap-1.5 overflow-x-auto ios27-no-scroll pb-0.5">
+            {jumpChips.map((ch) => (
+              <button key={ch.id} type="button" onClick={() => jumpTo(ch.id)} className="ios27-chip px-3 py-1.5 rounded-full text-[11px] font-bold text-slate-200 shrink-0 hover:border-amber-300/45 transition-all">
+                {ch.label}
+              </button>
+            ))}
+          </div>
+
+          <div id="rc-set-style" className="scroll-mt-20">
+            {onUpdatePref && (
+              <CustomizationStudio
+                lang={data.lang || "en"}
+                prefs={prefs}
+                appTheme={appTheme}
+                soundOn={soundOn}
+                onUpdatePref={onUpdatePref}
+                onResetPrefs={onResetPrefs}
+                onSetTheme={onSetTheme}
+                onToggleSound={onToggleSound}
+                notify={notify}
+              />
+            )}
+          </div>
+
+          <div id="rc-set-cloud" className="scroll-mt-20 ios-glass-sheet border border-emerald-400/30 rounded-[30px] p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-bold text-sm text-emerald-300 flex items-center gap-2"><Icon name={cloudUser ? "cloudCheck" : "cloud"} size={17} /> {t.cloudTitle}</h2>
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -8128,13 +8563,18 @@
             )}
           </div>
 
-          <form onSubmit={saveSettings} className="ios-glass-sheet rounded-[30px] p-5 space-y-4">
-            <h2 className="font-bold text-sm text-amber-300">{t.shopDetails}</h2>
+          <form id="rc-set-shop" onSubmit={saveSettings} className="scroll-mt-20 ios-glass-sheet rounded-[30px] p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-amber-300">{t.shopDetails}</h2>
+              <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border tnum ${profilePct >= 85 ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300" : "bg-amber-400/15 border-amber-300/35 text-amber-200"}`}>
+                {profilePct}% {isHiS ? "तैयार" : "Ready"}
+              </span>
+            </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <div><label className="text-xs text-white/65 block mb-1">{t.shopName}</label><input value={s.shopName} onChange={(e) => setS({ ...s, shopName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               <div><label className="text-xs text-white/65 block mb-1">{t.ownerName}</label><input value={s.ownerName} onChange={(e) => setS({ ...s, ownerName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-white/65 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.phone}</label><input value={s.phone} onChange={(e) => setS({ ...s, phone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" /></div>
+              <div><label className="text-xs text-white/65 block mb-1">{t.gstin}</label><input value={s.gstin} onChange={(e) => setS({ ...s, gstin: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm font-mono uppercase" /></div>
               <div className="sm:col-span-2">
                 <label className="text-xs text-white/65 block mb-1 flex items-center gap-1.5"><Icon name="mail" size={12} className="text-amber-300" /> {t.email}</label>
                 <input type="email" value={s.email || ""} onChange={(e) => setS({ ...s, email: e.target.value })} placeholder="rcplywood@gmail.com" className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" />
@@ -8143,17 +8583,36 @@
             </div>
             <div><label className="text-xs text-white/65 block mb-1">{t.address}</label><input value={s.address} onChange={(e) => setS({ ...s, address: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
 
+            {/* Default GST Rate Selector (whitelisted in firestore.rules) */}
+            <div className="ios-glass-tile rounded-[22px] p-3.5 space-y-2 border border-white/10">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-amber-200">{isHiS ? "डिफ़ॉल्ट GST रेट (नए बिल, कैलकुलेटर व स्कैनर के लिए)" : "Default GST Rate (New Bill, Calc & AI Scan)"}</span>
+                <span className="text-xs font-black text-emerald-300 tnum">{Number(s.defaultGst ?? 18)}%</span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5">
+                {[0, 5, 12, 18, 28].map((rate) => {
+                  const act = Number(s.defaultGst ?? 18) === rate;
+                  return (
+                    <button key={rate} type="button" onClick={() => setQuickDefaultGst(rate)}
+                      className={`py-2 rounded-xl text-xs font-extrabold tnum transition-all ${act ? "ios26-pill-active font-black" : "ios27-chip text-slate-200"}`}>
+                      {rate}%
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="pt-2 border-t border-white/15 space-y-4">
               <h2 className="font-bold text-sm text-amber-300">{t.bankDetails}</h2>
               <div className="grid sm:grid-cols-2 gap-3">
                 <div><label className="text-xs text-white/65 block mb-1">{t.bankName}</label><input value={s.bankName || ""} onChange={(e) => setS({ ...s, bankName: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.accountNo}</label><input value={s.accountNo || ""} onChange={(e) => setS({ ...s, accountNo: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.ifscCode}</label><input value={s.ifscCode || ""} onChange={(e) => setS({ ...s, ifscCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm font-mono uppercase" /></div>
+                <div><label className="text-xs text-white/65 block mb-1">{t.payPhone}</label><input value={s.payPhone || ""} onChange={(e) => setS({ ...s, payPhone: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm tnum" /></div>
                 <div className="sm:col-span-2"><label className="text-xs text-white/65 block mb-1">{t.upiId}</label><input value={s.upiId || ""} onChange={(e) => setS({ ...s, upiId: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
               </div>
 
-              <div className="ios-glass-tile border border-amber-300/25 rounded-[22px] p-3.5 space-y-3">
+              <div id="rc-set-qr" className="scroll-mt-20 ios-glass-tile border border-amber-300/25 rounded-[22px] p-3.5 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-amber-200 flex items-center gap-1.5"><Icon name="qr" size={14} className="text-amber-300" /> {t.paymentQr}</div>
@@ -8202,18 +8661,14 @@
                       <input type="file" accept="image/*" capture="environment" onChange={handleQrFileChange} className="hidden" />
                     </label>
                     {paymentQrUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setQrZoom(true)}
-                        className="ios-btn-glass px-3 py-2 rounded-full text-[11px] font-bold text-sky-200"
-                      >
+                      <button type="button" onClick={() => setQrZoom(true)} className="ios-btn-glass px-3 py-2 rounded-full text-[11px] font-bold text-sky-200">
                         {isHiS ? "बड़ा देखें" : "Zoom"}
                       </button>
                     )}
                     {paymentQrUrl && onRemovePaymentQr && (
                       <button
                         type="button"
-                        onClick={() => { if (confirm(isHiS ? "पेमेंट QR कोड हटाना चाहते हैं?" : "Remove Payment QR Code?")) onRemovePaymentQr(); }}
+                        onClick={() => { if (window.confirm(isHiS ? "पेमेंट QR कोड हटाना चाहते हैं?" : "Remove Payment QR Code?")) onRemovePaymentQr(); }}
                         className="px-3 py-2 rounded-full bg-rose-500/20 text-rose-300 text-[11px] font-bold"
                       >
                         {t.removeQr}
@@ -8224,12 +8679,12 @@
               </div>
             </div>
 
-            {qrZoom && paymentQrUrl && (
-              <div onClick={() => setQrZoom(false)} className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-                <div onClick={(e) => e.stopPropagation()} className="ios-glass-sheet rounded-[30px] p-5 w-full max-w-xs text-center space-y-3 border border-amber-300/35">
+            {qrZoom && paymentQrUrl && ReactDOM.createPortal(
+              <div onClick={() => setQrZoom(false)} className="fixed inset-0 z-[85] ios27-backdrop flex items-center justify-center p-4 no-print">
+                <div onClick={(e) => e.stopPropagation()} className="ios27-sheet rounded-[30px] p-5 w-full max-w-xs text-center space-y-3 border border-amber-300/35">
                   <div className="flex items-center justify-between">
                     <div className="text-sm font-extrabold text-amber-300 flex items-center gap-1.5"><Icon name="qr" size={16} /> {s.shopName || "R.C. Plywood"}</div>
-                    <button type="button" onClick={() => setQrZoom(false)} className="p-1 rounded-full bg-white/10"><Icon name="close" size={16} /></button>
+                    <button type="button" onClick={() => setQrZoom(false)} className="w-8 h-8 rounded-full ios-btn-glass flex items-center justify-center"><Icon name="close" size={16} /></button>
                   </div>
                   <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-inner">
                     <img src={paymentQrUrl} alt="Payment QR Fullscreen" className="w-full aspect-square object-contain mx-auto" />
@@ -8244,17 +8699,23 @@
                     )}
                   </div>
                 </div>
-              </div>
+              </div>,
+              document.body
             )}
 
-            <div className="flex flex-wrap gap-3 pt-1">
-              <button type="submit" className="ios-btn-gold px-5 py-2.5 rounded-full text-xs">{t.saveSettings}</button>
+            <div className="flex flex-wrap gap-2.5 pt-1">
+              <button type="submit" className="flex-1 sm:flex-none ios-btn-gold px-6 py-2.5 rounded-full text-xs font-black">{t.saveSettings}</button>
               <button type="button" onClick={toggleLang} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">Language: {data.lang === "en" ? "English" : "हिंदी"}</button>
             </div>
           </form>
 
-          <div className="ios-glass-sheet border border-amber-400/35 rounded-[30px] p-5 space-y-3">
-            <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="camera" size={16} /> {isHiS ? "हाथ से लिखे बिल का AI स्कैनर (Free)" : "AI Handwritten Bill Scanner (Free)"}</h2>
+          <div id="rc-set-ai" className="scroll-mt-20 ios-glass-sheet border border-amber-400/35 rounded-[30px] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-amber-300 flex items-center gap-2"><Icon name="camera" size={16} /> {isHiS ? "हाथ से लिखे बिल का AI स्कैनर (Free)" : "AI Handwritten Bill Scanner (Free)"}</h2>
+              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold border ${aiActive ? "bg-emerald-500/20 border-emerald-400/35 text-emerald-300" : "bg-white/10 border-white/15 text-slate-300"}`}>
+                {aiActive ? (isHiS ? "चालू ✓" : "Active ✓") : (isHiS ? "सेट नहीं" : "Not Set")}
+              </span>
+            </div>
             <p className="text-[11px] text-white/70 leading-relaxed">
               {isHiS
                 ? "पीली कच्ची पर्ची और हाथ से लिखे बिल (गोल संख्या ②, बिना रेट वाले Amount) को सही-सही पढ़ने के लिए Google AI Studio की फ्री API कुंजी लगाएँ (कोई कार्ड नहीं)। यह कुंजी सिर्फ़ आपके इसी फ़ोन में सेव रहती है।"
@@ -8280,7 +8741,7 @@
               <button type="button" disabled={aiTesting} onClick={saveAndTestAiKey} className="ios-btn-gold px-4 py-2 rounded-full text-xs">
                 {aiTesting ? (isHiS ? "जाँच रहा है..." : "Testing...") : (isHiS ? "सेव + जाँचें" : "Save & Test")}
               </button>
-              {getGeminiKey() && (
+              {aiActive && (
                 <button type="button" onClick={() => { setAiKey(""); setGeminiKey(""); setGeminiModel(""); setAiMsg(""); notify(isHiS ? "AI कुंजी हटाई गई" : "AI key removed"); }} className="ios-btn-glass px-3.5 py-2 rounded-full text-xs font-bold text-rose-300">
                   {isHiS ? "हटाएँ" : "Clear"}
                 </button>
@@ -8289,38 +8750,72 @@
             </div>
           </div>
 
-          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
-            <h2 className="font-bold text-sm text-amber-300 flex items-center gap-2"><Icon name="sync" size={16} /> {t.syncTitle}</h2>
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
-              <div><label className="text-xs text-white/65 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2.5 text-sm" /></div>
+          {/* Shop Expenses Manager (Always Accessible + Quick Add) */}
+          <div id="rc-set-exp" className="scroll-mt-20 ios-glass-sheet rounded-[30px] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-rose-300 flex items-center gap-1.5">💸 {t.totalExpenses}</h2>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-500/15 border border-rose-400/30 text-rose-200 tnum">{fmtINR(totalExp)}</span>
             </div>
-            <div className="flex flex-wrap gap-2.5 items-center">
-              <button type="button" onClick={pushSync} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs">{t.pushData}</button>
-              <button type="button" onClick={pullSync} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold">{t.pullData}</button>
-              {s.lastSynced && <span className="text-[11px] text-emerald-300">Last: {s.lastSynced}</span>}
-            </div>
+            <form onSubmit={addExpenseQuick} className="flex gap-1.5 items-center">
+              <input required value={expTitle} onChange={(e) => setExpTitle(e.target.value)} placeholder={isHiS ? "खर्च (भाड़ा, चाय...)" : "Expense (Freight...)"} className="flex-1 min-w-0 ios-input rounded-2xl px-3 py-2 text-xs" />
+              <input required type="number" min="1" value={expAmt} onChange={(e) => setExpAmt(e.target.value)} placeholder="₹" className="w-[74px] shrink-0 ios-input rounded-2xl px-2.5 py-2 text-xs font-bold tnum text-center" />
+              <button type="submit" className="ios-btn-gold px-3.5 py-2 rounded-2xl text-xs font-black shrink-0">+ {isHiS ? "जोड़ें" : "Add"}</button>
+            </form>
+            {(data.expenses || []).length > 0 && (
+              <div className="space-y-2 max-h-64 overflow-y-auto ios27-no-scroll">
+                {data.expenses.map((ex) => (
+                  <div key={ex.id} className="ios-glass-tile rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-white truncate">{ex.title}</div>
+                      <div className="text-[10px] text-white/50 tnum">{ex.date}</div>
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="font-extrabold text-rose-300 tnum">{fmtINR(ex.amount)}</span>
+                      <button type="button" aria-label="Delete expense" onClick={() => { haptic(8); setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) })); notify(isHiS ? "खर्च हटाया गया" : "Expense removed"); }} className="w-7 h-7 rounded-full bg-rose-500/18 text-rose-300 flex items-center justify-center"><Icon name="trash" size={12} /></button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          {data.expenses.length > 0 && (
-            <div className="ios-glass-sheet rounded-[30px] p-5 space-y-2.5">
-              <h2 className="font-bold text-sm text-rose-300">{t.totalExpenses}</h2>
-              {data.expenses.map((ex) => (
-                <div key={ex.id} className="ios-glass-tile rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
-                  <div><div className="font-bold">{ex.title}</div><div className="text-white/55">{ex.date}</div></div>
-                  <div className="flex items-center gap-3"><span className="font-extrabold text-rose-300">{fmtINR(ex.amount)}</span><button onClick={() => setData((d) => ({ ...d, expenses: d.expenses.filter((x) => x.id !== ex.id) }))} className="text-rose-400"><Icon name="trash" size={14} /></button></div>
-                </div>
-              ))}
+          {/* Backup, Storage Health & Data Control */}
+          <div id="rc-set-backup" className="scroll-mt-20 ios-glass-sheet rounded-[30px] p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-extrabold text-sm text-white">💾 {t.backupRestore}</h2>
+              <span className="text-[10.5px] font-bold text-sky-300 tnum">{storageKB} KB / ~5 MB</span>
             </div>
-          )}
+            <div className="h-2 rounded-full bg-white/[0.08] overflow-hidden border border-white/[0.08]">
+              <div className={`h-full rounded-full transition-all duration-300 ${storagePct > 75 ? "bg-rose-400" : "bg-gradient-to-r from-sky-400 to-emerald-400"}`} style={{ width: `${Math.max(2, storagePct)}%` }} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={exportData} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 text-emerald-200"><Icon name="download" size={15} /> {t.exportJson}</button>
+              <label className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer text-sky-200"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
+              <button type="button" onClick={() => { if (window.confirm(isHiS ? "चेतावनी: क्या आप ऐप का पूरा डेटा मिटाना चाहते हैं?" : "Reset all data?")) { onResetAllData(); } }} className="px-4 py-2.5 rounded-full bg-rose-500/20 border border-rose-400/35 text-rose-300 text-xs font-bold">{t.clearAll}</button>
+            </div>
 
-          <div className="ios-glass-sheet rounded-[30px] p-5 space-y-3">
-            <h2 className="font-bold text-sm">{t.backupRestore}</h2>
-            <div className="flex flex-wrap gap-2.5">
-              <button onClick={exportData} className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5"><Icon name="download" size={15} /> {t.exportJson}</button>
-              <label className="ios-btn-glass px-4 py-2.5 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"><Icon name="upload" size={15} /> {t.importJson}<input type="file" accept=".json" onChange={importData} className="hidden" /></label>
-              <button onClick={() => { if (confirm("Reset all data?")) { onResetAllData(); } }} className="px-4 py-2.5 rounded-full bg-rose-500/25 text-rose-300 text-xs font-bold">{t.clearAll}</button>
-            </div>
+            {/* Collapsible Legacy Cloudflare Worker Sync */}
+            <details className="pt-2 border-t border-white/10 group">
+              <summary className="cursor-pointer text-[11px] font-bold text-slate-400 hover:text-amber-200 list-none flex items-center justify-between py-1">
+                <span className="flex items-center gap-1.5"><Icon name="sync" size={13} /> {t.syncTitle} (Optional)</span>
+                <span className="text-[10px] opacity-70 group-open:rotate-180 transition-transform">▾</span>
+              </summary>
+              <div className="pt-3 space-y-3">
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div><label className="text-xs text-white/65 block mb-1">{t.syncCode}</label><input value={s.syncCode || ""} onChange={(e) => setS({ ...s, syncCode: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2 text-xs" /></div>
+                  <div><label className="text-xs text-white/65 block mb-1">{t.workerUrl}</label><input value={s.workerUrl || ""} onChange={(e) => setS({ ...s, workerUrl: e.target.value })} className="w-full ios-input rounded-2xl px-3.5 py-2 text-xs" /></div>
+                </div>
+                <div className="flex flex-wrap gap-2 items-center">
+                  <button type="button" onClick={pushSync} className="ios-btn-gold px-4 py-2 rounded-full text-xs">{t.pushData}</button>
+                  <button type="button" onClick={pullSync} className="ios-btn-glass px-4 py-2 rounded-full text-xs font-bold">{t.pullData}</button>
+                  {s.lastSynced && <span className="text-[10.5px] text-emerald-300">Last: {s.lastSynced}</span>}
+                </div>
+              </div>
+            </details>
+          </div>
+
+          <div className="text-center text-[10px] text-slate-500 font-semibold pt-1 pb-2">
+            R.C. Plywood Ultra • v36 • Single-File Fast Engine • Free Starter Tier
           </div>
         </div>
       );

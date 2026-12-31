@@ -1,4 +1,4 @@
-const CACHE_NAME = "rc-plywood-shell-v35";
+const CACHE_NAME = "rc-plywood-shell-v36";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
