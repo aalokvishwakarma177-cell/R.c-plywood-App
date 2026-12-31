@@ -2645,7 +2645,69 @@
 
     const GEMINI_KEY_STORAGE = "rc_plywood_gemini_key";
     const GEMINI_MODEL_STORAGE = "rc_plywood_gemini_model";
-    const GEMINI_DEFAULT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.1-flash-lite", "gemini-2.5-flash"];
+    const GEMINI_MODELS_CACHE_KEY = "rc_plywood_gemini_models_list_v1";
+    const AI_PREFS_STORAGE = "rc_plywood_ai_prefs_v1";
+    const GEMINI_DEFAULT_MODELS = [
+      "gemini-2.5-flash",
+      "gemini-2.5-pro",
+      "gemini-2.0-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-3.8-flash",
+      "gemini-3.6-flash",
+      "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite"
+    ];
+    const DEFAULT_AI_PREFS = {
+      modelPref: "auto",      // "auto" | exact model ID
+      replyLang: "auto",      // "auto" | "hi" | "hinglish" | "en"
+      persona: "munim",       // "munim" | "sales" | "guru" | "friendly"
+      depth: "balanced",      // "short" | "balanced" | "detailed"
+      scanMode: "ultra",      // "ultra" | "hindi" | "balanced"
+      useShopContext: true,
+      customNote: ""
+    };
+
+    const getAiPrefs = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(AI_PREFS_STORAGE) || "null");
+        if (!raw || typeof raw !== "object") return { ...DEFAULT_AI_PREFS };
+        return {
+          modelPref: String(raw.modelPref || "auto").trim() || "auto",
+          replyLang: ["auto", "hi", "hinglish", "en"].includes(raw.replyLang) ? raw.replyLang : "auto",
+          persona: ["munim", "sales", "guru", "friendly"].includes(raw.persona) ? raw.persona : "munim",
+          depth: ["short", "balanced", "detailed"].includes(raw.depth) ? raw.depth : "balanced",
+          scanMode: ["ultra", "hindi", "balanced"].includes(raw.scanMode) ? raw.scanMode : "ultra",
+          useShopContext: raw.useShopContext !== false,
+          customNote: String(raw.customNote || "").slice(0, 260)
+        };
+      } catch {
+        return { ...DEFAULT_AI_PREFS };
+      }
+    };
+    const saveAiPrefs = (patch) => {
+      try {
+        const next = { ...getAiPrefs(), ...(patch || {}) };
+        next.customNote = String(next.customNote || "").slice(0, 260);
+        localStorage.setItem(AI_PREFS_STORAGE, JSON.stringify(next));
+        try { window.dispatchEvent(new CustomEvent("rc-ai-prefs-changed", { detail: next })); } catch {}
+        return next;
+      } catch {
+        return { ...DEFAULT_AI_PREFS };
+      }
+    };
+
+    const getCachedGeminiModelList = () => {
+      try {
+        const arr = JSON.parse(localStorage.getItem(GEMINI_MODELS_CACHE_KEY) || "[]");
+        return Array.isArray(arr) ? arr.filter((x) => typeof x === "string" && x) : [];
+      } catch { return []; }
+    };
+    const saveCachedGeminiModelList = (list) => {
+      try {
+        const clean = Array.from(new Set((list || []).filter((x) => typeof x === "string" && x))).slice(0, 14);
+        localStorage.setItem(GEMINI_MODELS_CACHE_KEY, JSON.stringify(clean));
+      } catch {}
+    };
 
     const getGeminiKey = () => {
       try { return String(localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch { return ""; }
@@ -2668,6 +2730,20 @@
       } catch {}
     };
 
+    const buildGeminiModelQueue = (overridePref = "") => {
+      const prefs = getAiPrefs();
+      const pref = String(overridePref || prefs.modelPref || "auto").trim();
+      const cached = getGeminiModel();
+      const discovered = getCachedGeminiModelList();
+      const raw = [
+        pref && pref !== "auto" ? pref : "",
+        cached,
+        ...GEMINI_DEFAULT_MODELS,
+        ...discovered
+      ];
+      return raw.filter((v, i, arr) => v && arr.indexOf(v) === i);
+    };
+
     const parseGeminiError = async (resp) => {
       const errTxt = await resp.text().catch(() => "");
       let msg = `HTTP ${resp.status}`;
@@ -2688,15 +2764,26 @@
       const usable = (json?.models || [])
         .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
         .map((m) => String(m.name || "").replace(/^models\//, ""))
-        .filter((n) => /flash/i.test(n) && !/image|tts|audio|video|embedding|live|thinking/i.test(n));
+        .filter((n) => /(flash|pro)/i.test(n) && !/image|tts|audio|video|embedding|live|imagen|veo|robotics|aqa/i.test(n));
       const ordered = [];
       for (const pref of GEMINI_DEFAULT_MODELS) {
         if (usable.includes(pref)) ordered.push(pref);
       }
-      for (const u of usable) {
-        if (!ordered.includes(u)) ordered.push(u);
-      }
-      return ordered.length ? ordered : [...GEMINI_DEFAULT_MODELS];
+      // Prefer newer Gemini version numbers (e.g. 2.5, 3.x) next, flash before pro-preview
+      const rest = usable
+        .filter((u) => !ordered.includes(u))
+        .sort((a, b) => {
+          const score = (s) => {
+            const v = parseFloat((s.match(/gemini-(\d+(?:\.\d+)?)/i) || [])[1] || "0");
+            const isFlash = /flash/i.test(s) && !/lite/i.test(s) ? 0.3 : (/pro/i.test(s) ? 0.25 : 0.1);
+            const isExp = /preview|exp|beta/i.test(s) ? -0.15 : 0;
+            return v + isFlash + isExp;
+          };
+          return score(b) - score(a);
+        });
+      const finalList = [...ordered, ...rest];
+      if (finalList.length) saveCachedGeminiModelList(finalList);
+      return finalList.length ? finalList : [...GEMINI_DEFAULT_MODELS];
     };
 
     const extractGeminiText = (json) => {
@@ -2746,34 +2833,52 @@
           if (err.status === 401 || err.status === 403) throw err;
         }
       }
-      throw lastErr || new Error("No working Flash model found for this key");
+      throw lastErr || new Error("No working Gemini model found for this key");
     };
+
+    const PLYWOOD_EXPERT_KB = [
+      "Indian Plywood & Hardware Expert Knowledge:",
+      "- Grades: BWP/Marine (IS:710, boiling waterproof — kitchen sink/bathroom/exterior), BWR (IS:303, boiling water resistant — kitchen/humid rooms), MR/Commercial (IS:303, moisture resistant — dry bedroom wardrobes/TV units), Blockboard (BB, pinewood core — long shutter doors/shelves), HDHMR (high density moisture resistant — modular kitchen/CNC), MDF (smooth indoor craft/back panel), Flush Door (FD, solid/hollow). ",
+      "- Standard sheet sizes: 8×4 ft (32 sq.ft), 7×4 ft (28 sq.ft), 6×4 ft (24 sq.ft), 8×3 ft (24 sq.ft), 7×3 ft (21 sq.ft), 6×3 ft (18 sq.ft). Thickness: 4mm, 6mm, 9mm, 12mm, 16mm, 18mm, 19mm, 25mm.",
+      "- HSN & typical GST (India): Plywood/Blockboard/Flush Door = 4412 (18%), MDF/HDF/HDHMR = 4411 (18%), Laminate/Sunmica = 4823/3921 (18%), Decorative Paper/Masking Tape = 4811/3919 (18%), Fevicol/Adhesives = 3506 (18%), Hinges/Channels/Handles/Locks/Tower Bolts = 8302 (18%), Screws/Nails/Wire Kila = 7317 (18%).",
+      "- Common Hindi/Hinglish shorthand: प्लाई/ply, बो./BB (blockboard), फ.डो./FD (flush door), सनमाइका/माइका/Lam (laminate), फेविकोल/Fev (adhesive), टेप/मास्किंग/MT (masking tape), पट्टी/बीडिंग (batten/beading), कील/स्क्रू (nail/screw), कब्जा (hinge), चैनल (telescopic channel), हैंडल/ताला (handle/lock), बंडल (bundle), पीस/नग/pc/nos (piece), वर्गफुट/SF/sft (sq.ft), मो./mm (thickness).",
+      "- Rough carpentry sheet thumb rules (8×4 ft = 32 sq.ft): Standard 6×7 ft wardrobe ≈ 8–11 sheets (18mm) + 2–3 sheets (6mm back) + 8–10 laminates + 1–2kg Fevicol; Queen/King box bed ≈ 5–7 sheets (18mm) + 2 sheets (12mm/6mm) + 4–6 laminates; Single door ≈ 1 Flush Door + frame; Modular kitchen (10ft) ≈ 10–14 BWP/HDHMR sheets + 2–3kg Fevicol SH/Marine."
+    ].join("\n");
 
     const runGeminiBillOcr = async (source, { apiKey, rotation = 0, isHi = false, onStatus } = {}) => {
       const key = String(apiKey || getGeminiKey() || "").trim();
       if (!key) throw new Error("Gemini API key not configured (Settings → AI Scanner)");
+      const aiPrefs = getAiPrefs();
+      const scanMode = aiPrefs.scanMode || "ultra";
+      const isUltra = scanMode === "ultra" || scanMode === "hindi";
+      const maxDim = isUltra ? 2200 : 1600;
+      const jpegQ = isUltra ? 0.92 : 0.85;
       const emit = (p, s) => onStatus && onStatus(p, s);
-      emit(10, isHi ? "फ़ोटो तैयार की जा रही है..." : "Preparing photo for AI...");
-      const prep = await preprocessImageForOcr(source, { rotation, mode: "original", maxDim: 1600 });
-      const dataUrl = prep.canvas.toDataURL("image/jpeg", 0.85);
+      emit(10, isHi ? "फ़ोटो साफ़ और HD तैयार की जा रही है..." : "Preparing HD photo for AI...");
+      const prep = await preprocessImageForOcr(source, { rotation, mode: "original", maxDim });
+      const dataUrl = prep.canvas.toDataURL("image/jpeg", jpegQ);
       const b64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
 
       const prompt = [
-        "You are an expert OCR reader for Indian plywood/hardware shop bills and handwritten yellow carbon-copy challans.",
-        "Read EVERY line item carefully from this bill image (printed OR handwritten, English or Hindi).",
-        "Important rules:",
-        "- Circled numbers next to item descriptions (like ① ② ③ ④ ⑤ ⑫) are QUANTITIES (qty).",
-        "- If the Rate column is blank and only the Amount column is filled, set unit='piece' and compute rate = round(amount / qty, 2) so qty * rate equals the exact written amount.",
-        "- If a rate is explicitly per square foot (e.g. qty * L * W * rate ≈ amount), set unit='sheet' with length=L, width=W, qty, and rate.",
-        "- Keep plywood sizes/specs like '18mm 8x4', '12mm 30\" x 28\"', '6mm 8x4', '18mm 7x4', '12mm 6x4', 'Halfwhite 5x4', 'Marine Fevicol', 'Tap Bandal', '8213 SF', '1 x 1/2' accurately inside item name.",
-        "- If a number is crossed out and rewritten (e.g. 30 crossed out, 7 written), use the corrected final number.",
-        "- Extract customerName (from M/s / Bill To / Name) and 10-digit customerPhone if visible.",
-        "- Return ONLY valid JSON with this exact shape (no markdown fences):",
-        '{"customerName":"","customerPhone":"","rawText":"line-by-line transcription","items":[{"name":"","hsn":"","unit":"piece","length":1,"width":1,"qty":1,"rate":0,"amount":0}]}'
-      ].join("\n");
+        "You are a world-class multilingual OCR & bill-decoding expert for Indian plywood, timber, laminate, and hardware shops.",
+        "Read EVERY single line item with maximum accuracy from this image — whether PRINTED, CURSIVE HANDWRITTEN, MESSY, FAINT, or YELLOW CARBON-COPY CHALLAN (kacchi parchi), in ENGLISH, HINDI (Devanagari देवनागरी), or MIXED HINGLISH.",
+        scanMode === "hindi" ? "PRIORITY: Pay EXTRA careful attention to Hindi Devanagari letters, matras, conjuncts, and mixed Hindi-English abbreviations." : "",
+        "Strict decoding rules:",
+        "1. Devanagari digits MUST be converted to standard ASCII digits: ०→0, १→1, २→2, ३→3, ४→4, ५→5, ६→6, ७→7, ८→8, ९→9.",
+        "2. Circled, boxed, or underlined numbers next to descriptions (① ② ③ ④ ⑤ ⑥ ⑦ ⑧ ⑨ ⑩ ⑪ ⑫ ... ⑳, or '2/', '2-', '2x', '2 नग') are QUANTITIES (qty).",
+        "3. Understand plywood/hardware shorthand: '18mm', '12mm', '9mm', '6mm', '19mm', 'BB' (Blockboard), 'FD' (Flush Door), 'Lam'/'SM'/'सनमाइका' (Laminate), 'MT'/'टेप बंडल' (Masking Tape), 'Fev'/'फेविकोल' (Fevicol SH/Marine), 'SF'/'sft' (sq.ft), 'बीडिंग'/'पट्टी' (beading/batten), 'कब्जा' (hinge), 'चैनल' (channel), 'कील' (nail), 'नग'/'पीस' (piece), 'Halfwhite', '8x4', '7x4', '6x4', '30\"x28\"', fractions like '1/2', '3/4', '1½'.",
+        "4. If a number is crossed out / overwritten (e.g. 30 scratched out, 7 written nearby), ALWAYS use the final corrected value.",
+        "5. If the Rate column is blank and ONLY the Amount column is written: set unit='piece', qty=writtenQty (or 1), and compute rate = round(amount / qty, 2) so qty * rate == exact written amount.",
+        "6. If a row is priced per sq.ft (qty * L * W * rate ≈ amount), set unit='sheet', length=L, width=W, qty, rate.",
+        "7. Cross-check every row's arithmetic against the written Total / Grand Total at the bottom if visible. Never invent items or drop faint bottom rows.",
+        "8. Set accurate Indian HSN codes when obvious: 4412 (plywood/BB/FD), 4411 (MDF/HDF/HDHMR), 3506 (Fevicol/adhesive), 4811/3919 (tape/PVC), 4823/3921 (laminate), 8302 (hinges/channels/handles/locks), 7317 (nails/screws).",
+        "9. Extract customerName (from M/s / Bill To / Name / श्री / नाम) and 10-digit customerPhone if visible.",
+        "10. Preserve Hindi item names neatly in Devanagari or readable Hinglish when clearer, keeping size/mm specs verbatim.",
+        "11. Return ONLY valid JSON (no markdown fences, no commentary):",
+        '{"customerName":"","customerPhone":"","writtenTotal":0,"rawText":"line-by-line transcription","items":[{"name":"","hsn":"","unit":"piece","length":1,"width":1,"qty":1,"rate":0,"amount":0}]}'
+      ].filter(Boolean).join("\n");
 
-      const cachedModel = getGeminiModel();
-      const baseList = [cachedModel, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const baseList = buildGeminiModelQueue();
       const tried = new Set();
       let queue = [...baseList];
       let listedDynamic = false;
@@ -2784,11 +2889,11 @@
 
       const callModel = async (model, useJsonMime) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 50000);
+        const timer = setTimeout(() => controller.abort(), 55000);
         try {
           const genCfg = useJsonMime
-            ? { maxOutputTokens: 4096, responseMimeType: "application/json" }
-            : { maxOutputTokens: 4096 };
+            ? { maxOutputTokens: 8192, temperature: 0.1, responseMimeType: "application/json" }
+            : { maxOutputTokens: 8192, temperature: 0.1 };
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
@@ -2835,7 +2940,6 @@
           try {
             parsedJson = await callModel(model, true);
           } catch (mimeErr) {
-            // Retry same model without responseMimeType if a model rejects HTTP 400 on JSON mode
             if (mimeErr?.status === 400) {
               parsedJson = await callModel(model, false);
             } else {
@@ -2896,7 +3000,7 @@
       emit(100, isHi ? "AI स्कैन पूरा हुआ ✓" : "AI scan complete ✓");
       return {
         text: String(parsedJson.rawText || fallbackRaw).trim(),
-        confidence: 95,
+        confidence: 97,
         previewUrl: prep.previewUrl,
         usedMode: `AI (${usedModel})`,
         engine: "ai",
@@ -8181,6 +8285,21 @@
       const [aiShow, setAiShow] = useState(false);
       const [aiTesting, setAiTesting] = useState(false);
       const [aiMsg, setAiMsg] = useState(() => getGeminiKey() ? `✓ Saved (${getGeminiModel() || "auto-detect"})` : "");
+      const [aiPrefs, setAiPrefs] = useState(() => getAiPrefs());
+      const [aiModels, setAiModels] = useState(() => {
+        const c = getCachedGeminiModelList();
+        return c.length ? c : [...GEMINI_DEFAULT_MODELS];
+      });
+      const updateAiPrefS = (patch) => {
+        const next = saveAiPrefs(patch);
+        setAiPrefs(next);
+        haptic(6); playChime("tap");
+      };
+      useEffect(() => {
+        const onSync = (ev) => { if (ev?.detail) setAiPrefs(ev.detail); };
+        window.addEventListener("rc-ai-prefs-changed", onSync);
+        return () => window.removeEventListener("rc-ai-prefs-changed", onSync);
+      }, []);
       const [expTitle, setExpTitle] = useState("");
       const [expAmt, setExpAmt] = useState("");
       useEffect(() => { setS(data.settings); }, [data.settings]);
@@ -8365,7 +8484,7 @@
           <div className="flex flex-wrap items-end justify-between gap-2 pt-0.5">
             <div>
               <p className="text-[10.5px] uppercase tracking-[0.18em] text-amber-300/90 font-bold">
-                {isHiS ? "कंट्रोल हब • v36" : "CONTROL HUB • v36"}
+                {isHiS ? "कंट्रोल हब • v37" : "CONTROL HUB • v37"}
               </p>
               <h1 className="text-[30px] md:text-4xl font-extrabold tracking-tight leading-tight mt-0.5">{t.nav.settings}</h1>
             </div>
@@ -8748,6 +8867,55 @@
               )}
               {aiMsg && <span className={`text-[11px] font-bold ${aiMsg.startsWith("✓") ? "text-emerald-300" : aiMsg.startsWith("✕") ? "text-rose-300" : "text-amber-200"}`}>{aiMsg}</span>}
             </div>
+
+            {/* AI Brain & Handwriting Customization Strip */}
+            <div className="pt-3 border-t border-white/10 space-y-2.5">
+              <div className="text-[10.5px] font-extrabold text-amber-200 uppercase tracking-wider">
+                {isHiS ? "🧠 AI मॉडल व हिंदी/इंग्लिश हैंडराइटिंग सेटिंग" : "🧠 AI Model & Handwriting Settings"}
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">{isHiS ? "मॉडल चुनें" : "Gemini Model"}</label>
+                  <select value={aiPrefs.modelPref} onChange={(e) => updateAiPrefS({ modelPref: e.target.value })} className="w-full ios-input rounded-xl px-2.5 py-2 text-[11px] font-mono">
+                    <option value="auto">{isHiS ? "✨ Auto (सबसे समझदार)" : "✨ Auto (Smartest Free)"}</option>
+                    {aiModels.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">{isHiS ? "हैंडराइटिंग स्कैन मोड" : "Handwriting Scan Mode"}</label>
+                  <div className="grid grid-cols-3 gap-1">
+                    {[{ id: "ultra", l: "Ultra HD" }, { id: "hindi", l: isHiS ? "हिंदी+" : "Hindi+" }, { id: "balanced", l: "Fast" }].map((o) => (
+                      <button key={o.id} type="button" onClick={() => updateAiPrefS({ scanMode: o.id })}
+                        className={`py-2 rounded-xl text-[10px] font-bold border ${aiPrefs.scanMode === o.id ? "bg-sky-400/25 border-sky-300/60 text-sky-100" : "ios27-chip text-slate-300"}`}>
+                        {o.l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">{isHiS ? "जवाब की भाषा" : "Reply Language"}</label>
+                  <div className="grid grid-cols-4 gap-1">
+                    {[{ id: "auto", l: "Auto" }, { id: "hi", l: "हिंदी" }, { id: "hinglish", l: "Hing" }, { id: "en", l: "EN" }].map((o) => (
+                      <button key={o.id} type="button" onClick={() => updateAiPrefS({ replyLang: o.id })}
+                        className={`py-1.5 rounded-xl text-[10px] font-bold border ${aiPrefs.replyLang === o.id ? "ios26-pill-active font-black" : "ios27-chip text-slate-300"}`}>
+                        {o.l}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-400 block mb-1">{isHiS ? "AI रोल / अंदाज़" : "AI Role"}</label>
+                  <select value={aiPrefs.persona} onChange={(e) => updateAiPrefS({ persona: e.target.value })} className="w-full ios-input rounded-xl px-2.5 py-1.5 text-[11px]">
+                    <option value="munim">{isHiS ? "🧠 स्मार्ट मुनीम (हिसाब/बकाया)" : "🧠 Smart Munim (Accounts)"}</option>
+                    <option value="sales">{isHiS ? "💼 सेल्स एक्सपर्ट (रेट/कोट)" : "💼 Sales Pro (Quotes)"}</option>
+                    <option value="guru">{isHiS ? "🪵 प्लाई गुरु (HSN/शीट/ग्रेड)" : "🪵 Ply Expert (Technical)"}</option>
+                    <option value="friendly">{isHiS ? "😊 फ़्रेंडली हेल्पर" : "😊 Friendly Helper"}</option>
+                  </select>
+                </div>
+              </div>
+            </div>
           </div>
 
           {/* Shop Expenses Manager (Always Accessible + Quick Add) */}
@@ -8815,7 +8983,7 @@
           </div>
 
           <div className="text-center text-[10px] text-slate-500 font-semibold pt-1 pb-2">
-            R.C. Plywood Ultra • v36 • Single-File Fast Engine • Free Starter Tier
+            R.C. Plywood Ultra • v37 • Single-File Fast Engine • Free Starter Tier
           </div>
         </div>
       );
@@ -9588,18 +9756,42 @@
       const debtors = customers
         .filter((c) => Number(c.balance || 0) > 0)
         .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
-        .slice(0, 10)
+        .slice(0, 12)
         .map((c) => ({ name: c.name, phone: c.phone || "", balance: Number(c.balance || 0) }));
       const totalCustDue = customers.reduce((s, c) => s + Math.max(0, Number(c.balance || 0)), 0);
       const lowStock = stock
         .filter((it) => Number(it.qty || 0) <= Number(it.minAlert ?? 5))
-        .slice(0, 10)
-        .map((it) => ({ name: it.name, qty: Number(it.qty || 0), unit: it.unit || "sheet" }));
-      const recentBills = bills.slice(0, 10).map((b) => ({
+        .slice(0, 12)
+        .map((it) => ({ name: it.name, qty: Number(it.qty || 0), unit: it.unit || "sheet", sellRate: Number(it.sellRate || 0) }));
+      const stockCatalog = stock.slice(0, 35).map((it) => ({
+        name: it.name, cat: it.category || "Plywood", hsn: it.hsn || "",
+        unit: it.unit || "sheet", sell: Number(it.sellRate || 0), buy: Number(it.buyRate || 0), qty: Number(it.qty || 0)
+      }));
+      const totalStockValue = stock.reduce((s, it) => s + Math.max(0, Number(it.qty || 0)) * Math.max(0, Number(it.sellRate || 0)), 0);
+      const recentBills = bills.slice(0, 12).map((b) => ({
         billNo: b.billNo, date: b.date, customer: b.customerName, total: Number(b.grandTotal || 0), balance: Number(b.balance || 0)
       }));
+      const spendMap = {};
+      bills.forEach((b) => {
+        const key = String(b.customerName || "Walk-in").trim();
+        spendMap[key] = (spendMap[key] || 0) + Number(b.grandTotal || 0);
+      });
+      const topCustomersBySpend = Object.entries(spendMap)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([name, total]) => ({ name, total }));
+      const overdueCutoff = addDaysStr(today, -3);
+      const overdueBills = bills
+        .filter((b) => Number(b.balance || 0) > 0 && String(b.date || "") <= overdueCutoff)
+        .slice(0, 8)
+        .map((b) => ({ billNo: b.billNo, customer: b.customerName, date: b.date, due: Number(b.balance || 0) }));
       return {
         shopName: data?.settings?.shopName || "R.C. Plywood",
+        gstin: data?.settings?.gstin || "",
+        phone: data?.settings?.phone || "",
+        email: data?.settings?.email || "",
+        upiId: data?.settings?.upiId || "",
+        defaultGst: Number(data?.settings?.defaultGst ?? 18),
         today,
         totalBills: bills.length,
         todayBillCount: todayBills.length,
@@ -9609,35 +9801,41 @@
         totalExpenses: expenses.reduce((s, e) => s + Number(e.amount || 0), 0),
         estimatedProfit: Number(stats?.netProfit || stats?.grossProfit || 0),
         totalPendingDue: totalCustDue,
+        totalStockValue,
         topDebtors: debtors,
+        topCustomersBySpend,
+        overdueBills,
         lowStockItems: lowStock,
+        stockCatalog,
         recentBills,
+        recentExpenses: expenses.slice(0, 6).map((e) => ({ title: e.title, amount: Number(e.amount || 0), date: e.date })),
         savedFilesCount: Array.isArray(files) ? files.length : 0
       };
     };
 
     const runLocalShopAssistant = (query, data, files, stats, isHi) => {
-      const q = String(query || "").trim();
+      const q = normalizeOcrDigits(String(query || "").trim());
       const ql = q.toLowerCase();
       const snap = buildCompactShopSnapshot(data, files, stats);
       const bills = Array.isArray(data?.bills) ? data.bills : [];
       const customers = Array.isArray(data?.customers) ? data.customers : [];
       const stock = Array.isArray(data?.stock) ? data.stock : [];
+      const defGst = Number(data?.settings?.defaultGst ?? 18);
 
       // 1. Plywood sq.ft calculator: e.g. "8x4 10 85" or "8x4 x 5 @ 90"
-      const calcMatch = ql.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:x|×|\*|@|sheets?|pcs?|qty)?\s*(\d+(?:\.\d+)?))?(?:\s*(?:x|×|\*|@|rate|rs|₹)?\s*(\d+(?:\.\d+)?))?/);
-      if (calcMatch && /calc|sqft|sq\.?ft|total|rate|हिसाब|गुणा|x|×/.test(ql)) {
+      const calcMatch = ql.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:x|×|\*|@|sheets?|pcs?|qty|शीट|पीस)?\s*(\d+(?:\.\d+)?))?(?:\s*(?:x|×|\*|@|rate|rs|₹|रेट)?\s*(\d+(?:\.\d+)?))?/);
+      if (calcMatch && /calc|sqft|sq\.?ft|total|rate|हिसाब|गुणा|x|×|वर्ग/.test(ql)) {
         const L = Number(calcMatch[1]), W = Number(calcMatch[2]);
         const sqft = L * W;
         const n3 = calcMatch[3] ? Number(calcMatch[3]) : 1;
         const n4 = calcMatch[4] ? Number(calcMatch[4]) : 0;
         if (n4 > 0) {
           const sub = sqft * n3 * n4;
-          const gst = Math.round(sub * 0.18);
+          const gst = Math.round(sub * defGst / 100);
           return {
             text: isHi
-              ? `📐 कैल्कुलेटर (${L}×${W} = ${sqft} वर्ग फुट/शीट)\n• ${n3} शीट × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + 18% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`
-              : `📐 Calculator (${L}×${W} = ${sqft} sq.ft/sheet)\n• ${n3} sheets × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + 18% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`,
+              ? `📐 कैल्कुलेटर (${L}×${W} = ${sqft} वर्ग फुट/शीट)\n• ${n3} शीट × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + ${defGst}% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`
+              : `📐 Calculator (${L}×${W} = ${sqft} sq.ft/sheet)\n• ${n3} sheets × ₹${n4}/sq.ft = ${fmtINR(sub)}\n• + ${defGst}% GST (${fmtINR(gst)}) = ${fmtINR(sub + gst)}`,
             action: { label: isHi ? "नया बिल खोलें" : "Open New Bill", tab: "newBill" }
           };
         }
@@ -9648,15 +9846,41 @@
         };
       }
 
+      // 1b. HSN / GST code knowledge
+      if (/\bhsn\b|gst\s*code|gst\s*rate|टैक्स|एचएसएन|कोड/.test(ql)) {
+        return {
+          text: isHi
+            ? "🧾 प्लाईवुड और हार्डवेयर HSN व GST (भारत):\n• प्लाईवुड / ब्लॉकबोर्ड / फ्लश डोर: HSN 4412 (18%)\n• MDF / HDF / HDHMR: HSN 4411 (18%)\n• सनमाइका / लैमिनेट: HSN 4823 / 3921 (18%)\n• फेविकोल / चिपकने वाला: HSN 3506 (18%)\n• मास्किंग टेप / PVC: HSN 4811 / 3919 (18%)\n• कब्जा / चैनल / हैंडल / ताला: HSN 8302 (18%)\n• कील / स्क्रू: HSN 7317 (18%)"
+            : "🧾 Indian Plywood & Hardware HSN / GST Codes:\n• Plywood / Blockboard / Flush Door: HSN 4412 (18%)\n• MDF / HDF / HDHMR: HSN 4411 (18%)\n• Sunmica / Laminate: HSN 4823 / 3921 (18%)\n• Fevicol / Adhesives: HSN 3506 (18%)\n• Masking Tape / PVC Edge: HSN 4811 / 3919 (18%)\n• Hinges / Channels / Handles / Locks: HSN 8302 (18%)\n• Nails / Screws: HSN 7317 (18%)"
+        };
+      }
+
+      // 1c. Plywood grade guide (BWP / BWR / MR / Marine / HDHMR / MDF / Blockboard)
+      if (/\bbwp\b|\bbwr\b|\bmarine\b|commercial|hdhmr|blockboard|\bmdf\b|grade|difference|अंतर|कौन\s*सा\s*अच्छा|कौन\s*सी\s*प्लाई/.test(ql)) {
+        return {
+          text: isHi
+            ? "🪵 प्लाईवुड ग्रेड गाइड:\n• BWP / Marine (IS:710): 100% वॉटरप्रूफ़ — किचन सिंक, बाथरूम व बाहर के काम के लिए बेस्ट।\n• BWR (IS:303): नमी व पानी रोधी — किचन और हल्की नमी वाली जगहों के लिए।\n• MR / Commercial (IS:303): सूखे कमरों, बेडरूम अलमारी व टीवी यूनिट के लिए।\n• Blockboard (BB): लंबे दरवाज़े/अलमारी पल्लों के लिए (टेढ़ा नहीं होता)।\n• HDHMR: मॉड्यूलर किचन व CNC डिज़ाइन के लिए मज़बूत।\n• MDF: चिकने इनडोर बैक पैनल/क्राफ़्ट के लिए।"
+            : "🪵 Quick Plywood Grade Guide:\n• BWP / Marine (IS:710): Boiling Waterproof — best for kitchen sink, bath & exterior.\n• BWR (IS:303): Boiling Water Resistant — good for kitchens & semi-humid zones.\n• MR / Commercial (IS:303): Moisture Resistant — dry wardrobes & TV units.\n• Blockboard (BB): Pinewood core — resists bending on tall shutters.\n• HDHMR: Dense moisture-resistant board for modular kitchens & CNC.\n• MDF: Smooth indoor board for craft/back panels."
+        };
+      }
+
+      // 1d. Carpentry sheet estimate (wardrobe / bed / kitchen / door)
+      if (/wardrobe|almari|अलमारी|cupboard|kitchen|किचन|bed|बेड|palang|पलंग|door|दरवाजा|कितनी\s*शीट|kitni\s*sheet|kitna\s*ply/.test(ql)) {
+        return {
+          text: isHi
+            ? "📐 अनुमानित शीट (8×4 ft = 32 sq.ft के हिसाब से):\n• अलमारी (6×7 ft): 8–11 शीट (18mm) + 2–3 शीट (6mm बैक) + 8–10 सनमाइका + 2kg फेविकोल।\n• बॉक्स बेड (King/Queen): 5–7 शीट (18mm) + 2 शीट (12mm/6mm) + 4–6 सनमाइका।\n• मॉड्यूलर किचन (10 ft): 10–14 BWP/HDHMR शीट + 2–3kg फेविकोल SH/Marine।\n• सिंगल दरवाज़ा: 1 फ्लश डोर (FD) + चौखट।\n_(यह औसत अनुमान है — सही साइज़ नापकर फ़ाइनल करें)_"
+            : "📐 Typical 8×4 ft Sheet Estimates:\n• Wardrobe (6×7 ft): 8–11 sheets (18mm) + 2–3 (6mm back) + 8–10 laminates + 2kg Fevicol.\n• Box Bed (Queen/King): 5–7 sheets (18mm) + 2 (12mm/6mm) + 4–6 laminates.\n• Modular Kitchen (10 ft): 10–14 BWP/HDHMR sheets + 2–3kg Fevicol SH/Marine.\n• Single Door: 1 Flush Door + frame.\n_(Thumb rule estimate — verify with site measurements)_",
+          action: { label: isHi ? "नया बिल खोलें" : "Open New Bill", tab: "newBill" }
+        };
+      }
+
       // 2. Payment reminder draft & direct WhatsApp action (ANY phone/customer!)
       if (/reminder|yaad|message|msg|whatsapp|bhej|bhejo|वसूल|रिमाइंडर|मैसेज|याद|व्हाट्सएप|वाट्सएप|भेज|डाल\s*दो/.test(ql)) {
-        const normQ = normalizeOcrDigits(q);
-        const phoneMatch = normQ.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
+        const phoneMatch = q.match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
         const spokenPhone = phoneMatch ? phoneMatch[1] : "";
-        const amtMatch = normQ.replace(/(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, " ").match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{2,7})\s*(?:₹|rs\.?|rupay|rupees|रुपये|ka|का)?/i);
+        const amtMatch = q.replace(/(?:\+?91[\s-]?)?[6-9]\d{9}\b/g, " ").match(/(?:₹|rs\.?|inr)?\s*(\d{1,3}(?:,\d{2,3})+|\d{2,7})\s*(?:₹|rs\.?|rupay|rupees|रुपये|ka|का)?/i);
         const customAmt = amtMatch ? Number(amtMatch[1].replace(/,/g, "")) : 0;
 
-        // Match customer by name in Khata OR Bills
         const hitCust = customers.find((c) => c.name && ql.includes(String(c.name).toLowerCase()));
         const hitBill = !hitCust
           ? bills.find((b) => b.customerName && ql.includes(String(b.customerName).toLowerCase()))
@@ -9724,7 +9948,27 @@
         };
       }
 
-      // 5. Low stock
+      // 5. Direct stock item rate lookup (before generic low-stock check!)
+      const matchedStock = stock.filter((it) => {
+        const nm = String(it.name || "").toLowerCase();
+        if (!nm) return false;
+        const words = nm.split(/\s+/).filter((w) => w.length >= 3);
+        return ql.includes(nm) || words.some((w) => ql.includes(w) && /rate|रेट|price|दाम|kitna|कितना|stock|स्टॉक|kya|क्या/.test(ql));
+      }).slice(0, 4);
+      if (matchedStock.length > 0) {
+        const lines = matchedStock.map((it) => {
+          const buy = Number(it.buyRate || 0);
+          const sell = Number(it.sellRate || 0);
+          const margin = buy > 0 ? ` | Margin: ${fmtINR(sell - buy)}` : "";
+          return `• ${it.name}: ${fmtINR(sell)}/${it.unit || "sheet"} (Qty: ${it.qty || 0}${it.hsn ? `, HSN ${it.hsn}` : ""}${margin})`;
+        }).join("\n");
+        return {
+          text: isHi ? `🪵 स्टॉक में मिला रेट:\n${lines}` : `🪵 Live Stock Rate:\n${lines}`,
+          action: { label: isHi ? "स्टॉक खोलें" : "Open Stock", tab: "stock" }
+        };
+      }
+
+      // 5b. Low stock
       if (/stock|स्टॉक|kam|कम|maal|माल|sheet/.test(ql)) {
         if (stock.length === 0) {
           return {
@@ -9734,7 +9978,7 @@
         }
         if (snap.lowStockItems.length === 0) {
           return {
-            text: isHi ? `✓ सभी ${stock.length} स्टॉक आइटम पर्याप्त मात्रा में हैं।` : `✓ All ${stock.length} stock items look well stocked!`,
+            text: isHi ? `✓ सभी ${stock.length} स्टॉक आइटम पर्याप्त मात्रा में हैं (कुल वैल्यू: ${fmtINR(snap.totalStockValue)})।` : `✓ All ${stock.length} stock items look well stocked (Total value: ${fmtINR(snap.totalStockValue)})!`,
             action: { label: isHi ? "स्टॉक देखें" : "View Stock", tab: "stock" }
           };
         }
@@ -9749,8 +9993,8 @@
       if (/profit|munafa|मुनाफा|मुनाफ़ा|expense|kharcha|खर्च|hisaab|हिसाब|summary|report/.test(ql)) {
         return {
           text: isHi
-            ? `📈 दुकान का कुल हिसाब:\n• कुल बिल: ${snap.totalBills}\n• कुल बिक्री: ${fmtINR(snap.totalSales)}\n• कुल खर्चा: ${fmtINR(snap.totalExpenses)}\n• अनुमानित मुनाफ़ा: ${fmtINR(snap.estimatedProfit)}\n• कुल बकाया: ${fmtINR(snap.totalPendingDue)}\n• सेव फ़ाइलें: ${snap.savedFilesCount}`
-            : `📈 Shop Summary:\n• Total Bills: ${snap.totalBills}\n• Total Sales: ${fmtINR(snap.totalSales)}\n• Expenses: ${fmtINR(snap.totalExpenses)}\n• Est. Profit: ${fmtINR(snap.estimatedProfit)}\n• Pending Due: ${fmtINR(snap.totalPendingDue)}\n• Saved Files: ${snap.savedFilesCount}`
+            ? `📈 दुकान का कुल हिसाब:\n• कुल बिल: ${snap.totalBills}\n• कुल बिक्री: ${fmtINR(snap.totalSales)}\n• स्टॉक वैल्यू: ${fmtINR(snap.totalStockValue)}\n• कुल खर्चा: ${fmtINR(snap.totalExpenses)}\n• अनुमानित मुनाफ़ा: ${fmtINR(snap.estimatedProfit)}\n• कुल बकाया: ${fmtINR(snap.totalPendingDue)}`
+            : `📈 Shop Summary:\n• Total Bills: ${snap.totalBills}\n• Total Sales: ${fmtINR(snap.totalSales)}\n• Stock Value: ${fmtINR(snap.totalStockValue)}\n• Expenses: ${fmtINR(snap.totalExpenses)}\n• Est. Profit: ${fmtINR(snap.estimatedProfit)}\n• Pending Due: ${fmtINR(snap.totalPendingDue)}`
         };
       }
 
@@ -9768,8 +10012,8 @@
       if (/scan|photo|ocr|स्कैन|फ़ोटो|पर्ची|handwrit|api|key/.test(ql)) {
         return {
           text: isHi
-            ? "📸 पर्ची से डिजिटल बिल बनाने के तरीके:\n1. 'फ़ाइलें' टैब में कैमरा/गैलरी से फ़ोटो चुनें → 'सेव + डिजिटल बिल बनाएं' दबाएँ।\n2. हाथ से लिखी पीली पर्ची के लिए 'सेटिंग्स' → 'AI Handwritten Bill Scanner (Free)' में अपनी free Google AI Studio key सेव करें।"
-            : "📸 How to convert bill photos:\n1. Open Files → pick Camera/Gallery photo → tap 'Save + Make Digital Bill'.\n2. For handwritten yellow challans, add your free Google AI Studio key in Settings → 'AI Handwritten Bill Scanner (Free)'.",
+            ? "📸 हैंडराइटिंग (हिंदी/इंग्लिश) पर्ची से डिजिटल बिल बनाने के लिए:\n1. ऊपर 🧠 बटन में Scan Mode = 'Ultra HD' या 'Hindi Mix' चुनें।\n2. 'फ़ाइलें' टैब या नीचे 📷 कैमरा से फ़ोटो लें → डिजिटल बिल तैयार!\n3. 100% फ्री Google AI Studio कुंजी Settings में लगाएँ।"
+            : "📸 For Hindi/English handwritten bill scanning:\n1. Tap 🧠 above → choose Scan Mode 'Ultra HD' or 'Hindi Mix'.\n2. Snap from Files tab or 📷 camera below → Digital Bill ready!\n3. Paste your free Google AI Studio key in Settings.",
           action: { label: isHi ? "सेटिंग्स खोलें" : "Open Settings", tab: "settings" }
         };
       }
@@ -9778,8 +10022,8 @@
       if (/papa|gmail|link|joint|दो|गूगल|pdf|share|print|मदद|help|kaise|कैसे/.test(ql)) {
         return {
           text: isHi
-            ? "🤖 मैं आपकी इन कामों में मदद कर सकता हूँ:\n• 'आज की बिक्री' / 'किसका बाकी' / 'कम स्टॉक'\n• '8x4 10 85' (स्क्वेयर फुट + GST कैल्कुलेटर)\n• 'reminder' (WhatsApp पेमेंट मैसेज तैयार)\n• 2 Gmail लिंक: Settings → Joint Account (Partner Gmail)\n• 1-पेज GST PDF: Bills → बिल खोलें → PDF / WhatsApp"
-            : "🤖 I can help you with:\n• 'today sales', 'pending due', 'low stock', 'summary'\n• '8x4 10 85' (sq.ft + GST calculator)\n• 'reminder' (ready-to-copy WhatsApp payment message)\n• Link 2nd Gmail: Settings → Joint Account\n• 1-page GST PDF: Bills → open bill → PDF / WhatsApp",
+            ? "🤖 मैं आपकी इन कामों में मदद कर सकता हूँ:\n• 'आज की बिक्री' / 'किसका बाकी' / 'कम स्टॉक'\n• '8x4 10 85' (स्क्वेयर फुट + GST)\n• 'HSN कोड' / 'BWP vs MR' / 'अलमारी में कितनी शीट'\n• 'reminder' (WhatsApp पेमेंट मैसेज)\n• ऊपर 🧠 बटन से AI मॉडल, भाषा और अंदाज़ कस्टमाइज़ करें!"
+            : "🤖 I can help you with:\n• 'today sales', 'pending due', 'low stock', 'summary'\n• '8x4 10 85' (sq.ft + GST calculator)\n• 'HSN code', 'BWP vs MR', 'wardrobe sheets'\n• 'reminder' (WhatsApp payment draft)\n• Tap 🧠 above to customize AI model, language & role!",
           action: { label: isHi ? "सेटिंग्स खोलें" : "Open Settings", tab: "settings" }
         };
       }
@@ -9800,8 +10044,8 @@
 
       return {
         text: isHi
-          ? "मैंने समझा! अभी मैं ऑफ़लाइन मोड में हूँ — आप पूछ सकते हैं:\n• आज की बिक्री\n• किसका बाकी है\n• कम स्टॉक\n• 8x4 10 85\n• reminder\n(या किसी भी सवाल के लिए Settings में Free Gemini AI कुंजी चालू करें।)"
-          : "I'm in fast Offline Mode right now — try asking:\n• today sales\n• pending due\n• low stock\n• 8x4 10 85\n• reminder\n(Or add a Free Gemini AI key in Settings for full smart chat!)",
+          ? "मैंने समझा! अभी मैं स्मार्ट ऑफ़लाइन मोड में हूँ — आप पूछ सकते हैं:\n• आज की बिक्री / किसका बाकी है\n• कम स्टॉक / HSN कोड / BWP vs MR\n• अलमारी या बेड में कितनी शीट\n• 8x4 10 85 / reminder\n(या किसी भी सवाल और हैंडराइटिंग के लिए Settings में Free Gemini AI कुंजी चालू करें।)"
+          : "I'm in smart Offline Mode right now — try asking:\n• today sales / pending due / low stock\n• HSN code / BWP vs MR / wardrobe sheets\n• 8x4 10 85 / reminder\n(Or add a Free Gemini AI key in Settings for full Hindi/English AI & handwriting!)",
         action: { label: isHi ? "AI चालू करें (Settings)" : "Enable AI (Settings)", tab: "settings" }
       };
     };
@@ -9809,45 +10053,78 @@
     const runGeminiChatAssistant = async (history, userText, data, files, stats, isHi) => {
       const key = getGeminiKey();
       if (!key) return null;
-      const snap = buildCompactShopSnapshot(data, files, stats);
-      const sysPrompt = [
-        "You are 'R.C. Assistant', a concise, friendly, practical AI helper embedded inside the R.C. Plywood billing app in India.",
-        "Reply in the SAME language the user writes (Hindi, Hinglish, or English). Keep replies short (max 5-7 lines), clear, and actionable.",
-        "Use ₹ for currency. You have the shop's live summary JSON below — answer accurately using these exact numbers.",
-        "If asked to draft a WhatsApp message, give clean ready-to-copy text.",
-        "If asked to draft or send a WhatsApp reminder/message to a customer or phone number, ALSO append on the very last line: [WA_ACTION:{\"name\":\"CustomerName\",\"phone\":\"10digitOrEmpty\",\"message\":\"exact message to send\"}].",
-        "If asked to adjust, crop, sharpen, or fix the Payment QR code image, ALSO append [QR_ACTION] on the very last line.",
-        "If asked how to use the app: Files tab saves docs & converts bill photos to Digital Bills; Stock tab stores ply/item photos + rates + full editing; Settings has Payment QR Code with AI Auto-Crop/Sharpen, shop Email, Free Gemini AI key (for handwritten yellow challans) & 2 Google ID Joint Account linking; Bills tab exports 1-page GST PDF, Email & WhatsApp share.",
-        "Live shop data JSON: " + JSON.stringify(snap)
-      ].join("\n");
+      const aiPrefs = getAiPrefs();
+      const snap = aiPrefs.useShopContext ? buildCompactShopSnapshot(data, files, stats) : { shopName: data?.settings?.shopName || "R.C. Plywood" };
 
-      const recent = (history || []).slice(-6).map((m) => ({
+      const langRule = aiPrefs.replyLang === "hi"
+        ? "ALWAYS reply in clear, natural Hindi (Devanagari देवनागरी)."
+        : aiPrefs.replyLang === "hinglish"
+        ? "ALWAYS reply in friendly natural Hinglish (Hindi words written in English letters)."
+        : aiPrefs.replyLang === "en"
+        ? "ALWAYS reply in clear, simple English."
+        : "Reply in the EXACT same language/script the user writes (Hindi Devanagari, Hinglish, or English).";
+
+      const personaRule = aiPrefs.persona === "sales"
+        ? "Persona: Sharp Sales & Growth Expert — help close quotes, upsell BWP/HDHMR/laminates, politely recover dues, and suggest margin protection."
+        : aiPrefs.persona === "guru"
+        ? "Persona: Senior Plywood & Carpentry Technical Guru — give accurate sheet counts, grades (IS:710 / IS:303), HSN/GST, adhesives, and installation tips."
+        : aiPrefs.persona === "friendly"
+        ? "Persona: Warm, cheerful shop assistant — easy-to-read tone like talking to a helpful teammate."
+        : "Persona: Smart Digital Munim (Accountant) — crystal-clear numbers, due alerts, profit margins, and daily shop insights.";
+
+      const depthRule = aiPrefs.depth === "short"
+        ? "Keep replies very short & snappy (max 3–4 lines)."
+        : aiPrefs.depth === "detailed"
+        ? "Give thorough, well-structured answers with bullet points, exact calculations, and actionable advice."
+        : "Keep replies concise, clear, and practical (around 5–8 lines max unless asked for detail).";
+
+      const maxTokens = aiPrefs.depth === "detailed" ? 1800 : aiPrefs.depth === "short" ? 550 : 1200;
+
+      const sysPrompt = [
+        "You are 'R.C. Super AI', an expert bilingual (Hindi, Hinglish & English) assistant embedded inside the R.C. Plywood billing & shop management app in India.",
+        langRule,
+        personaRule,
+        depthRule,
+        "Understand Devanagari numerals (०-९), Hinglish typos, voice-to-text quirks (e.g. 'आता'='खाता', 'बिलिंग'='billing', 'रेट'='rate'), and Indian plywood terminology effortlessly.",
+        PLYWOOD_EXPERT_KB,
+        aiPrefs.customNote ? `Owner's custom instructions: ${aiPrefs.customNote}` : "",
+        "Use ₹ for currency. Never fabricate shop numbers — cite exact figures from the live JSON below.",
+        "If asked to draft or send a WhatsApp reminder/message to a customer or phone number, give clean text AND append on the very last line: [WA_ACTION:{\"name\":\"CustomerName\",\"phone\":\"10digitOrEmpty\",\"message\":\"exact message to send\"}].",
+        "If asked to adjust, crop, sharpen, or fix the Payment QR code image, ALSO append [QR_ACTION] on the very last line.",
+        "App guide: Dashboard (One UI Ultra home, 3D Sheet Calc, Wood Showroom, Privacy Blur), Bill (Billing Studio, auto-saved drafts, Live Bill preview), History (filters, CSV, 1-page GST PDF, WhatsApp/Email share), Khata (Digital Ledger, Passbook Timeline, WA statements), Stock (Inventory Studio, photo+rate cards, margins, +Add to Bill), Files (Cloud vault & Photo→Digital Bill OCR), Settings (Control Hub, 6 Themes, Default GST, Payment QR, 2 Google ID Joint Link, Free Gemini AI key).",
+        aiPrefs.useShopContext ? ("Live shop data JSON: " + JSON.stringify(snap)) : "Live shop data disabled by user."
+      ].filter(Boolean).join("\n");
+
+      const recent = (history || []).slice(-10).map((m) => ({
         role: m.role === "user" ? "user" : "model",
-        parts: [{ text: String(m.text || "").slice(0, 600) }]
+        parts: [{ text: String(m.text || "").slice(0, 700) }]
       }));
       const contents = [
         ...recent,
-        { role: "user", parts: [{ text: `${sysPrompt}\n\nUser: ${userText}` }] }
+        { role: "user", parts: [{ text: userText }] }
       ];
 
-      const cached = getGeminiModel();
-      const queue = [cached, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const queue = buildGeminiModelQueue();
       const tried = new Set();
       let lastErr = null;
       let listed = false;
 
-      while (queue.length > 0 && tried.size < 4) {
+      while (queue.length > 0 && tried.size < 5) {
         const model = queue.shift();
         if (!model || tried.has(model)) continue;
         tried.add(model);
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 30000);
+        const timer = setTimeout(() => controller.abort(), 35000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "x-goog-api-key": key },
             signal: controller.signal,
-            body: JSON.stringify({ contents, generationConfig: { maxOutputTokens: 700 } })
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: sysPrompt }] },
+              contents,
+              generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 }
+            })
           });
           clearTimeout(timer);
           if (!resp.ok) {
@@ -9886,6 +10163,26 @@
           lastErr = err;
           const st = err?.status || 0;
           if (st === 401 || st === 403) break;
+          if (st === 400 && !tried.has(model + ":nosys")) {
+            // Fallback for older models that don't accept systemInstruction
+            tried.add(model + ":nosys");
+            try {
+              const fbContents = [...recent, { role: "user", parts: [{ text: `${sysPrompt}\n\nUser: ${userText}` }] }];
+              const resp2 = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+                body: JSON.stringify({ contents: fbContents, generationConfig: { maxOutputTokens: maxTokens, temperature: 0.35 } })
+              });
+              if (resp2.ok) {
+                const json2 = await resp2.json();
+                const raw2 = extractGeminiText(json2);
+                if (raw2) {
+                  setGeminiModel(model);
+                  return { text: raw2, whatsapp: null, action: null, model };
+                }
+              }
+            } catch {}
+          }
           if (!listed && (st === 404 || st === 400 || st === 429 || st === 503)) {
             listed = true;
             try {
@@ -10134,32 +10431,43 @@
     const runGeminiVisionPhotoAssistant = async (prepared, userText, data, isHi) => {
       const key = getGeminiKey();
       if (!key || !prepared?.b64) return null;
+      const aiPrefs = getAiPrefs();
       const ask = String(userText || "").trim() || (isHi
-        ? "इस फ़ोटो को ध्यान से देखकर बताइए यह क्या है — अगर बिल/कच्ची पर्ची है तो सभी आइटम निकालें, अगर QR है तो बताएं, अगर प्लाईवुड/हार्डवेयर है तो नाम, कैटेगरी और HSN सुझाएँ।"
-        : "Analyze this photo carefully: if it is a bill/challan extract all items; if it is a payment QR tell me; if it is plywood/hardware suggest name, category, and HSN.");
+        ? "इस फ़ोटो को ध्यान से देखकर बताइए यह क्या है — अगर बिल/कच्ची पर्ची है तो सभी आइटम (हिंदी/इंग्लिश/हैंडराइटिंग) सही-सही निकालें, अगर QR है तो बताएं, अगर प्लाईवुड/हार्डवेयर है तो नाम, कैटेगरी और HSN सुझाएँ।"
+        : "Analyze this photo carefully: if it is a bill/handwritten challan extract all items (Hindi/English/Hinglish); if it is a payment QR tell me; if it is plywood/hardware suggest name, category, and HSN.");
+
+      const langRule = aiPrefs.replyLang === "hi"
+        ? "ALWAYS reply in clear Hindi (Devanagari देवनागरी)."
+        : aiPrefs.replyLang === "hinglish"
+        ? "ALWAYS reply in natural Hinglish."
+        : aiPrefs.replyLang === "en"
+        ? "ALWAYS reply in simple English."
+        : "Reply in the SAME language/script the user uses (Hindi Devanagari, Hinglish, or English).";
 
       const sysPrompt = [
-        "You are 'R.C. Vision AI' inside the R.C. Plywood billing app in India.",
-        "Reply concisely (max 6-8 lines) in the SAME language the user writes (Hindi, Hinglish, or English). Use ₹ for rupees.",
-        "1) If the photo is a BILL, INVOICE, or HANDWRITTEN CHALLAN (even yellow carbon copy with circled quantities or blank Rate column): read EVERY row carefully and append on the very last line: [BILL_DRAFT:{\"customerName\":\"\",\"customerPhone\":\"\",\"items\":[{\"name\":\"\",\"hsn\":\"\",\"unit\":\"piece\",\"length\":1,\"width\":1,\"qty\":1,\"rate\":0}]}]. (Use unit='sheet' only if size like 8x4 or 7x4 is written; if Rate is blank put rate = amount/qty or 0.)",
+        "You are 'R.C. Vision AI' — an expert Indian plywood/hardware & multilingual OCR assistant (Hindi Devanagari, Hinglish, English, cursive handwriting & faint yellow carbon copies).",
+        langRule,
+        "Convert Devanagari digits (०१२३४५६७८९) to ASCII digits (0-9) inside JSON numbers. Keep replies crisp & helpful (max 7–10 lines unless listing many bill items). Use ₹ for rupees.",
+        PLYWOOD_EXPERT_KB,
+        aiPrefs.customNote ? `Owner note: ${aiPrefs.customNote}` : "",
+        "1) If the photo is a BILL, INVOICE, or HANDWRITTEN CHALLAN (including circled qty ①-⑳, crossed-out edits, Devanagari text, blank Rate column): read EVERY single row accurately, verify math, and append on the very last line: [BILL_DRAFT:{\"customerName\":\"\",\"customerPhone\":\"\",\"items\":[{\"name\":\"\",\"hsn\":\"\",\"unit\":\"piece\",\"length\":1,\"width\":1,\"qty\":1,\"rate\":0}]}]. (Use unit='sheet' only when priced per sq.ft with size L×W; if Rate is blank set rate = round(amount/qty, 2).)",
         "2) If the photo is a PAYMENT QR CODE (PhonePe, GPay, Paytm, BharatPe, Bank QR): say it's a QR code and append [QR_FROM_PHOTO] on the last line.",
-        "3) If the photo shows PLYWOOD, LAMINATE, MDF, FEVICOL, or HARDWARE product: identify likely name, category, HSN (e.g. 4412 plywood, 4411 MDF, 3506 fevicol, 4811 laminate/tape), and append [STOCK_SUGGEST] on the last line.",
+        "3) If the photo shows PLYWOOD, LAMINATE, MDF, FEVICOL, TAPE, or HARDWARE: identify likely name, category, grade/thickness hint, HSN, and append [STOCK_SUGGEST] on the last line.",
         "4) If the user asks to send a WhatsApp reminder, append [WA_ACTION:{\"name\":\"\",\"phone\":\"\",\"message\":\"\"}].",
         "User message: " + ask
-      ].join("\n");
+      ].filter(Boolean).join("\n");
 
-      const cached = getGeminiModel();
-      const queue = [cached, ...GEMINI_DEFAULT_MODELS].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const queue = buildGeminiModelQueue();
       const tried = new Set();
       let lastErr = null;
       let listed = false;
 
-      while (queue.length > 0 && tried.size < 4) {
+      while (queue.length > 0 && tried.size < 5) {
         const model = queue.shift();
         if (!model || tried.has(model)) continue;
         tried.add(model);
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 38000);
+        const timer = setTimeout(() => ctrl.abort(), 45000);
         try {
           const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
             method: "POST",
@@ -10167,7 +10475,7 @@
             signal: ctrl.signal,
             body: JSON.stringify({
               contents: [{ role: "user", parts: [{ inlineData: { mimeType: prepared.mimeType, data: prepared.b64 } }, { text: sysPrompt }] }],
-              generationConfig: { maxOutputTokens: 2048 }
+              generationConfig: { maxOutputTokens: 4096, temperature: 0.15 }
             })
           });
           clearTimeout(timer);
@@ -10238,6 +10546,13 @@
       const [voiceId, setVoiceId] = useState(() => getSavedVoiceId());
       const [hdVoice, setHdVoice] = useState(() => getSavedHdVoice());
       const [showVoicePicker, setShowVoicePicker] = useState(false);
+      const [showBrainPanel, setShowBrainPanel] = useState(false);
+      const [aiPrefs, setAiPrefsState] = useState(() => getAiPrefs());
+      const [modelList, setModelList] = useState(() => {
+        const cached = getCachedGeminiModelList();
+        return cached.length ? cached : [...GEMINI_DEFAULT_MODELS];
+      });
+      const [refreshingModels, setRefreshingModels] = useState(false);
       const [deviceVoices, setDeviceVoices] = useState([]);
       const [activeVoiceLabel, setActiveVoiceLabel] = useState("");
       const [pendingPhoto, setPendingPhoto] = useState(null); // { file, dataUrl, prepared? }
@@ -10253,9 +10568,33 @@
       const sendMessageRef = useRef(null);
       const hasAiKey = Boolean(getGeminiKey());
       const activeProfile = AI_VOICE_PROFILES.find((p) => p.id === voiceId) || AI_VOICE_PROFILES[0];
+      const updateAiPref = (patch) => {
+        const next = saveAiPrefs(patch);
+        setAiPrefsState(next);
+        haptic(6);
+      };
+      const refreshModels = async () => {
+        const key = getGeminiKey();
+        if (!key) { notify(isHi ? "पहले Settings में Free Gemini API कुंजी लगाएँ" : "Add a Free Gemini key in Settings first"); return; }
+        setRefreshingModels(true);
+        try {
+          const list = await listGeminiFlashModels(key);
+          setModelList(list);
+          notify(isHi ? `${list.length} Gemini मॉडल मिले ✓` : `Found ${list.length} Gemini models ✓`);
+        } catch (err) {
+          notify(isHi ? "मॉडल लिस्ट नहीं मिल पाई" : "Could not refresh models");
+        } finally {
+          setRefreshingModels(false);
+        }
+      };
+      useEffect(() => {
+        const onSync = (ev) => { if (ev?.detail) setAiPrefsState(ev.detail); };
+        window.addEventListener("rc-ai-prefs-changed", onSync);
+        return () => window.removeEventListener("rc-ai-prefs-changed", onSync);
+      }, []);
       const welcomeText = isHi
-        ? "नमस्ते! मैं आपका **R.C. Super AI** हूँ। अब **📷 कैमरा से बिल/QR/प्लाई की फ़ोटो भेजें**, **🎙️ बोलकर पूछें**, या लिखें — बिक्री, बकाया, स्टॉक, 8×4 कैल्कुलेटर और WhatsApp रिमाइंडर।"
-        : "Hi! I'm your **R.C. Super AI**. Send any **📷 bill/QR/plywood photo**, **🎙️ speak**, or type — sales, dues, stock, 8×4 calc & WhatsApp reminders.";
+        ? "नमस्ते! मैं आपका **R.C. Super AI** हूँ — हिंदी, हिंग्लिश और इंग्लिश हैंडराइटिंग सब समझता हूँ! **📷 बिल/QR/प्लाई फ़ोटो भेजें**, **🎙️ बोलकर पूछें**, या ऊपर **🧠 Brain** से AI मॉडल व ज्ञान कस्टमाइज़ करें।"
+        : "Hi! I'm **R.C. Super AI** — built for Hindi, Hinglish & English handwriting, live shop math & plywood expertise! Snap a **📷 photo**, **🎙️ speak**, or tap **🧠 Brain** above to customize my model & style.";
       const [messages, setMessages] = useState(() => {
         const saved = readSavedAiChat();
         return saved.length > 0 ? saved : [{ id: "w0", role: "assistant", text: welcomeText }];
@@ -10324,6 +10663,7 @@
           stopSpeaking();
           setVoiceNote("");
           setShowVoicePicker(false);
+          setShowBrainPanel(false);
         }
         return () => {
           stopListening();
@@ -10436,6 +10776,9 @@
             { label: "📊 आज की बिक्री", q: "आज की बिक्री कितनी है?" },
             { label: "💰 किसका बाकी", q: "किसका कितना बाकी है?" },
             { label: "📦 कम स्टॉक", q: "कम स्टॉक कौन सा है?" },
+            { label: "🧾 HSN कोड", q: "प्लाईवुड और हार्डवेयर HSN कोड" },
+            { label: "🪵 BWP vs MR", q: "BWP और MR प्लाई में अंतर" },
+            { label: "🚪 अलमारी शीट", q: "अलमारी बनाने में कितनी शीट लगेगी?" },
             { label: "💬 रिमाइंडर", q: "WhatsApp पेमेंट रिमाइंडर लिखो" },
             { label: "📐 8×4 कैल्क", q: "8x4 10 85" },
             { label: "✨ QR एडजस्ट", q: "QR adjust karo" }
@@ -10445,6 +10788,9 @@
             { label: "📊 Today Sales", q: "today sales" },
             { label: "💰 Pending Due", q: "pending due" },
             { label: "📦 Low Stock", q: "low stock" },
+            { label: "🧾 HSN Codes", q: "HSN GST codes for plywood" },
+            { label: "🪵 BWP vs MR", q: "difference between BWP BWR and MR plywood" },
+            { label: "🚪 Wardrobe Est", q: "how many sheets for wardrobe?" },
             { label: "💬 Reminder", q: "Write a WhatsApp payment reminder" },
             { label: "📐 8×4 Calc", q: "8x4 10 85" },
             { label: "✨ Adjust QR", q: "QR adjust karo" }
@@ -10456,7 +10802,8 @@
         setShowCamMenu(false);
         if (!file) return;
         try {
-          const prepared = await prepareAiPhoto(file, 1200, 0.84);
+          const isUltra = aiPrefs.scanMode === "ultra" || aiPrefs.scanMode === "hindi";
+          const prepared = await prepareAiPhoto(file, isUltra ? 1800 : 1200, isUltra ? 0.90 : 0.84);
           setPendingPhoto({ file, dataUrl: prepared.dataUrl, prepared });
           setVoiceNote("");
         } catch {
@@ -10813,12 +11160,22 @@
                   </div>
                 </div>
 
-                {/* Playful Frosted Quick-Action Capsules + Voice Picker Pill */}
-                <div className="relative z-10 shrink-0 px-3 py-2.5 border-b border-white/10 flex gap-1.5 overflow-x-auto">
+                {/* Playful Frosted Quick-Action Capsules + Voice Picker + AI Brain Pill */}
+                <div className="relative z-10 shrink-0 px-3 py-2.5 border-b border-white/10 flex gap-1.5 overflow-x-auto ios27-no-scroll">
+                  <button
+                    type="button"
+                    aria-label={isHi ? "AI मॉडल और ज्ञान कस्टमाइज़ करें" : "Customize AI model & brain"}
+                    onClick={() => { setShowBrainPanel((v) => !v); setShowVoicePicker(false); }}
+                    className={`shrink-0 px-2.5 py-1.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap border inline-flex items-center gap-1 transition-all ${showBrainPanel ? "bg-amber-400/30 border-amber-300/70 text-amber-100" : "bg-amber-300/15 border-amber-300/35 text-amber-200 hover:bg-amber-300/25"}`}
+                  >
+                    <span>🧠</span>
+                    <span>{isHi ? "AI सेटिंग" : "Brain"}</span>
+                    <span className="text-[8px] opacity-75">{showBrainPanel ? "▲" : "▾"}</span>
+                  </button>
                   <button
                     type="button"
                     aria-label={isHi ? "AI आवाज़ बदलें" : "Change AI voice"}
-                    onClick={() => setShowVoicePicker((v) => !v)}
+                    onClick={() => { setShowVoicePicker((v) => !v); setShowBrainPanel(false); }}
                     className={`shrink-0 px-2.5 py-1.5 rounded-full text-[10.5px] font-extrabold whitespace-nowrap border inline-flex items-center gap-1 transition-all ${showVoicePicker ? "bg-emerald-400/25 border-emerald-300/60 text-emerald-100" : "bg-white/12 border-white/22 text-emerald-200 hover:bg-white/20"}`}
                   >
                     <span>{activeProfile.emoji}</span>
@@ -10836,6 +11193,127 @@
                     </button>
                   ))}
                 </div>
+
+                {/* Collapsible Liquid Glass AI Brain & Handwriting Customization Panel */}
+                {showBrainPanel && (
+                  <div className="relative z-10 shrink-0 px-3 py-2.5 border-b border-amber-300/25 bg-slate-950/75 backdrop-blur-xl space-y-2.5 max-h-[54%] overflow-y-auto ios27-no-scroll">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[10px] font-extrabold text-amber-200 uppercase tracking-wider">
+                        {isHi ? "🧠 AI मॉडल व ज्ञान स्टूडियो" : "🧠 AI Model & Brain Studio"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={refreshModels}
+                        disabled={refreshingModels}
+                        className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-white/10 border border-white/20 text-sky-200 hover:bg-white/20"
+                      >
+                        {refreshingModels ? "..." : (isHi ? "↻ मॉडल खोजें" : "↻ Refresh")}
+                      </button>
+                    </div>
+
+                    {/* Model selector */}
+                    <div className="space-y-1">
+                      <div className="text-[9.5px] font-bold text-slate-300">{isHi ? "AI मॉडल (ऑटो सबसे तेज़/समझदार मॉडल चुनता है)" : "Gemini Model (Auto picks smartest free)"}</div>
+                      <select
+                        value={aiPrefs.modelPref}
+                        onChange={(e) => updateAiPref({ modelPref: e.target.value })}
+                        className="w-full ios-input rounded-xl px-2.5 py-1.5 text-[11px] font-mono"
+                      >
+                        <option value="auto">{isHi ? "✨ Auto (सबसे समझदार फ्री मॉडल)" : "✨ Auto (Smartest Free Model)"}</option>
+                        {modelList.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Reply language */}
+                    <div className="space-y-1">
+                      <div className="text-[9.5px] font-bold text-slate-300">{isHi ? "जवाब की भाषा" : "Reply Language"}</div>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { id: "auto", label: "Auto" },
+                          { id: "hi", label: "हिंदी" },
+                          { id: "hinglish", label: "Hinglish" },
+                          { id: "en", label: "English" }
+                        ].map((opt) => (
+                          <button key={opt.id} type="button" onClick={() => updateAiPref({ replyLang: opt.id })}
+                            className={`py-1 rounded-lg text-[10px] font-bold border transition-all ${aiPrefs.replyLang === opt.id ? "bg-amber-400/25 border-amber-300/65 text-amber-100" : "bg-white/[0.06] border-white/12 text-slate-300"}`}>
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Persona / Role */}
+                    <div className="space-y-1">
+                      <div className="text-[9.5px] font-bold text-slate-300">{isHi ? "AI का रोल / अंदाज़" : "AI Role / Personality"}</div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[
+                          { id: "munim", label: isHi ? "🧠 स्मार्ट मुनीम" : "🧠 Smart Munim" },
+                          { id: "sales", label: isHi ? "💼 सेल्स एक्सपर्ट" : "💼 Sales Pro" },
+                          { id: "guru", label: isHi ? "🪵 प्लाई गुरु" : "🪵 Ply Expert" },
+                          { id: "friendly", label: isHi ? "😊 फ़्रेंडली हेल्पर" : "😊 Friendly" }
+                        ].map((opt) => (
+                          <button key={opt.id} type="button" onClick={() => updateAiPref({ persona: opt.id })}
+                            className={`py-1 px-2 rounded-lg text-[10px] font-bold border transition-all ${aiPrefs.persona === opt.id ? "bg-emerald-400/25 border-emerald-300/65 text-emerald-100" : "bg-white/[0.06] border-white/12 text-slate-300"}`}>
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Scan Mode + Depth */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <div className="text-[9.5px] font-bold text-slate-300">{isHi ? "हैंडराइटिंग स्कैन" : "Handwriting Scan"}</div>
+                        <div className="grid grid-cols-3 gap-0.5">
+                          {[
+                            { id: "ultra", label: "HD" },
+                            { id: "hindi", label: "हि+" },
+                            { id: "balanced", label: "Fast" }
+                          ].map((opt) => (
+                            <button key={opt.id} type="button" onClick={() => updateAiPref({ scanMode: opt.id })}
+                              className={`py-1 rounded-lg text-[9.5px] font-bold border ${aiPrefs.scanMode === opt.id ? "bg-sky-400/25 border-sky-300/65 text-sky-100" : "bg-white/[0.06] border-white/12 text-slate-300"}`}>
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <div className="text-[9.5px] font-bold text-slate-300">{isHi ? "जवाब की लंबाई" : "Reply Depth"}</div>
+                        <div className="grid grid-cols-3 gap-0.5">
+                          {[
+                            { id: "short", label: "S" },
+                            { id: "balanced", label: "M" },
+                            { id: "detailed", label: "L" }
+                          ].map((opt) => (
+                            <button key={opt.id} type="button" onClick={() => updateAiPref({ depth: opt.id })}
+                              className={`py-1 rounded-lg text-[9.5px] font-bold border ${aiPrefs.depth === opt.id ? "bg-amber-400/25 border-amber-300/65 text-amber-100" : "bg-white/[0.06] border-white/12 text-slate-300"}`}>
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Custom instruction + Shop Context toggle */}
+                    <div className="flex gap-1.5 items-center">
+                      <input
+                        value={aiPrefs.customNote}
+                        onChange={(e) => updateAiPref({ customNote: e.target.value })}
+                        placeholder={isHi ? "कस्टम नियम (जैसे: GST अलग लिखें)..." : "Custom rule (e.g. mention GST extra)..."}
+                        className="flex-1 min-w-0 ios-input rounded-xl px-2.5 py-1.5 text-[10.5px]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateAiPref({ useShopContext: !aiPrefs.useShopContext })}
+                        className={`shrink-0 px-2 py-1.5 rounded-xl text-[9.5px] font-extrabold border ${aiPrefs.useShopContext ? "bg-emerald-500/20 border-emerald-400/45 text-emerald-200" : "bg-white/10 border-white/15 text-slate-400"}`}
+                      >
+                        {aiPrefs.useShopContext ? (isHi ? "डेटा ON" : "Data ON") : (isHi ? "डेटा OFF" : "Data OFF")}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Collapsible Liquid Glass Fresh Voice Studio Picker */}
                 {showVoicePicker && (
