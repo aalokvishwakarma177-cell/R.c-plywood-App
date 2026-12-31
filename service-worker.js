@@ -1,7 +1,9 @@
-const CACHE_NAME = "rc-plywood-shell-v33";
+const CACHE_NAME = "rc-plywood-shell-v34";
 const SHELL_ASSETS = [
   "/",
   "/manifest.json",
+  "/vendor/react.production.min.js",
+  "/vendor/react-dom.production.min.js",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
   "/icons/icon-maskable-512.png"
@@ -30,29 +32,40 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/.well-known/") || url.pathname === "/healthz") return;
 
-  // HTML navigations: network-first (4s fallback to cache) so users ALWAYS get fresh fixes
+  // HTML navigations: INSTANT cache-first (stale-while-revalidate) so app opens in <20ms!
+  // Updates silently in the background and notifies the page when a newer build arrives.
   const isHtml = req.mode === "navigate" || url.pathname === "/" || url.pathname === "/index.html";
   if (isHtml) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match("/") || await cache.match(req);
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4000);
-        try {
-          const res = await fetch(req, { signal: controller.signal, cache: "no-cache" });
-          clearTimeout(timer);
-          if (res && res.status === 200 && res.type === "basic") {
-            cache.put("/", res.clone()).catch(() => {});
+        const bgFetch = (async () => {
+          try {
+            const oldEtag = cached ? (cached.headers.get("ETag") || "") : "";
+            const res = await fetch("/", { cache: "no-cache" });
+            if (res && res.status === 200 && res.type === "basic") {
+              const newEtag = res.headers.get("ETag") || "";
+              await cache.put("/", res.clone());
+              if (cached && newEtag && oldEtag && newEtag !== oldEtag) {
+                const clients = await self.clients.matchAll({ type: "window" });
+                clients.forEach((c) => c.postMessage({ type: "RC_UPDATE_READY" }));
+              }
+            }
+            return res;
+          } catch {
+            return null;
           }
-          return res;
-        } catch {
-          clearTimeout(timer);
-          if (cached) return cached;
-          return new Response("Offline — please check your internet connection.", {
-            status: 503,
-            headers: { "Content-Type": "text/plain; charset=utf-8" }
-          });
+        })();
+        if (cached) {
+          event.waitUntil(bgFetch);
+          return cached;
         }
+        const net = await bgFetch;
+        if (net) return net;
+        return new Response("Offline — please check your internet connection.", {
+          status: 503,
+          headers: { "Content-Type": "text/plain; charset=utf-8" }
+        });
       })
     );
     return;

@@ -27,7 +27,9 @@ const STATIC_FILES = new Map([
   ["/.well-known/assetlinks.json", { file: ".well-known/assetlinks.json", type: "application/json; charset=utf-8", cache: "public, max-age=300", compress: true }],
   ["/icons/icon-192.png", { file: "icons/icon-192.png", type: "image/png", cache: "public, max-age=604800", compress: false }],
   ["/icons/icon-512.png", { file: "icons/icon-512.png", type: "image/png", cache: "public, max-age=604800", compress: false }],
-  ["/icons/icon-maskable-512.png", { file: "icons/icon-maskable-512.png", type: "image/png", cache: "public, max-age=604800", compress: false }]
+  ["/icons/icon-maskable-512.png", { file: "icons/icon-maskable-512.png", type: "image/png", cache: "public, max-age=604800", compress: false }],
+  ["/vendor/react.production.min.js", { file: "vendor/react.production.min.js", type: "application/javascript; charset=utf-8", cache: "public, max-age=31536000, immutable", compress: true }],
+  ["/vendor/react-dom.production.min.js", { file: "vendor/react-dom.production.min.js", type: "application/javascript; charset=utf-8", cache: "public, max-age=31536000, immutable", compress: true }]
 ]);
 
 const loaded = new Map();
@@ -36,8 +38,9 @@ for (const [route, meta] of STATIC_FILES.entries()) {
   if (fs.existsSync(fullPath)) {
     const raw = fs.readFileSync(fullPath);
     const gz = meta.compress ? zlib.gzipSync(raw, { level: 9 }) : null;
+    const br = meta.compress ? zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } }) : null;
     const etag = `"${crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16)}"`;
-    loaded.set(route, { raw, gz, etag, type: meta.type, cache: meta.cache, compress: meta.compress });
+    loaded.set(route, { raw, gz, br, etag, type: meta.type, cache: meta.cache, compress: meta.compress });
   }
 }
 
@@ -69,8 +72,14 @@ const server = http.createServer((req, res) => {
       return;
     }
     const acceptEnc = String(req.headers["accept-encoding"] || "");
+    const acceptsBr = /\bbr\b(?!\s*;\s*q\s*=\s*0(\.0+)?(\s*,|$))/i.test(acceptEnc);
     const acceptsGzip = /\bgzip\b(?!\s*;\s*q\s*=\s*0(\.0+)?(\s*,|$))/i.test(acceptEnc);
-    if (hit.gz && acceptsGzip) {
+    if (hit.br && acceptsBr) {
+      headers["Content-Encoding"] = "br";
+      headers["Content-Length"] = String(hit.br.length);
+      res.writeHead(200, headers);
+      res.end(method === "HEAD" ? undefined : hit.br);
+    } else if (hit.gz && acceptsGzip) {
       headers["Content-Encoding"] = "gzip";
       headers["Content-Length"] = String(hit.gz.length);
       res.writeHead(200, headers);

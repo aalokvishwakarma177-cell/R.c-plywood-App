@@ -15,9 +15,13 @@
   <title>R.C. Plywood</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="preload" href="/vendor/react.production.min.js" as="script" />
+  <link rel="preload" href="/vendor/react-dom.production.min.js" as="script" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" /></noscript>
+  <script src="/vendor/react.production.min.js"></script>
+  <script src="/vendor/react-dom.production.min.js"></script>
   <style>
     :root {
       --bg-void: #030712;
@@ -317,6 +321,105 @@
       position: fixed; left: 50%; top: 45%; width: 9px; height: 9px; border-radius: 3px;
       pointer-events: none; z-index: 120;
       animation: rcConfettiPop 1.05s cubic-bezier(0.16, 0.84, 0.34, 1) forwards;
+    }
+
+    /* ===== v34 EXTRA THEMES (RUBY & SOLAR) ===== */
+    html[data-rc-theme="ruby"] .ios26-wallpaper {
+      background:
+        radial-gradient(ellipse 65% 42% at 90% 4%, rgba(251, 113, 133, 0.24) 0%, transparent 62%),
+        radial-gradient(ellipse 68% 48% at 6% 12%, rgba(190, 18, 60, 0.28) 0%, transparent 64%),
+        radial-gradient(ellipse 56% 42% at 80% 94%, rgba(244, 114, 182, 0.16) 0%, transparent 60%),
+        linear-gradient(165deg, #1b050d 0%, #0d0206 54%, #060103 100%);
+    }
+    html[data-rc-theme="ruby"] .lux-hero-card {
+      background:
+        radial-gradient(ellipse 75% 85% at 100% 0%, rgba(251, 113, 133, 0.26) 0%, transparent 60%),
+        linear-gradient(140deg, rgba(56, 14, 28, 0.94) 0%, rgba(20, 5, 11, 0.97) 100%);
+      border-color: rgba(251, 113, 133, 0.45);
+    }
+    html[data-rc-theme="ruby"] .ios-btn-gold,
+    html[data-rc-theme="ruby"] .dock-slider-pill,
+    html[data-rc-theme="ruby"] .ios26-pill-active {
+      background: linear-gradient(145deg, #fecdd3 0%, #fb7185 48%, #e11d48 100%);
+      color: #2b030e;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.82), 0 8px 22px -6px rgba(251,113,133,0.52);
+    }
+    html[data-rc-theme="ruby"] .ios26-dock { border-color: rgba(251, 113, 133, 0.45); }
+    html[data-rc-theme="ruby"] .lux-gold-text {
+      background: linear-gradient(135deg, #ffe4e6 0%, #fda4af 55%, #fb7185 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+
+    html[data-rc-theme="solar"] .ios26-wallpaper {
+      background:
+        radial-gradient(ellipse 65% 42% at 90% 4%, rgba(251, 146, 60, 0.28) 0%, transparent 62%),
+        radial-gradient(ellipse 68% 48% at 6% 12%, rgba(217, 119, 6, 0.26) 0%, transparent 64%),
+        radial-gradient(ellipse 56% 42% at 80% 94%, rgba(245, 158, 11, 0.16) 0%, transparent 60%),
+        linear-gradient(165deg, #1a0d04 0%, #0c0602 54%, #050200 100%);
+    }
+    html[data-rc-theme="solar"] .lux-hero-card {
+      background:
+        radial-gradient(ellipse 75% 85% at 100% 0%, rgba(251, 146, 60, 0.28) 0%, transparent 60%),
+        linear-gradient(140deg, rgba(54, 28, 10, 0.94) 0%, rgba(18, 9, 3, 0.97) 100%);
+      border-color: rgba(251, 146, 60, 0.46);
+    }
+    html[data-rc-theme="solar"] .ios-btn-gold,
+    html[data-rc-theme="solar"] .dock-slider-pill,
+    html[data-rc-theme="solar"] .ios26-pill-active {
+      background: linear-gradient(145deg, #fed7aa 0%, #fb923c 48%, #ea580c 100%);
+      color: #240c02;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,0.82), 0 8px 22px -6px rgba(251,146,60,0.54);
+    }
+    html[data-rc-theme="solar"] .ios26-dock { border-color: rgba(251, 146, 60, 0.46); }
+    html[data-rc-theme="solar"] .lux-gold-text {
+      background: linear-gradient(135deg, #ffedd5 0%, #fdba74 52%, #fb923c 100%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+
+    /* ===== v34 CUSTOMIZATION CONTROLS ===== */
+    html[data-rc-accent="sky"] .ios-btn-gold, html[data-rc-accent="sky"] .dock-slider-pill, html[data-rc-accent="sky"] .ios26-pill-active { background: linear-gradient(145deg,#bae6fd,#38bdf8 50%,#0284c7) !important; color:#03121e !important; }
+    html[data-rc-accent="emerald"] .ios-btn-gold, html[data-rc-accent="emerald"] .dock-slider-pill, html[data-rc-accent="emerald"] .ios26-pill-active { background: linear-gradient(145deg,#a7f3d0,#34d399 50%,#059669) !important; color:#022c22 !important; }
+    html[data-rc-accent="rose"] .ios-btn-gold, html[data-rc-accent="rose"] .dock-slider-pill, html[data-rc-accent="rose"] .ios26-pill-active { background: linear-gradient(145deg,#fecdd3,#fb7185 50%,#e11d48) !important; color:#2b030e !important; }
+    html[data-rc-accent="purple"] .ios-btn-gold, html[data-rc-accent="purple"] .dock-slider-pill, html[data-rc-accent="purple"] .ios26-pill-active { background: linear-gradient(145deg,#e9d5ff,#c084fc 50%,#7c3aed) !important; color:#18042b !important; }
+    html[data-rc-accent="orange"] .ios-btn-gold, html[data-rc-accent="orange"] .dock-slider-pill, html[data-rc-accent="orange"] .ios26-pill-active { background: linear-gradient(145deg,#fed7aa,#fb923c 50%,#ea580c) !important; color:#240c02 !important; }
+    html[data-rc-accent="gold"] .ios-btn-gold, html[data-rc-accent="gold"] .dock-slider-pill, html[data-rc-accent="gold"] .ios26-pill-active { background: linear-gradient(145deg,#f8e5a3,#e4b94c 50%,#b6861e) !important; color:#091020 !important; }
+
+    html[data-rc-font="rounded"] body { font-family: ui-rounded, "SF Pro Rounded", "Plus Jakarta Sans", -apple-system, sans-serif; }
+    html[data-rc-font="mono"] body { font-family: ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, monospace; letter-spacing: -0.02em; }
+    html[data-rc-font="classic"] body { font-family: Georgia, "Times New Roman", serif; }
+
+    html[data-rc-scale="sm"] { font-size: 14.5px; }
+    html[data-rc-scale="md"] { font-size: 16px; }
+    html[data-rc-scale="lg"] { font-size: 17.5px; }
+    html[data-rc-scale="xl"] { font-size: 19px; }
+
+    html[data-rc-radius="sharp"] .ios-glass-sheet,
+    html[data-rc-radius="sharp"] .lux-hero-card,
+    html[data-rc-radius="sharp"] .ios27-sheet { border-radius: 12px !important; }
+    html[data-rc-radius="sharp"] .ios-glass-tile { border-radius: 10px !important; }
+    html[data-rc-radius="smooth"] .ios-glass-sheet,
+    html[data-rc-radius="smooth"] .lux-hero-card,
+    html[data-rc-radius="smooth"] .ios27-sheet { border-radius: 18px !important; }
+    html[data-rc-radius="smooth"] .ios-glass-tile { border-radius: 14px !important; }
+
+    html[data-rc-bg="grid"] .ios26-wallpaper::after {
+      background-image: linear-gradient(rgba(255,255,255,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.04) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    html[data-rc-bg="glow"] .ios26-wallpaper::after { background-image: none; }
+    html[data-rc-bg="amoled"] .ios26-wallpaper { background: #000000 !important; }
+    html[data-rc-bg="amoled"] .ios26-wallpaper::after { background-image: none; }
+
+    html[data-rc-glass="light"] .ios-glass-sheet { backdrop-filter: blur(4px) !important; -webkit-backdrop-filter: blur(4px) !important; }
+    html[data-rc-glass="solid"] .ios-glass-sheet,
+    html[data-rc-glass="solid"] .ios26-dock,
+    html[data-rc-glass="solid"] .dynamic-island {
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      background: rgba(11, 18, 36, 0.96) !important;
+    }
+
+    html[data-rc-motion="fast"] *, html[data-rc-motion="fast"] *::before, html[data-rc-motion="fast"] *::after {
+      animation-duration: 0.01ms !important; transition-duration: 0.05s !important;
     }
     .swatch-wenge { background: repeating-linear-gradient(87deg, #2b211c 0px, #1e1612 6px, #3a2d26 12px, #140e0c 18px); }
     .swatch-charcoal { background: repeating-linear-gradient(90deg, #334155 0px, #1e293b 7px, #475569 14px, #0f172a 21px); }
@@ -703,7 +806,16 @@
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse 65% 45% at 50% 25%,rgba(228,185,76,0.18),transparent 65%),#030712;color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;gap:14px;">
+      <div style="width:68px;height:68px;border-radius:22px;background:linear-gradient(145deg,#f8e5a3,#e4b94c,#b6861e);color:#091020;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;letter-spacing:-0.03em;box-shadow:0 16px 40px -10px rgba(228,185,76,0.5);">RC</div>
+      <div style="font-weight:800;font-size:17px;letter-spacing:-0.01em;">R.C. Plywood</div>
+      <div style="width:120px;height:3px;border-radius:99px;background:rgba(255,255,255,0.12);overflow:hidden;">
+        <div style="width:45%;height:100%;background:linear-gradient(90deg,#f8e5a3,#e4b94c);border-radius:99px;animation:rcBootBar 0.9s ease-in-out infinite alternate;"></div>
+      </div>
+    </div>
+  </div>
+  <style>@keyframes rcBootBar{from{transform:translateX(-10%)}to{transform:translateX(130%)}}</style>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
@@ -1858,16 +1970,62 @@
       try { localStorage.removeItem(BILL_DRAFT_STORAGE_KEY); } catch {}
     };
     const PRIVACY_STORAGE_KEY = "rc_plywood_privacy_v1";
+    const CUSTOM_PREFS_KEY = "rc_plywood_prefs_v1";
+    const DEFAULT_PREFS = {
+      accent: "auto",
+      font: "modern",
+      scale: "md",
+      radius: "ultra",
+      bg: "dots",
+      glass: "full",
+      motion: "smooth",
+      startTab: "dashboard",
+      showSparkline: true,
+      showTodayBar: true,
+      showMoodBar: true,
+      showProfitBar: true,
+      showShowroomBtn: true,
+      showAiFab: true,
+      showBuyRate: true,
+      confetti: true,
+      haptics: true
+    };
+    const readPrefs = () => {
+      try {
+        const raw = localStorage.getItem(CUSTOM_PREFS_KEY);
+        if (!raw) return { ...DEFAULT_PREFS };
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" ? { ...DEFAULT_PREFS, ...parsed } : { ...DEFAULT_PREFS };
+      } catch { return { ...DEFAULT_PREFS }; }
+    };
+    const applyPrefsToDom = (p) => {
+      try {
+        const root = document.documentElement;
+        if (p.accent && p.accent !== "auto") root.dataset.rcAccent = p.accent;
+        else delete root.dataset.rcAccent;
+        root.dataset.rcFont = p.font || "modern";
+        root.dataset.rcScale = p.scale || "md";
+        root.dataset.rcRadius = p.radius || "ultra";
+        root.dataset.rcBg = p.bg || "dots";
+        root.dataset.rcGlass = p.glass || "full";
+        root.dataset.rcMotion = p.motion || "smooth";
+      } catch {}
+    };
+    // Apply saved prefs synchronously before first paint inside React
+    applyPrefsToDom(readPrefs());
+
     const haptic = (ms = 10) => {
-      try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
+      try { if (readPrefs().haptics !== false && navigator.vibrate) navigator.vibrate(ms); } catch {}
     };
     const THEME_STORAGE_KEY = "rc_plywood_theme_v1";
     const SOUND_STORAGE_KEY = "rc_plywood_sound_v1";
     const RC_THEMES = [
       { id: "gold", label: "Gold", hi: "गोल्ड", dot: "linear-gradient(135deg,#f8e5a3,#bd8d21)" },
       { id: "galaxy", label: "Galaxy", hi: "गैलेक्सी", dot: "linear-gradient(135deg,#bae6fd,#2563eb)" },
-      { id: "teak", label: "Teak", hi: "टीक ग्रीन", dot: "linear-gradient(135deg,#a7f3d0,#059669)" },
-      { id: "cyber", label: "Neon", hi: "नियॉन", dot: "linear-gradient(135deg,#f5d0fe,#7c3aed)" }
+      { id: "teak", label: "Teak", hi: "टीक", dot: "linear-gradient(135deg,#a7f3d0,#059669)" },
+      { id: "cyber", label: "Neon", hi: "नियॉन", dot: "linear-gradient(135deg,#f5d0fe,#7c3aed)" },
+      { id: "ruby", label: "Ruby", hi: "रूबी", dot: "linear-gradient(135deg,#fecdd3,#e11d48)" },
+      { id: "solar", label: "Solar", hi: "सोलर", dot: "linear-gradient(135deg,#fed7aa,#ea580c)" }
     ];
     let _rcAudioCtx = null;
     const isSoundOn = () => { try { return localStorage.getItem(SOUND_STORAGE_KEY) !== "0"; } catch { return true; } };
@@ -1903,6 +2061,7 @@
       } catch {}
     };
     const fireConfetti = () => {
+      if (readPrefs().confetti === false) return;
       try {
         const colors = ["#f8e5a3", "#e4b94c", "#38bdf8", "#34d399", "#c084fc", "#ffffff"];
         const frag = document.createDocumentFragment();
@@ -3440,7 +3599,37 @@
         notify(isHi ? "पेमेंट QR कोड हटा दिया गया" : "Payment QR Code removed");
       };
 
-      const [tab, setTab] = useState("dashboard");
+      const [prefs, setPrefs] = useState(() => readPrefs());
+      const [updateReady, setUpdateReady] = useState(false);
+      useEffect(() => { applyPrefsToDom(prefs); }, [prefs]);
+      const updatePref = (key, value) => {
+        haptic(8); playChime("tap");
+        setPrefs((prev) => {
+          const next = { ...prev, [key]: value };
+          try { localStorage.setItem(CUSTOM_PREFS_KEY, JSON.stringify(next)); } catch {}
+          applyPrefsToDom(next);
+          return next;
+        });
+      };
+      const resetPrefs = () => {
+        haptic(12);
+        const fresh = { ...DEFAULT_PREFS };
+        setPrefs(fresh);
+        try { localStorage.setItem(CUSTOM_PREFS_KEY, JSON.stringify(fresh)); } catch {}
+        applyPrefsToDom(fresh);
+        setAppTheme("gold");
+      };
+      useEffect(() => {
+        if (!("serviceWorker" in navigator)) return;
+        const onMsg = (e) => { if (e?.data?.type === "RC_UPDATE_READY") setUpdateReady(true); };
+        navigator.serviceWorker.addEventListener("message", onMsg);
+        return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+      }, []);
+
+      const [tab, setTab] = useState(() => {
+        const st = readPrefs().startTab || "dashboard";
+        return ["dashboard", "newBill", "bills", "khata", "stock", "files", "settings"].includes(st) ? st : "dashboard";
+      });
       const [selectedBillId, setSelectedBillId] = useState(null);
       const [editingBill, setEditingBill] = useState(() => readBillDraft()?.editingBill || null);
       const [hasBillDraft, setHasBillDraft] = useState(() => hasBillDraftContent(readBillDraft()));
@@ -4533,6 +4722,8 @@
                     onOpenShowroom={() => { haptic(10); playChime("tap"); setShowShowroom(true); }}
                     appTheme={appTheme}
                     onSetTheme={setAppTheme}
+                    prefs={prefs}
+                    onOpenCustomize={() => { haptic(10); setTab("settings"); }}
                     onShareSummary={shareDaySummary}
                     cloudStatus={cloudStatus}
                     onNewBill={() => { haptic(10); setSelectedBillId(null); setTab("newBill"); }}
@@ -4548,6 +4739,7 @@
                     setData={setData}
                     notify={notify}
                     editingBill={editingBill}
+                    showBuyRate={prefs.showBuyRate !== false}
                     onDraftChange={setHasBillDraft}
                     onClearDraft={() => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setDraftVersion((v) => v + 1); }}
                     onCancelEdit={() => { clearBillDraft(); setHasBillDraft(false); setEditingBill(null); setTab("bills"); }}
@@ -4581,6 +4773,13 @@
                     setData={setData}
                     toggleLang={toggleLang}
                     notify={notify}
+                    prefs={prefs}
+                    appTheme={appTheme}
+                    soundOn={soundOn}
+                    onUpdatePref={updatePref}
+                    onResetPrefs={resetPrefs}
+                    onSetTheme={setAppTheme}
+                    onToggleSound={toggleSound}
                     cloudUser={cloudUser}
                     cloudStatus={cloudStatus}
                     cloudError={cloudError}
@@ -4608,9 +4807,20 @@
             </main>
           </div>
 
+          {updateReady && (
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="fixed top-14 left-1/2 -translate-x-1/2 z-[80] ios-btn-gold px-4 py-2 rounded-full text-xs font-black shadow-2xl no-print flex items-center gap-1.5"
+            >
+              <Icon name="sync" size={13} /> {data.lang === "hi" ? "नया अपडेट तैयार • रीलोड" : "Update Ready • Refresh"}
+            </button>
+          )}
+
           <SlidingLiquidDock navItems={navItems} activeTab={tab} onSelect={(id) => { haptic(8); setTab(id); setSelectedBillId(null); }} />
 
-          <AiHelperAgent
+          {prefs.showAiFab !== false && (
+            <AiHelperAgent
             key={cloudUser?.uid || "local"}
             lang={data.lang || "en"}
             data={data}
@@ -4628,6 +4838,7 @@
             }}
             notify={notify}
           />
+          )}
 
           {qrAdjustSource && (
             <QrAdjustModal
@@ -4838,13 +5049,13 @@
             </div>
 
             {/* Live Theme Mood Switcher */}
-            <div className="rounded-[20px] bg-black/30 border border-white/[0.08] p-2 flex items-center justify-between gap-1.5">
+            <div className="rounded-[20px] bg-black/30 border border-white/[0.08] p-2 flex items-center gap-1.5 overflow-x-auto ios27-no-scroll">
               {RC_THEMES.map((th) => {
                 const act = appTheme === th.id;
                 return (
                   <button key={th.id} type="button" onClick={() => onSetTheme(th.id)}
-                    className={`flex-1 flex items-center justify-center gap-1.5 py-1.5 rounded-[14px] text-[10.5px] font-extrabold transition-all ${act ? "bg-white/15 text-white ring-1 ring-white/40 scale-[1.02]" : "text-slate-400 hover:text-white"}`}>
-                    <span className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-white/30" style={{ background: th.dot }} />
+                    className={`shrink-0 flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-[14px] text-[10.5px] font-extrabold transition-all ${act ? "bg-white/15 text-white ring-1 ring-white/40 scale-[1.02]" : "text-slate-400 hover:text-white"}`}>
+                    <span className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/30" style={{ background: th.dot }} />
                     <span>{isHi ? th.hi : th.label}</span>
                   </button>
                 );
@@ -5174,7 +5385,7 @@
       );
     }
 
-    function DashboardView({ t, data, stats, hasBillDraft, privacyMode, onTogglePrivacy, onOpenSearch, onOpenCalc, onOpenShowroom, appTheme, onSetTheme, onShareSummary, cloudStatus, onNewBill, onAddExpense, onOpenBill }) {
+    function DashboardView({ t, data, stats, hasBillDraft, privacyMode, onTogglePrivacy, onOpenSearch, onOpenCalc, onOpenShowroom, appTheme, onSetTheme, prefs = DEFAULT_PREFS, onOpenCustomize, onShareSummary, cloudStatus, onNewBill, onAddExpense, onOpenBill }) {
       const isHi = data.lang === "hi";
       const totalFlow = Math.max(1, stats.totalSales);
       const cogsPct = Math.min(100, (stats.totalCogs / totalFlow) * 100);
@@ -5247,9 +5458,11 @@
               <MarginRing pct={marginPct} positive={stats.netProfit >= 0} />
             </div>
 
-            <div className="relative z-10 pt-3 border-t border-white/10">
-              <RevenueSparkline last7Days={stats.last7Days} privacyMode={privacyMode} isHi={isHi} />
-            </div>
+            {prefs.showSparkline !== false && (
+              <div className="relative z-10 pt-3 border-t border-white/10">
+                <RevenueSparkline last7Days={stats.last7Days} privacyMode={privacyMode} isHi={isHi} />
+              </div>
+            )}
 
             <div className="relative z-10 grid grid-cols-3 gap-2 pt-1">
               <div className="rounded-[20px] bg-black/28 border border-white/[0.08] px-3 py-2.5">
@@ -5272,9 +5485,11 @@
             <button type="button" onClick={onNewBill} className="ios-btn-gold px-4 py-2.5 rounded-full text-xs font-extrabold flex items-center gap-1.5 shrink-0">
               <Icon name="plus" size={14} /> {hasBillDraft ? (isHi ? "ड्राफ्ट" : "Resume") : t.quickBill}
             </button>
-            <button type="button" onClick={onOpenShowroom} className="ios27-chip px-3.5 py-2.5 rounded-full text-xs font-bold text-amber-200 flex items-center gap-1.5 shrink-0">
-              <Icon name="stock" size={14} /> {isHi ? "शोरूम" : "Showroom"}
-            </button>
+            {prefs.showShowroomBtn !== false && (
+              <button type="button" onClick={onOpenShowroom} className="ios27-chip px-3.5 py-2.5 rounded-full text-xs font-bold text-amber-200 flex items-center gap-1.5 shrink-0">
+                <Icon name="stock" size={14} /> {isHi ? "शोरूम" : "Showroom"}
+              </button>
+            )}
             <button type="button" onClick={onOpenCalc} className="ios27-chip px-3.5 py-2.5 rounded-full text-xs font-bold text-sky-200 flex items-center gap-1.5 shrink-0">
               <Icon name="calc" size={14} /> {isHi ? "3D कैल्सी" : "3D Calc"}
             </button>
@@ -5284,18 +5499,23 @@
             <button type="button" onClick={onAddExpense} className="ios27-chip px-3.5 py-2.5 rounded-full text-xs font-bold text-rose-200 flex items-center gap-1.5 shrink-0">
               <Icon name="expense" size={14} /> {t.addExpense}
             </button>
+            {onOpenCustomize && (
+              <button type="button" onClick={onOpenCustomize} className="ios27-chip px-3.5 py-2.5 rounded-full text-xs font-bold text-slate-200 flex items-center gap-1.5 shrink-0">
+                <Icon name="settings" size={14} /> {isHi ? "कस्टमाइज़" : "Customize"}
+              </button>
+            )}
           </div>
 
           {/* Live Mood Theme Bar */}
-          {onSetTheme && (
-            <div className="ios-glass-sheet rounded-[22px] px-3 py-2 flex items-center justify-between gap-2">
+          {onSetTheme && prefs.showMoodBar !== false && (
+            <div className="ios-glass-sheet rounded-[22px] px-3 py-2 flex items-center justify-between gap-2 overflow-x-auto ios27-no-scroll">
               <span className="text-[10px] uppercase tracking-[0.14em] text-slate-400 font-bold shrink-0 pl-1">{isHi ? "थीम" : "Mood"}</span>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 {RC_THEMES.map((th) => {
                   const act = appTheme === th.id;
                   return (
-                    <button key={th.id} type="button" onClick={() => onSetTheme(th.id)}
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold flex items-center gap-1.5 transition-all ${act ? "bg-white/15 text-white ring-1 ring-white/40" : "text-slate-400 hover:text-white"}`}>
+                    <button key={th.id} type="button" onClick={() => onSetTheme(th.id)} aria-label={th.label}
+                      className={`px-2 py-1 rounded-full text-[10px] font-extrabold flex items-center gap-1 transition-all shrink-0 ${act ? "bg-white/15 text-white ring-1 ring-white/40" : "text-slate-400 hover:text-white"}`}>
                       <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: th.dot }} />
                       <span className="hidden sm:inline">{isHi ? th.hi : th.label}</span>
                     </button>
@@ -5306,42 +5526,46 @@
           )}
 
           {/* Today's Live Snapshot Widget */}
-          <div className="ios-glass-sheet rounded-[26px] p-4 grid grid-cols-4 gap-2 text-center">
-            <div>
-              <div className="text-[10px] text-slate-400 font-medium">{isHi ? "आज बिल" : "Bills"}</div>
-              <div className="text-base font-extrabold text-white tnum mt-0.5">{stats.todayBills}</div>
+          {prefs.showTodayBar !== false && (
+            <div className="ios-glass-sheet rounded-[26px] p-4 grid grid-cols-4 gap-2 text-center">
+              <div>
+                <div className="text-[10px] text-slate-400 font-medium">{isHi ? "आज बिल" : "Bills"}</div>
+                <div className="text-base font-extrabold text-white tnum mt-0.5">{stats.todayBills}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 font-medium">{isHi ? "वसूली" : "Collected"}</div>
+                <div className={`text-sm font-extrabold text-emerald-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayCollected)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 font-medium">{isHi ? "उधार" : "Udhar"}</div>
+                <div className={`text-sm font-extrabold text-amber-200 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayUdhar)}</div>
+              </div>
+              <div>
+                <div className="text-[10px] text-slate-400 font-medium">{isHi ? "खर्च" : "Expense"}</div>
+                <div className={`text-sm font-extrabold text-rose-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayExpenses)}</div>
+              </div>
             </div>
-            <div>
-              <div className="text-[10px] text-slate-400 font-medium">{isHi ? "वसूली" : "Collected"}</div>
-              <div className={`text-sm font-extrabold text-emerald-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayCollected)}</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-400 font-medium">{isHi ? "उधार" : "Udhar"}</div>
-              <div className={`text-sm font-extrabold text-amber-200 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayUdhar)}</div>
-            </div>
-            <div>
-              <div className="text-[10px] text-slate-400 font-medium">{isHi ? "खर्च" : "Expense"}</div>
-              <div className={`text-sm font-extrabold text-rose-300 tnum mt-0.5 truncate ${moneyCls}`}>{fmtINR(stats.todayExpenses)}</div>
-            </div>
-          </div>
+          )}
 
           {/* Profit Breakdown with Legend */}
-          <div className="ios-glass-sheet rounded-[26px] p-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-bold text-sm text-white tracking-tight">{t.profitBreakdown}</h2>
-              <span className={`text-[11px] text-slate-400 tnum ${moneyCls}`}>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
+          {prefs.showProfitBar !== false && (
+            <div className="ios-glass-sheet rounded-[26px] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-bold text-sm text-white tracking-tight">{t.profitBreakdown}</h2>
+                <span className={`text-[11px] text-slate-400 tnum ${moneyCls}`}>{t.cogs}: {fmtINR(stats.totalCogs)}</span>
+              </div>
+              <div className="h-3 rounded-full bg-white/[0.07] overflow-hidden flex p-0.5 border border-white/[0.08] gap-0.5">
+                <div style={{ width: `${cogsPct}%` }} className="bg-sky-400/90 h-full rounded-full transition-all"></div>
+                <div style={{ width: `${expPct}%` }} className="bg-rose-400/90 h-full rounded-full transition-all"></div>
+                <div style={{ width: `${profitPct}%` }} className="bg-emerald-400/90 h-full rounded-full transition-all"></div>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] text-slate-300 tnum">
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-400"></span>{t.cogs} ({Math.round(cogsPct)}%)</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400"></span>{t.totalExpenses} ({Math.round(expPct)}%)</span>
+                <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400"></span>{t.netProfit} ({Math.round(profitPct)}%)</span>
+              </div>
             </div>
-            <div className="h-3 rounded-full bg-white/[0.07] overflow-hidden flex p-0.5 border border-white/[0.08] gap-0.5">
-              <div style={{ width: `${cogsPct}%` }} className="bg-sky-400/90 h-full rounded-full transition-all"></div>
-              <div style={{ width: `${expPct}%` }} className="bg-rose-400/90 h-full rounded-full transition-all"></div>
-              <div style={{ width: `${profitPct}%` }} className="bg-emerald-400/90 h-full rounded-full transition-all"></div>
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[11px] text-slate-300 tnum">
-              <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-sky-400"></span>{t.cogs} ({Math.round(cogsPct)}%)</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-400"></span>{t.totalExpenses} ({Math.round(expPct)}%)</span>
-              <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400"></span>{t.netProfit} ({Math.round(profitPct)}%)</span>
-            </div>
-          </div>
+          )}
 
           {/* Recent Bills & Low Stock */}
           <div className="grid md:grid-cols-2 gap-4">
@@ -5399,7 +5623,7 @@
       );
     }
 
-    function NewBillView({ t, data, setData, notify, editingBill, onDraftChange, onClearDraft, onCancelEdit, onCreated, onOpenSettings }) {
+    function NewBillView({ t, data, setData, notify, editingBill, showBuyRate = true, onDraftChange, onClearDraft, onCancelEdit, onCreated, onOpenSettings }) {
       const [initialDraft] = useState(() => readBillDraft());
       const effectiveEditing = editingBill || initialDraft?.editingBill || null;
       const isEditingReal = Boolean(effectiveEditing && effectiveEditing.id && !effectiveEditing.isDuplicate);
@@ -6027,14 +6251,16 @@
                       </div>
                     </div>
                     <div><label className="text-[10.5px] text-white/60 block mb-1">{t.rate}</label><input required type="number" step="0.5" min="0" value={it.rate} onChange={(e) => updateItem(it.id, { rate: e.target.value })} placeholder="55" className="w-full ios-input rounded-xl px-3 py-2 text-xs tnum" /></div>
-                    <div><label className="text-[10.5px] text-white/60 block mb-1">{t.buyRate}</label><input type="number" step="0.5" min="0" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full ios-input rounded-xl px-3 py-2 text-xs tnum" /></div>
+                    {showBuyRate && (
+                      <div><label className="text-[10.5px] text-white/60 block mb-1">{t.buyRate}</label><input type="number" step="0.5" min="0" value={it.buyRate} onChange={(e) => updateItem(it.id, { buyRate: e.target.value })} placeholder="42" className="w-full ios-input rounded-xl px-3 py-2 text-xs tnum" /></div>
+                    )}
                   </div>
 
                   {/* Row Total Footer */}
                   <div className="flex items-center justify-between pt-2 border-t border-white/[0.07]">
                     <div className="flex items-center gap-2">
                       <span className="text-[11px] text-slate-400 tnum">{it.unit === "sheet" ? `${row.sqft} ${t.sqft} × ${it.qty}` : `${it.qty} ${t.pcs}`}</span>
-                      {rowProfit !== null && (
+                      {showBuyRate && rowProfit !== null && (
                         <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold tnum ${rowProfit >= 0 ? "bg-emerald-500/15 text-emerald-300" : "bg-rose-500/15 text-rose-300"}`}>
                           {rowProfit >= 0 ? "+" : ""}{fmtINR(rowProfit)}
                         </span>
@@ -6095,7 +6321,7 @@
                 </div>
                 <div className="flex items-center justify-between text-xs pt-0.5">
                   <span className={`font-bold tnum ${balance > 0 ? "text-rose-300" : "text-emerald-300"}`}>{t.balanceDue}: {fmtINR(balance)}</span>
-                  {hasBuyRates && (
+                  {showBuyRate && hasBuyRates && (
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tnum ${billEstProfit >= 0 ? "bg-emerald-500/15 text-emerald-300 border border-emerald-400/30" : "bg-rose-500/15 text-rose-300 border border-rose-400/30"}`}>
                       {isHi ? "अनुमानित लाभ:" : "Profit:"} {fmtINR(billEstProfit)}
                     </span>
@@ -7062,7 +7288,197 @@
       );
     }
 
-    function SettingsView({ t, data, setData, toggleLang, notify, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData, paymentQrUrl, paymentQrMeta, onUploadPaymentQr, onRemovePaymentQr, onOpenQrAdjust }) {
+    function CustomizationStudio({ lang, prefs, appTheme, soundOn, onUpdatePref, onResetPrefs, onSetTheme, onToggleSound, notify }) {
+      const isHi = lang === "hi";
+      const accents = [
+        { id: "auto", label: isHi ? "ऑटो" : "Auto", bg: "linear-gradient(135deg,#94a3b8,#334155)" },
+        { id: "gold", label: "Gold", bg: "linear-gradient(135deg,#f8e5a3,#b6861e)" },
+        { id: "sky", label: "Sky", bg: "linear-gradient(135deg,#bae6fd,#0284c7)" },
+        { id: "emerald", label: "Mint", bg: "linear-gradient(135deg,#a7f3d0,#059669)" },
+        { id: "rose", label: "Rose", bg: "linear-gradient(135deg,#fecdd3,#e11d48)" },
+        { id: "purple", label: "Violet", bg: "linear-gradient(135deg,#e9d5ff,#7c3aed)" },
+        { id: "orange", label: "Amber", bg: "linear-gradient(135deg,#fed7aa,#ea580c)" }
+      ];
+      const ToggleRow = ({ label, desc, checked, onChange }) => (
+        <button type="button" onClick={onChange} className="w-full flex items-center justify-between gap-3 py-2 px-3 rounded-2xl bg-black/25 border border-white/[0.08] hover:border-amber-300/35 text-left transition-all">
+          <div className="min-w-0">
+            <div className="text-xs font-bold text-slate-100 truncate">{label}</div>
+            {desc && <div className="text-[10px] text-slate-400 truncate">{desc}</div>}
+          </div>
+          <span className={`w-10 h-6 rounded-full p-0.5 transition-all shrink-0 flex items-center ${checked ? "bg-emerald-400 justify-end" : "bg-white/15 justify-start"}`}>
+            <span className="w-5 h-5 rounded-full bg-white shadow-md" />
+          </span>
+        </button>
+      );
+      const ChipGroup = ({ title, value, options, onPick }) => (
+        <div className="space-y-1.5">
+          <div className="text-[10.5px] uppercase tracking-[0.14em] text-slate-400 font-bold">{title}</div>
+          <div className="flex flex-wrap gap-1.5">
+            {options.map((o) => {
+              const act = value === o.id;
+              return (
+                <button key={o.id} type="button" onClick={() => onPick(o.id)}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all ${act ? "ios26-pill-active font-black" : "ios27-chip text-slate-200"}`}>
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+
+      return (
+        <div className="lux-hero-card rounded-[30px] p-4 sm:p-5 space-y-4">
+          <div className="relative z-10 flex items-center justify-between gap-2">
+            <div>
+              <h2 className="font-extrabold text-base text-white flex items-center gap-2">🎨 {isHi ? "कस्टमाइज़ेशन स्टूडियो" : "Customization Studio"}</h2>
+              <p className="text-[10.5px] text-slate-400 mt-0.5">{isHi ? "अपना खुद का One UI / रंग / फ़ॉन्ट और बटन सेट करें" : "Personalize themes, fonts, layout & shop controls"}</p>
+            </div>
+            <button type="button" onClick={() => { onResetPrefs(); notify(isHi ? "डिफ़ॉल्ट लुक वापस सेट ✓" : "Reset to default look ✓"); }}
+              className="ios-btn-glass px-3 py-1.5 rounded-full text-[10.5px] font-bold text-amber-200 shrink-0">
+              {isHi ? "रीसेट" : "Reset"}
+            </button>
+          </div>
+
+          <div className="relative z-10 space-y-3.5">
+            {/* 1. 6 Themes */}
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] uppercase tracking-[0.14em] text-slate-400 font-bold">{isHi ? "6 लाइव थीम्स" : "Live Themes (6)"}</div>
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                {RC_THEMES.map((th) => {
+                  const act = appTheme === th.id;
+                  return (
+                    <button key={th.id} type="button" onClick={() => onSetTheme(th.id)}
+                      className={`py-2 px-1.5 rounded-2xl flex flex-col items-center gap-1 border text-[10.5px] font-extrabold transition-all ${act ? "bg-white/15 border-white/50 text-white scale-[1.03]" : "bg-black/25 border-white/10 text-slate-300"}`}>
+                      <span className="w-5 h-5 rounded-full ring-1 ring-white/40" style={{ background: th.dot }} />
+                      <span>{isHi ? th.hi : th.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Accent Override */}
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] uppercase tracking-[0.14em] text-slate-400 font-bold">{isHi ? "बटन / एक्सेंट रंग" : "Button Accent Color"}</div>
+              <div className="flex flex-wrap gap-2">
+                {accents.map((a) => {
+                  const act = (prefs.accent || "auto") === a.id;
+                  return (
+                    <button key={a.id} type="button" onClick={() => onUpdatePref("accent", a.id)}
+                      className={`px-2.5 py-1.5 rounded-full flex items-center gap-1.5 text-[10.5px] font-bold border transition-all ${act ? "bg-white/15 border-white/60 text-white" : "bg-black/25 border-white/10 text-slate-300"}`}>
+                      <span className="w-3.5 h-3.5 rounded-full" style={{ background: a.bg }} />
+                      {a.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Font Style & Text Size */}
+            <ChipGroup
+              title={isHi ? "फ़ॉन्ट स्टाइल" : "Font Style"}
+              value={prefs.font || "modern"}
+              onPick={(v) => onUpdatePref("font", v)}
+              options={[
+                { id: "modern", label: isHi ? "मॉडर्न" : "Modern" },
+                { id: "rounded", label: isHi ? "राउंडेड" : "Rounded" },
+                { id: "mono", label: "Mono" },
+                { id: "classic", label: isHi ? "क्लासिक" : "Classic" }
+              ]}
+            />
+            <ChipGroup
+              title={isHi ? "अक्षर का साइज़ (Text Size)" : "Text Size"}
+              value={prefs.scale || "md"}
+              onPick={(v) => onUpdatePref("scale", v)}
+              options={[
+                { id: "sm", label: isHi ? "छोटा" : "Compact" },
+                { id: "md", label: isHi ? "सामान्य" : "Normal" },
+                { id: "lg", label: isHi ? "बड़ा" : "Large" },
+                { id: "xl", label: isHi ? "बहुत बड़ा" : "XL" }
+              ]}
+            />
+
+            {/* 4. Corners, Wallpaper, Glass & Speed */}
+            <ChipGroup
+              title={isHi ? "कार्ड के कोने (Corners)" : "Card Corners"}
+              value={prefs.radius || "ultra"}
+              onPick={(v) => onUpdatePref("radius", v)}
+              options={[
+                { id: "ultra", label: isHi ? "अल्ट्रा गोल" : "Ultra Round" },
+                { id: "smooth", label: isHi ? "मीडियम" : "Smooth" },
+                { id: "sharp", label: isHi ? "शार्प" : "Sharp" }
+              ]}
+            />
+            <ChipGroup
+              title={isHi ? "वॉलपेपर बैकग्राउंड" : "Wallpaper Style"}
+              value={prefs.bg || "dots"}
+              onPick={(v) => onUpdatePref("bg", v)}
+              options={[
+                { id: "dots", label: "Dots" },
+                { id: "grid", label: "Grid" },
+                { id: "glow", label: "Glow" },
+                { id: "amoled", label: "Pure Black" }
+              ]}
+            />
+            <div className="grid sm:grid-cols-2 gap-3">
+              <ChipGroup
+                title={isHi ? "ग्लास इफ़ेक्ट" : "Glass Blur"}
+                value={prefs.glass || "full"}
+                onPick={(v) => onUpdatePref("glass", v)}
+                options={[
+                  { id: "full", label: "Full" },
+                  { id: "light", label: isHi ? "हल्का" : "Light" },
+                  { id: "solid", label: isHi ? "फ़ास्ट सॉलिड" : "Solid Fast" }
+                ]}
+              />
+              <ChipGroup
+                title={isHi ? "एनिमेशन स्पीड" : "Motion Speed"}
+                value={prefs.motion || "smooth"}
+                onPick={(v) => onUpdatePref("motion", v)}
+                options={[
+                  { id: "smooth", label: isHi ? "स्मूद" : "Smooth" },
+                  { id: "fast", label: isHi ? "तुरंत फ़ास्ट" : "Instant" }
+                ]}
+              />
+            </div>
+
+            {/* 5. Opening Screen */}
+            <ChipGroup
+              title={isHi ? "ऐप खुलने पर कौन-सा पेज दिखे" : "Open App Directly On"}
+              value={prefs.startTab || "dashboard"}
+              onPick={(v) => onUpdatePref("startTab", v)}
+              options={[
+                { id: "dashboard", label: isHi ? "होम" : "Home" },
+                { id: "newBill", label: isHi ? "नया बिल" : "New Bill" },
+                { id: "bills", label: isHi ? "हिस्ट्री" : "History" },
+                { id: "khata", label: isHi ? "खाता" : "Khata" },
+                { id: "stock", label: isHi ? "स्टॉक" : "Stock" }
+              ]}
+            />
+
+            {/* 6. Home Widget & Fun Toggles */}
+            <div className="space-y-1.5">
+              <div className="text-[10.5px] uppercase tracking-[0.14em] text-slate-400 font-bold">{isHi ? "होम स्क्रीन और कंट्रोल" : "Widgets & Behavior"}</div>
+              <div className="grid sm:grid-cols-2 gap-2">
+                <ToggleRow label={isHi ? "7-Day Pulse ग्राफ़" : "7-Day Sales Graph"} checked={prefs.showSparkline !== false} onChange={() => onUpdatePref("showSparkline", prefs.showSparkline === false)} />
+                <ToggleRow label={isHi ? "Today Snapshot बार" : "Today Snapshot Bar"} checked={prefs.showTodayBar !== false} onChange={() => onUpdatePref("showTodayBar", prefs.showTodayBar === false)} />
+                <ToggleRow label={isHi ? "होम Mood थीम बार" : "Home Mood Theme Bar"} checked={prefs.showMoodBar !== false} onChange={() => onUpdatePref("showMoodBar", prefs.showMoodBar === false)} />
+                <ToggleRow label={isHi ? "Profit Breakdown बार" : "Profit Breakdown Bar"} checked={prefs.showProfitBar !== false} onChange={() => onUpdatePref("showProfitBar", prefs.showProfitBar === false)} />
+                <ToggleRow label={isHi ? "Showroom बटन" : "Showroom Quick Chip"} checked={prefs.showShowroomBtn !== false} onChange={() => onUpdatePref("showShowroomBtn", prefs.showShowroomBtn === false)} />
+                <ToggleRow label={isHi ? "खरीद रेट व प्रॉफ़िट बैज" : "Buy Rate & Profit Badges"} desc={isHi ? "कर्मचारी/ग्राहक के सामने छिपाएं" : "Hide from staff/customers"} checked={prefs.showBuyRate !== false} onChange={() => onUpdatePref("showBuyRate", prefs.showBuyRate === false)} />
+                <ToggleRow label={isHi ? "AI हेल्प गोल बटन" : "Floating AI Button"} checked={prefs.showAiFab !== false} onChange={() => onUpdatePref("showAiFab", prefs.showAiFab === false)} />
+                <ToggleRow label={isHi ? "बिल सेव कंफ़ेटी 🎉" : "Save Confetti Burst 🎉"} checked={prefs.confetti !== false} onChange={() => onUpdatePref("confetti", prefs.confetti === false)} />
+                <ToggleRow label={isHi ? "साउंड चाइम (ding!)" : "Sound Chimes"} checked={soundOn} onChange={onToggleSound} />
+                <ToggleRow label={isHi ? "वाइब्रेशन (Haptics)" : "Tap Vibration"} checked={prefs.haptics !== false} onChange={() => onUpdatePref("haptics", prefs.haptics === false)} />
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    function SettingsView({ t, data, setData, toggleLang, notify, prefs = DEFAULT_PREFS, appTheme = "gold", soundOn = true, onUpdatePref, onResetPrefs, onSetTheme, onToggleSound, cloudUser, cloudStatus, cloudError, showBrowserSignIn, activeShopId, activeShopMeta, ownShop, invitedShops, isJointLinked, onCloudSignIn, onCloudSignOut, onUploadLocalToCloud, onLinkPartner, onUnlinkPartner, onSwitchShop, onResetAllData, paymentQrUrl, paymentQrMeta, onUploadPaymentQr, onRemovePaymentQr, onOpenQrAdjust }) {
       const [s, setS] = useState(data.settings);
       const [partnerInput, setPartnerInput] = useState("");
       const [qrUploading, setQrUploading] = useState(false);
@@ -7180,6 +7596,20 @@
       return (
         <div className="space-y-5 max-w-2xl">
           <h1 className="text-3xl font-extrabold tracking-tight">{t.nav.settings}</h1>
+
+          {onUpdatePref && (
+            <CustomizationStudio
+              lang={data.lang || "en"}
+              prefs={prefs}
+              appTheme={appTheme}
+              soundOn={soundOn}
+              onUpdatePref={onUpdatePref}
+              onResetPrefs={onResetPrefs}
+              onSetTheme={onSetTheme}
+              onToggleSound={onToggleSound}
+              notify={notify}
+            />
+          )}
 
           <div className="ios-glass-sheet border border-emerald-400/30 rounded-[30px] p-5 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
